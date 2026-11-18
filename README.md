@@ -1,22 +1,23 @@
 # Connection and conversation hub
 
-A student project that turns networking notes into proposed follow-up actions and suggests conversation questions using contact and company context. AI proposals require user review before being added to the tracker.
+A local recruiting tool for keeping track of networking conversations and follow-ups. Paste conversation notes, review proposed actions, and save approved items in a tracker linked to contacts and companies. Use prior conversations to prepare questions for the next meeting.
 
-## First time setup
+## Run locally
 
-1. Accept the GitHub repository invitation using your own GitHub account.
-2. Install Python 3.12 and GitHub Desktop if you do not already have them.
-3. In GitHub Desktop, choose **File → Clone repository**, select this repository, and choose a folder on your computer.
-4. Open a terminal in the cloned folder. On macOS, run `python3 app.py --port 8766`. On Windows, run `py -3.12 app.py --port 8766`.
-5. Open **http://127.0.0.1:8766** in your browser. Keep the terminal running; press Control-C to stop the server.
+From a clone of this repository, run the server with Python 3.12. The app uses the Python standard library and creates a local SQLite database with fictional examples on first launch.
 
-There are no pip packages to install. The first launch creates a local SQLite database with fictional example contacts. Each teammate has a separate local database. GitHub shares code, not the running website or saved tracker records.
+| Platform | Command |
+| --- | --- |
+| macOS | `python3 app.py --port 8766` |
+| Windows | `py -3.12 app.py --port 8766` |
 
-## Enable AI features optionally
+Open [the local app](http://127.0.0.1:8766). Keep the terminal open while using it and press Ctrl+C to stop it. Run one server per database and keep it on loopback. Each clone has its own local data.
 
-Manual note capture and tracker browsing work without an API key. AI extraction and suggestions require your own Groq API key, configured privately on your computer. Do not paste keys into chats, code, commits, screenshots or pull requests.
+## Enable optional AI features
 
-On macOS with zsh, stop the server and enter:
+Manual capture and tracker browsing work without a key. Extraction and conversation suggestions use Groq. To enable them, stop the server and configure your key privately in the same terminal you use to launch it.
+
+**macOS (zsh)**
 
 ```zsh
 read -s 'GROQ_API_KEY?Enter your Groq API key privately: '
@@ -24,45 +25,24 @@ export GROQ_API_KEY
 python3 app.py --port 8766
 ```
 
-On Windows PowerShell, stop the server and enter:
+**Windows (PowerShell 7.1 or later)**
 
 ```powershell
 $env:GROQ_API_KEY = Read-Host 'Enter your Groq API key privately' -MaskInput
 py -3.12 app.py --port 8766
 ```
 
-`-MaskInput` requires PowerShell 7.1 or later. Use a current PowerShell version for this command. A configured key is not proof of successful provider access; availability and quota depend on your account.
+The default model is `openai/gpt-oss-20b`. Set `GROQ_MODEL` to override it. [`.env.example`](.env.example) lists the variables. The app reads them from the process environment.
 
-The `.env.example` file documents the variables only. The app does not load `.env` files automatically. The default model is `openai/gpt-oss-20b`; optionally set `GROQ_MODEL` in the same terminal to change it.
+## Develop and test
 
-## Work together
+Run `python3 -m unittest discover -s tests -v`. On Windows, replace `python3` with `py -3.12`. See [Contributing](CONTRIBUTING.md) for the branch and review workflow.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Each teammate owns a feature branch and opens a pull request. Agree feature assignments together; suggested areas are extraction, tracker usability, and conversation suggestions/evaluation.
-
-Do not run multiple copies of the server against the same local database. Keep this single-user prototype on `127.0.0.1`; it has no shared accounts or public hosting setup.
-
-## Check changes
-
-```sh
-python3 -m unittest discover -s tests -v
-```
-
-On Windows, replace `python3` with `py -3.12`. These tests use temporary databases and mocked provider responses. They do not measure live AI quality or verify browser appearance. GitHub Actions runs the Python tests for pushes and pull requests without API keys.
-
-## Files
-
-- `app.py`: local server, database, AI calls and approval logic.
-- `static/`: browser interface.
-- `data/`: curated synthetic fixtures; generated databases and outputs are ignored.
-- `tests/`: application and isolated UI contract tests.
-- `.github/`: automated checks and review templates.
-
-## Current limitations
-
-The existing prototype needs better extraction accuracy and a clearer tracker view. Historical live testing identified four semantic outliers involving waiting/completed status, vague timing, ambiguous intentions and unsupported assumptions in questions. These remain unresolved. Do not treat evidence quotes or valid JSON as proof of correctness. Peer testing and a held-out evaluation are planned; no general accuracy or recruiting-outcome claim is made.
-
-Detailed project objectives, team assignments and TA feedback can be added later. No software license is granted by this repository; the team can decide licensing separately.
+1. [Product](docs/product.md) covers the user problem, workflow, and scope.
+2. [Architecture](docs/architecture.md) follows notes through extraction, review, storage, and retrieval.
+3. [Evaluation](docs/evaluation.md) covers how to test and what the recorded checks established.
+4. [Decisions](docs/decisions.md) explains why the prototype took its current shape.
 
 ## AI assistance acknowledgment
 
-Codex assisted with drafting setup documentation, repository configuration, and development of the initial prototype. Project direction and reported manual-testing feedback came from the student. Runtime suggestions are generated through Groq and require user review. This acknowledgment does not imply that teammates have reviewed all code or documentation.
+Codex helped develop the initial prototype and draft and consolidate these docs. Project direction and reported manual feedback came from the project lead. The app generates optional suggestions through Groq for user review.
