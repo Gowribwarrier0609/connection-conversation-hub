@@ -1,0 +1,23 @@
+# Architecture
+
+## Components and records
+
+[`app.py`](../app.py) runs a loopback HTTP server and reads and writes SQLite. The [browser interface](../static/) uses HTML, CSS, and JavaScript. The first launch loads [fictional seed data](../data/synthetic_seed.json).
+
+Companies and contacts provide context for conversation notes. An approved action can link to a company and a target connection separately from the contact on the source note. An uncertain target can remain unlinked. The tracker groups progress into **To do**, **Waiting for response**, and **Done**.
+
+## From note to action
+
+1. Optional Groq extraction proposes next actions, waiting threads, and completed context. The app validates structure and evidence against the provided sources. It clears unsupported exact dates and handles incomplete responses.
+2. The user can edit, select, or remove proposals and add missed items. Saved drafts can be resumed. Approval persists selected items and reuses an identical saved note. Contact creation requires an explicit selection. Duplicate actions normally trigger a warning and can be allowed intentionally.
+3. The tracker opens with all approved records. Only explicit tracker filters narrow the list. The selected contact in note capture controls the note context.
+
+## Conversation prep and alerts
+
+The app retrieves linked contact and company records and up to six recent conversation notes to generate questions with rationales and source evidence. Retrieval uses relationships and recency. Evidence validation checks the citation against supplied material, while the user judges whether the suggestion is supported and useful.
+
+The alert rules flag a priority-one company with no recorded conversation, a company with a deadline within the configured window and no conversation, or a company whose last recorded interaction exceeds the stale threshold. The defaults are 14 and 30 days, respectively. Each flag includes a reason. A manual task alone does not count as a conversation.
+
+## Deferred infrastructure
+
+Shared hosting, authentication, and an external database were explored and deferred. This version keeps tracker data on the local machine. When using AI features, the app sends the material needed for the request to the configured provider. Keep keys and personal data out of commits and shared fixtures.

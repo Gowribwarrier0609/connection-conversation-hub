@@ -12,6 +12,6 @@ Ask a teammate for help with merge conflicts. Avoid independently changing the s
 
 Prefer fictional data in shared examples. Keep real conversation notes local. All AI-generated actions and contact additions must remain subject to explicit user approval.
 
-Keep a short record in each pull request of your contribution and any AI assistance for coursework reporting. GitHub Actions provides checks; it does not enforce review or block merging unless repository rules are configured separately.
+Keep a short record in each pull request of your contribution and any AI assistance. During the course, use the [coursework guide](docs/coursework.md) to coordinate submissions and disclosures. GitHub Actions provides checks; it does not enforce review or block merging unless repository rules are configured separately.
 
 AI drafting acknowledgment: Codex drafted these collaboration instructions from the student's team plan.
