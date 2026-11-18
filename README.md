@@ -1,6 +1,15 @@
 # Connection and conversation hub
 
-A local recruiting tool for keeping track of networking conversations and follow-ups. Paste conversation notes, review proposed actions, and save approved items in a tracker linked to contacts and companies. Use prior conversations to prepare questions for the next meeting.
+The Connection and Conversation Hub helps students and other job seekers keep track of networking conversations, follow up on commitments, and prepare for their next meeting. The current prototype runs locally for a single user.
+
+## How to use the Hub
+
+1. **Capture a conversation.** Select the contact you spoke with and paste a dated note. Save it directly or ask the app to suggest follow-ups.
+2. **Review proposed follow-ups.** Edit the wording, status, due date, company, or target contact. Approve the items you want to save. You can also add actions manually.
+3. **Work through your tracker.** Filter by company, contact, status, or search text. Use company flags to spot approaching deadlines and gaps in outreach.
+4. **Prepare for the next conversation.** Generate questions using contact and company details and recent notes for the selected contact.
+
+Manual capture and tracker browsing work without AI. Enabling AI sends relevant request context to Groq. AI proposals require your approval before they become tracker records. The app does not send messages.
 
 ## Run locally
 
@@ -35,6 +44,8 @@ py -3.12 app.py --port 8766
 The default model is `openai/gpt-oss-20b`. Set `GROQ_MODEL` to override it. [`.env.example`](.env.example) lists the variables. The app reads them from the process environment.
 
 ## Develop and test
+
+The prototype and working documents carry forward relevant progress from the initial feasibility work. The team will review the scope, design, implementation, and evaluation together and revise them as the project develops.
 
 Run `python3 -m unittest discover -s tests -v`. On Windows, replace `python3` with `py -3.12`. See [Contributing](CONTRIBUTING.md) for the branch and review workflow.
 
