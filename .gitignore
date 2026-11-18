@@ -1,0 +1,25 @@
+# Credentials and machine-specific configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+.idea/
+.vscode/
+
+# Local records and generated results; share only curated synthetic fixtures
+data/*
+!data/synthetic_seed.json
+!data/evaluation_cases.json
+!data/outlier_cases.json
+*.sqlite*
+*.db
+*.log
+backups/
+coverage/
+.coverage
