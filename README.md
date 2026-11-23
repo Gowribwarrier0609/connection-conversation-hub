@@ -53,6 +53,8 @@ Run `python3 -m unittest discover -s tests -v`. On Windows, replace `python3` wi
 2. [Architecture](docs/architecture.md) follows notes through extraction, review, storage, and retrieval.
 3. [Evaluation](docs/evaluation.md) covers how to test and what the recorded checks established.
 4. [Decisions](docs/decisions.md) explains why the prototype took its current shape.
+5. [Background research](docs/background-research.md) records competitor overlap, differentiation, and possible evaluation tools.
+6. [Progress](docs/progress.md) preserves the project lead's directions and evidence boundaries; [Handover](handover.md) provides continuity and test-runner guidance.
 
 ## AI assistance acknowledgment
 

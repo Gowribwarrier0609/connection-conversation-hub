@@ -4,7 +4,7 @@ Use this page to coordinate submissions during the course. Follow the official a
 
 | Item | Status |
 | --- | --- |
-| Assignment instructions and rubric | Pending confirmation |
+| Homework 6 Q3/Q4 instructions | [Preserved source](reference/homework6_instructions.md); other assignment requirements remain unconfirmed |
 | Deliverables and submission links | Pending confirmation |
 | Deadlines and submission owners | Pending confirmation |
 | Required contribution and AI-use disclosure format | Pending confirmation |
