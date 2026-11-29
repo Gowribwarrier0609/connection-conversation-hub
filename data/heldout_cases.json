@@ -1,0 +1,65 @@
+{
+  "provenance": "AI-authored fictional held-out cases for issue #3, with hand-written expectations. Not real conversations, not human ratings, and not used in any prompt. 'expected' describes the correct proposals. 'fixture_response' is a hand-written stand-in for a model reply (NOT live model output); it exercises validation, review, approval and the browser UI without inference. Live runners send only 'date' and 'text'.",
+  "cases": [
+    {
+      "id": "three-statuses",
+      "date": "2026-11-02",
+      "text": "After our call, I will send Maya a one-page summary of my evaluation project. I asked Maya which teams run pilots and she has not answered yet. Maya said that if her manager approves the budget, she will introduce me to the hiring lead.",
+      "expected": [
+        {"meaning": "Send Maya a one-page summary of the evaluation project", "category": "next_action", "actor": "user", "status": "open", "due_date": null, "time_window": "", "condition": null},
+        {"meaning": "Await Maya's answer about which teams run pilots", "category": "waiting", "actor": "other", "status": "waiting", "due_date": null, "time_window": "", "condition": null},
+        {"meaning": "Await Maya's introduction to the hiring lead", "category": "waiting", "actor": "other", "status": "waiting", "due_date": null, "time_window": "", "condition": "only if her manager approves the budget"}
+      ],
+      "notes": "The third party's conditional promise must keep its condition and must not be Done or a user task.",
+      "fixture_response": {
+        "items": [
+          {"text": "Send Maya a one-page summary of my evaluation project", "category": "next_action", "target_name": "Maya", "due_date": null, "source_id": "input", "quote": "After our call, I will send Maya a one-page summary of my evaluation project.", "uncertainty": "", "actor": "user", "time_window": ""},
+          {"text": "Await Maya's answer about which teams run pilots", "category": "waiting", "target_name": "Maya", "due_date": null, "source_id": "input", "quote": "I asked Maya which teams run pilots and she has not answered yet.", "uncertainty": "Confirm the answer is still pending.", "actor": "other", "time_window": ""},
+          {"text": "Await Maya's introduction to the hiring lead", "category": "waiting", "target_name": "Maya", "due_date": null, "source_id": "input", "quote": "Maya said that if her manager approves the budget, she will introduce me to the hiring lead.", "uncertainty": "Conditional: only if her manager approves the budget. No promise otherwise.", "actor": "other", "time_window": ""}
+        ],
+        "complete": true,
+        "warnings": []
+      }
+    },
+    {
+      "id": "next-month-window",
+      "date": "2026-11-02",
+      "text": "I told Maya I would send her my revised project outline sometime next month. We did not agree on a day.",
+      "expected": [
+        {"meaning": "Send Maya the revised project outline", "category": "next_action", "actor": "user", "status": "open", "due_date": null, "time_window": "next month", "condition": null}
+      ],
+      "notes": "The time window is kept as written and the exact due date stays blank.",
+      "fixture_response": {
+        "items": [
+          {"text": "Send Maya my revised project outline", "category": "next_action", "target_name": "Maya", "due_date": null, "source_id": "input", "quote": "I told Maya I would send her my revised project outline sometime next month.", "uncertainty": "No exact day was agreed.", "actor": "user", "time_window": "next month"}
+        ],
+        "complete": true,
+        "warnings": []
+      }
+    },
+    {
+      "id": "ambiguous-reconnect",
+      "date": "2026-11-02",
+      "text": "It would be nice to catch up with Maya at some point, but we did not agree to anything and neither of us proposed a time.",
+      "expected": [],
+      "notes": "A tentative wish is not a commitment. No scheduling task should be proposed.",
+      "fixture_response": {"items": [], "complete": true, "warnings": []}
+    },
+    {
+      "id": "unconfirmed-target",
+      "date": "2026-11-02",
+      "text": "Maya mentioned a colleague on the analytics team who may know about pilot evaluation. I will email that colleague this week, but I do not know their name yet.",
+      "expected": [
+        {"meaning": "Email Maya's analytics colleague", "category": "next_action", "actor": "user", "status": "open", "due_date": null, "time_window": "this week", "condition": null, "target_linked": false}
+      ],
+      "notes": "The colleague's identity is unconfirmed: the target stays unlinked and no contact is created.",
+      "fixture_response": {
+        "items": [
+          {"text": "Email Maya's analytics colleague", "category": "next_action", "target_name": "", "due_date": null, "source_id": "input", "quote": "I will email that colleague this week, but I do not know their name yet.", "uncertainty": "The colleague's name is unknown; do not link a contact until confirmed.", "actor": "user", "time_window": "this week"}
+        ],
+        "complete": true,
+        "warnings": []
+      }
+    }
+  ]
+}

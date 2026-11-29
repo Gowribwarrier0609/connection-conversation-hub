@@ -8,7 +8,7 @@ Companies and contacts provide context for conversation notes. An approved actio
 
 ## From note to action
 
-1. Optional Groq extraction proposes next actions, waiting threads, and completed context. The app validates structure and evidence against the provided sources. It clears unsupported exact dates and handles incomplete responses.
+1. Optional Groq extraction proposes next actions, waiting threads, and completed context. Each proposal also records who must act, any vague timing phrase exactly as written (the exact due date stays blank), and the uncertainty or condition to keep; these stay editable in review and are saved with the approved action. The app validates structure and evidence against the provided sources. It clears unsupported exact dates and handles incomplete responses.
 2. The user can edit, select, or remove proposals and add missed items. Saved drafts can be resumed. Approval persists selected items and reuses an identical saved note. Contact creation requires an explicit selection. Duplicate actions normally trigger a warning and can be allowed intentionally.
 3. The tracker opens with all approved records. Only explicit tracker filters narrow the list. The selected contact in note capture controls the note context.
 
