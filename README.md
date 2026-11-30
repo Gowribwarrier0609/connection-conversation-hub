@@ -22,26 +22,26 @@ From a clone of this repository, run the server with Python 3.12. The app uses t
 
 Open [the local app](http://127.0.0.1:8766). Keep the terminal open while using it and press Ctrl+C to stop it. Run one server per database and keep it on loopback. Each clone has its own local data, stored in `data/local.sqlite3`. To reset to the fictional seed data, stop the server and move or delete that file.
 
-## Enable optional AI features
+## Enable AI features
 
-Manual capture and tracker browsing work without a key. Extraction and conversation suggestions use Groq. To enable them, stop the server and configure your key privately in the same terminal you use to launch it.
+AI extraction and conversation suggestions use OpenRouter and need a key. Manual capture and tracker browsing work without one. Each teammate uses their own key. To enable AI, stop the server and set your key privately in the same terminal you use to launch it. Never paste a key into chat, issues, or commits.
 
 **macOS (zsh)**
 
 ```zsh
-read -s 'GROQ_API_KEY?Enter your Groq API key privately: '
-export GROQ_API_KEY
-python3 app.py --port 8766
+read -s 'OPENROUTER_API_KEY?Enter your OpenRouter API key privately: '
+export OPENROUTER_API_KEY
+python3.12 app.py --port 8766
 ```
 
 **Windows (PowerShell 7.1 or later)**
 
 ```powershell
-$env:GROQ_API_KEY = Read-Host 'Enter your Groq API key privately' -MaskInput
+$env:OPENROUTER_API_KEY = Read-Host 'Enter your OpenRouter API key privately' -MaskInput
 py -3.12 app.py --port 8766
 ```
 
-The default model is `openai/gpt-oss-20b`. Set `GROQ_MODEL` to override it. [`.env.example`](.env.example) lists the variables. The app reads them from the process environment.
+The default model is `openai/gpt-oss-20b`. Set `OPENROUTER_MODEL` to override it. [`.env.example`](.env.example) lists the variables. The app reads them from the process environment and does not load `.env` files. The key lasts only for that terminal session.
 
 ## Develop and test
 
