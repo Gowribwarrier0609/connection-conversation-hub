@@ -163,30 +163,57 @@ class RepairTests(unittest.TestCase):
         with self.assertRaises(app.Problem):app.validate_output('suggest',{'items':[item]},[{'id':'n1','text':'pilot evaluation'}])
 
     def test_schema_error_gets_one_json_fallback_not_infinite_retry(self):
-        failure=urllib.error.HTTPError('https://api.groq.com',400,'bad',{},io.BytesIO(json.dumps({'error':{'code':'json_validate_failed','message':'Failed to generate JSON'}}).encode()))
+        failure=urllib.error.HTTPError('https://openrouter.ai/api',400,'bad',{},io.BytesIO(json.dumps({'error':{'code':'json_validate_failed','message':'Failed to generate JSON'}}).encode()))
         envelope={'choices':[{'finish_reason':'stop','message':{'content':json.dumps({'items':[self.question()]})}}]}
-        with patch.dict(app.os.environ,{'GROQ_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',side_effect=[failure,io.BytesIO(json.dumps(envelope).encode())]) as transport:
+        with patch.dict(app.os.environ,{'OPENROUTER_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',side_effect=[failure,io.BytesIO(json.dumps(envelope).encode())]) as transport:
             result=app.call_llm('suggest',[{'id':'n1','text':'pilot evaluation'}],self.body['date'])
         self.assertEqual(transport.call_count,2)
         self.assertEqual(result['response_mode'],'json_object_validated')
 
     def test_summary_gets_one_corrective_retry(self):
         def response(text):return io.BytesIO(json.dumps({'choices':[{'message':{'content':json.dumps({'items':[self.question(text)]})}}]}).encode())
-        with patch.dict(app.os.environ,{'GROQ_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',side_effect=[response('Maya likes evaluation.'),response('How has evaluation evolved?')]) as transport:
+        with patch.dict(app.os.environ,{'OPENROUTER_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',side_effect=[response('Maya likes evaluation.'),response('How has evaluation evolved?')]) as transport:
             result=app.call_llm('suggest',[{'id':'n1','text':'pilot evaluation'}],self.body['date'])
         self.assertEqual(transport.call_count,2)
         self.assertTrue(result['items'][0]['question'].endswith('?'))
 
     def test_invalid_model_is_not_retried_and_raw_error_not_exposed(self):
-        failure=urllib.error.HTTPError('https://api.groq.com',400,'bad',{},io.BytesIO(json.dumps({'error':{'code':'model_not_found','message':'secret-sample'}}).encode()))
-        with patch.dict(app.os.environ,{'GROQ_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',side_effect=failure) as transport,self.assertRaises(app.Problem) as caught:
+        failure=urllib.error.HTTPError('https://openrouter.ai/api',400,'bad',{},io.BytesIO(json.dumps({'error':{'code':'model_not_found','message':'secret-sample'}}).encode()))
+        with patch.dict(app.os.environ,{'OPENROUTER_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',side_effect=failure) as transport,self.assertRaises(app.Problem) as caught:
             app.call_llm('suggest',[],self.body['date'])
         self.assertEqual(transport.call_count,1)
         self.assertNotIn('secret-sample',str(caught.exception))
 
+    def test_request_goes_to_openrouter_with_privacy_routing_and_no_app_headers(self):
+        envelope={'choices':[{'finish_reason':'stop','message':{'content':json.dumps({'items':[self.question()]})}}]}
+        with patch.dict(app.os.environ,{'OPENROUTER_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',return_value=io.BytesIO(json.dumps(envelope).encode())) as transport:
+            app.call_llm('suggest',[{'id':'n1','text':'pilot evaluation'}],self.body['date'])
+        request=transport.call_args[0][0]
+        self.assertEqual(request.full_url,'https://openrouter.ai/api/v1/chat/completions')
+        payload=json.loads(request.data)
+        self.assertEqual(payload['provider'],{'require_parameters':True,'data_collection':'deny'})
+        names={k.lower() for k in request.headers}
+        self.assertNotIn('http-referer',names)
+        self.assertNotIn('x-title',names)
+
+    def test_out_of_credits_gets_a_clear_message_without_raw_error(self):
+        failure=urllib.error.HTTPError('https://openrouter.ai/api',402,'pay',{},io.BytesIO(json.dumps({'error':{'code':402,'message':'secret-sample'}}).encode()))
+        with patch.dict(app.os.environ,{'OPENROUTER_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',side_effect=failure),self.assertRaises(app.Problem) as caught:
+            app.call_llm('suggest',[],self.body['date'])
+        self.assertIn('credits',str(caught.exception))
+        self.assertNotIn('secret-sample',str(caught.exception))
+
+    def test_no_matching_provider_gets_one_json_fallback(self):
+        failure=urllib.error.HTTPError('https://openrouter.ai/api',404,'no',{},io.BytesIO(json.dumps({'error':{'code':404,'message':'No endpoints found that can handle the requested parameters'}}).encode()))
+        envelope={'choices':[{'finish_reason':'stop','message':{'content':json.dumps({'items':[self.question()]})}}]}
+        with patch.dict(app.os.environ,{'OPENROUTER_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',side_effect=[failure,io.BytesIO(json.dumps(envelope).encode())]) as transport:
+            result=app.call_llm('suggest',[{'id':'n1','text':'pilot evaluation'}],self.body['date'])
+        self.assertEqual(transport.call_count,2)
+        self.assertEqual(result['response_mode'],'json_object_validated')
+
     def test_truncated_result_never_shown_as_complete(self):
         envelope={'choices':[{'finish_reason':'length','message':{'content':'{}'}}]}
-        with patch.dict(app.os.environ,{'GROQ_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',return_value=io.BytesIO(json.dumps(envelope).encode())),self.assertRaises(app.Problem) as caught:
+        with patch.dict(app.os.environ,{'OPENROUTER_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',return_value=io.BytesIO(json.dumps(envelope).encode())),self.assertRaises(app.Problem) as caught:
             app.call_llm('extract',[],self.body['date'])
         self.assertIn('truncated',str(caught.exception))
 
