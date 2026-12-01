@@ -38,7 +38,23 @@ Cases are in [held-out cases](../data/heldout_cases.json) (fictional; never used
 
 Also checked: every quote is an exact excerpt of its note; an invented date is cleared; a timing phrase not found in the evidence is removed with a note; a possible future promise returned as completed is flagged and defaults to Waiting (still unselected) instead of Done; an unknown actor is rejected; drafts saved before these fields still load.
 
-**Live model results** (Groq): not run. To record them, use a disposable seed-only workspace with a configured key and explicit authorization: `py -3.12 test_live_server.py --port 8766 --cases data/heldout_cases.json`, then compare each observed proposal with the expected column and note misses and corrections here. Live behavior can vary between runs.
+**Live model results** (OpenRouter, `openai/gpt-oss-20b` by default): the #3 evaluation is not run; a provider check on these notes is recorded below. To record them, use a disposable seed-only workspace with a configured key and explicit authorization: `py -3.12 test_live_server.py --port 8766 --cases data/heldout_cases.json`, then compare each observed proposal with the expected column and note misses and corrections here. Live behavior can vary between runs.
+
+### OpenRouter live provider check for #8 (2026-12-01)
+
+Single run by the project lead's privately configured OpenRouter key through `test_live_server.py --cases data/heldout_cases.json`: model `openai/gpt-oss-20b`, synthetic notes only, no drafts approved and the tracker unchanged. These are live model results, kept separate from the fixture results above. One run shows provider compatibility, not model quality; live output varies between runs. #3's own live evaluation is still to be recorded separately.
+
+| Check | Observed (live) |
+| --- | --- |
+| Provider, mode | All six AI calls returned 200 in `strict_schema` mode on the first attempt (no JSON-mode fallback, no truncation, `complete` true). Extraction took 2 to 10 seconds. |
+| three-statuses | Three proposals with the expected categories and actors (to do; waiting; waiting). The condition ("contingent on budget approval") appears in the action text and the evidence quote but the separate uncertainty note was left empty (partial match to the expected condition note). |
+| next-month-window | One proposal, due date blank, timing "next month". Matches. |
+| ambiguous-reconnect | No proposals. Matches. |
+| unconfirmed-target | One proposal with timing "this week" and no scheduled date, but reworded as "find the name of the analytics team colleague" rather than "email the colleague". Evidence quote was exact. |
+| Suggestions (with and without history) | Three questions each, every one ends in "?" with a rationale and a source quote. The one checked for grounding (headcount uncertainty) matched a seeded note. |
+| Validation checks | Blank note, invalid date, oversized note, unknown contact and missing token were rejected (400, 400, 400, 404, 403). |
+
+Not tested live: a very long note (truncation), a provider that cannot satisfy both routing settings, and an out-of-credits account (covered only by unit tests).
 
 **Browser check without a key:** `py -3.12 tests/fixture_server.py` serves these four notes from recorded replies on a temporary database. It checks display, review and approval only.
 

@@ -13,7 +13,7 @@ These are established capabilities. Our proposed distinction is the combination 
 
 ## Reusable components and possible resources
 
-The implemented stack uses Python's standard library, SQLite, browser HTML/CSS/JavaScript, and Groq-hosted inference. The default model is `openai/gpt-oss-20b`, configurable through `GROQ_MODEL`; a replacement needs compatibility checks and retesting. Only Groq is implemented as a provider. See [Groq's model documentation](https://console.groq.com/docs/models).
+The implemented stack uses Python's standard library, SQLite, browser HTML/CSS/JavaScript, and inference routed through OpenRouter. The default model is `openai/gpt-oss-20b`, configurable through `OPENROUTER_MODEL`; a replacement needs compatibility checks and retesting. Only OpenRouter is implemented as a provider; requests ask it to use only providers that honor the JSON schema and do not store or train on prompts. See [OpenRouter's model documentation](https://openrouter.ai/models).
 
 - [dateparser](https://dateparser.readthedocs.io/en/latest/) could interpret relative dates using the conversation date as the reference. Parsing needs explicit rules for ambiguity; an inferred exact date must not silently replace an uncertain time window. This dependency is not installed or integrated.
 - [Promptfoo](https://www.promptfoo.dev/docs/configuration/expected-outputs/) and [DeepEval](https://deepeval.com/docs/metrics-contextual-relevancy) could supplement the existing test harness with assertions and relevance/faithfulness rubrics. They do not supply correct task labels or replace human review. Neither is integrated.

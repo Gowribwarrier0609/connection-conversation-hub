@@ -124,8 +124,8 @@ class AppTests(unittest.TestCase):
         self.assertEqual(e.exception.status, 503)
 
     def test_provider_quota_and_connection_failure(self):
-        for failure, status in [(urllib.error.HTTPError("https://api.groq.com",429,"quota",{},io.BytesIO()),429), (urllib.error.URLError("offline"),502)]:
-            with patch.dict(app.os.environ, {"GROQ_API_KEY": "unit-test-not-real"}), patch.object(app.urllib.request,"urlopen",side_effect=failure), self.assertRaises(app.Problem) as e:
+        for failure, status in [(urllib.error.HTTPError("https://openrouter.ai/api",429,"quota",{},io.BytesIO()),429), (urllib.error.URLError("offline"),502)]:
+            with patch.dict(app.os.environ, {"OPENROUTER_API_KEY": "unit-test-not-real"}), patch.object(app.urllib.request,"urlopen",side_effect=failure), self.assertRaises(app.Problem) as e:
                 app.call_llm("extract", [], self.date)
             self.assertEqual(e.exception.status, status)
 
@@ -147,7 +147,7 @@ class AppTests(unittest.TestCase):
 
     def test_provider_identifies_application_and_validates_response(self):
         envelope = {"choices": [{"message": {"content": json.dumps({"items": [self.item], "complete": True, "warnings": []})}}]}
-        with patch.dict(app.os.environ, {"GROQ_API_KEY": "unit-test-not-real"}), patch.object(
+        with patch.dict(app.os.environ, {"OPENROUTER_API_KEY": "unit-test-not-real"}), patch.object(
             app.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(envelope).encode())
         ) as transport:
             result = app.call_llm("extract", [{"id": "input", "text": self.text}], self.date)

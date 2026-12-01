@@ -5,8 +5,8 @@ from app import connection_error, USER_AGENT
 
 
 def main():
-    print("Checking HTTPS reachability to api.groq.com without an API key or conversation data…")
-    request = urllib.request.Request("https://api.groq.com/openai/v1/models",
+    print("Checking HTTPS reachability to openrouter.ai without an API key or conversation data…")
+    request = urllib.request.Request("https://openrouter.ai/api/v1/models",
                                      headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=35) as response:

@@ -50,7 +50,7 @@ def main():
         app.DB = Path(temp) / "fixture.sqlite3"
         app.call_llm = fixture_llm
         # Only so the UI enables the AI buttons. call_llm is replaced above, so this value is never sent anywhere.
-        os.environ["GROQ_API_KEY"] = "fixture-server-not-a-real-key"
+        os.environ["OPENROUTER_API_KEY"] = "fixture-server-not-a-real-key"
         app.initialize()
         server = app.ThreadingHTTPServer(("127.0.0.1", args.port), app.Handler)
         print(f"FIXTURE SERVER (no live AI): http://127.0.0.1:{args.port}", flush=True)
