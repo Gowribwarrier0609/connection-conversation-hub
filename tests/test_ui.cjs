@@ -20,7 +20,7 @@ module.exports = async function runUIContracts() {
   const fixture={version:2,token:'local-test-only',today:'2026-11-02',ai_ready:true,model:'fixture',pending_drafts:[],notes:[],
     companies:[{id:'n',name:'Northstar',priority:1,context:'',deadline:null,reasons:[]},{id:'c',name:'Cedar',priority:2,context:'',deadline:null,reasons:[]}],
     contacts:[{id:'maya',company_id:'n',name:'Maya',context:'Maya context',role:'Lead'},{id:'samira',company_id:'c',name:'Samira',context:'Samira context',role:'Manager'}],
-    actions:[{id:1,text:'Send outline',company_id:'n',company_name:'Northstar',target_contact_id:'maya',target_name:'Maya',source_contact_name:'Maya',status:'open',due_date:null,evidence:'Agreed',source_note:'Agreed',source_date:'2026-11-02'},
+    actions:[{id:1,text:'Send outline',company_id:'n',company_name:'Northstar',target_contact_id:'maya',target_name:'Maya',source_contact_name:'Maya',status:'open',due_date:null,evidence:'Agreed',source_note:'Agreed',source_date:'2026-11-02',actor:'user',time_window:'next month',uncertainty:'No exact day was agreed.'},
       {id:2,text:'Await query response',company_id:'c',company_name:'Cedar',target_contact_id:'samira',target_name:'Samira',source_contact_name:'Samira',status:'waiting',due_date:null,evidence:'Asked',source_note:'Asked',source_date:'2026-11-02'}]};
   let suggestionResolve;
   const fetch=async(url,options)=>{
@@ -34,6 +34,8 @@ module.exports = async function runUIContracts() {
   await new Promise(resolve=>setImmediate(resolve));
   const passed=[];
   assert.match(get('tracker-count').textContent,/Showing 2 of 2.*no filters/);passed.push('all actions visible by default');
+  const textOf=el=>[el.textContent,...(el.children||[]).map(textOf)].join(' ');
+  const tracker=textOf(get('approved'));assert.match(tracker,/Timing as written: next month/);assert.match(tracker,/No exact day was agreed\./);assert.doesNotMatch(tracker,/Who acts/);assert.equal(tracker.split('No exact day was agreed.').length-1,1);passed.push('tracker shows timing under Due, the uncertainty note once, and no actor line');
   get('filter-company').value='c';await get('filter-company').fire('change');assert.match(get('tracker-count').textContent,/Showing 1 of 2/);passed.push('company filter');
   get('contact').value='maya';await get('contact').fire('change');assert.equal(get('filter-company').value,'c');assert.match(get('tracker-count').textContent,/Showing 1 of 2/);passed.push('capture contact does not change tracker filters');
   await get('clear-filters').fire('click');assert.match(get('tracker-count').textContent,/Showing 2 of 2/);passed.push('clear filters restores all');

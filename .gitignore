@@ -17,6 +17,7 @@ data/*
 !data/synthetic_seed.json
 !data/evaluation_cases.json
 !data/outlier_cases.json
+!data/heldout_cases.json
 *.sqlite*
 *.db
 *.log

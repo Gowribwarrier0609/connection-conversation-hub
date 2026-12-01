@@ -20,6 +20,12 @@ DB = ROOT / "data" / "local.sqlite3"
 TOKEN = secrets.token_urlsafe(32)
 MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
 USER_AGENT = "ConnectionConversationHub-Q4/0.1"
+# Who must act on a proposal. "unclear" preserves uncertainty rather than guessing.
+ACTORS = ("user", "other", "unclear")
+# Optional on input so older saved drafts and provider responses without them still validate.
+OPTIONAL_EXTRACT_FIELDS = {"actor", "time_window"}
+# Wording that signals a future, tentative or conditional promise (used only to warn, never to decide).
+FUTURE_PROMISE = re.compile(r"\b(will|won't|shall|going to|promised|plans? to|would|might|may|if|once|unless)\b|'ll\b", re.I)
 
 
 class Problem(Exception):
@@ -73,6 +79,8 @@ def initialize():
             "target_contact_id": "TEXT REFERENCES contacts(id)",
             "target_name": "TEXT", "source_note_id": "TEXT REFERENCES notes(id)",
             "provenance": "TEXT DEFAULT 'ai_reviewed'",
+            # Added for issue #3: who must act, vague timing as written, and the uncertainty/condition to keep.
+            "actor": "TEXT DEFAULT 'unclear'", "time_window": "TEXT DEFAULT ''", "uncertainty": "TEXT DEFAULT ''",
         }.items():
             if name not in columns:
                 db.execute(f"ALTER TABLE actions ADD COLUMN {name} {declaration}")
@@ -102,6 +110,14 @@ def date_value(value, nullable=True):
 def text_value(value, limit=12000):
     if not isinstance(value, str) or not value.strip() or len(value) > limit:
         raise Problem(f"Enter nonempty text, at most {limit} characters.")
+    return value.strip()
+
+
+def optional_text(value, limit, label):
+    if value is None:
+        return ""
+    if not isinstance(value, str) or len(value) > limit:
+        raise Problem(f"{label} must be text of at most {limit} characters.")
     return value.strip()
 
 
@@ -139,6 +155,8 @@ def schema_for(kind):
         fields["uncertainty"] = {"type": "string"}
         fields["category"] = {"type": "string", "enum": ["next_action", "waiting", "completed_context"]}
         fields["target_name"] = {"type": "string"}
+        fields["actor"] = {"type": "string", "enum": list(ACTORS)}
+        fields["time_window"] = {"type": "string"}
     else:
         fields["question"] = {"type": "string"}
         fields["rationale"] = {"type": "string"}
@@ -191,6 +209,13 @@ def call_llm(kind, sources, reference_date):
             "No invented follow-up dates for waiting threads; explain uncertainty. "
             "No five-item limit. Return all items up to 40; if more or incomplete, set complete false and explain in warnings. "
             "Return items [], complete true, warnings [] for a note with no work or waiting thread. "
+            "actor says who must act: user for the student's own steps, other when a third party said they will do something, "
+            "unclear when the note does not say. A third party's future or conditional promise is category waiting with actor other, "
+            "never completed_context: keep the condition in text and state it in uncertainty. "
+            "When timing is vague (for example 'in the spring' or 'sometime soon'), leave due_date null and copy the phrase exactly as written "
+            "into time_window; otherwise time_window is an empty string. "
+            "A tentative wish or hope without an agreement (for example 'it would be nice to catch up sometime') is not a commitment: "
+            "return no item for it and never invent a scheduled step. Use an empty uncertainty when nothing is uncertain. "
         )
     else:
         instruction += (
@@ -307,8 +332,9 @@ def validate_output(kind, result, sources, reference_date=None):
         raise Problem("AI completeness metadata invalid.", 502)
     source_map = {s["id"]: s["text"] for s in sources}
     expected = set(schema_for(kind)["properties"]["items"]["items"]["properties"])
+    optional = OPTIONAL_EXTRACT_FIELDS if kind == "extract" else set()
     for item in result["items"]:
-        if not isinstance(item, dict) or set(item) != expected:
+        if not isinstance(item, dict) or not (expected - optional) <= set(item) <= expected:
             raise Problem("AI item failed structural validation. No actions saved.", 502)
         source_id, quote = item["source_id"], item["quote"]
         if not isinstance(source_id, str) or source_id not in source_map or not isinstance(quote, str) or not quote.strip() or quote not in source_map[source_id]:
@@ -322,6 +348,17 @@ def validate_output(kind, result, sources, reference_date=None):
                 item["due_date"] = None
                 item["uncertainty"] += " Date not directly supported; enter a date only if you can confirm it."
                 item["_date_cleared"] = True
+            if item.get("actor", "unclear") not in ACTORS or not isinstance(item.get("time_window", ""), str):
+                raise Problem("Action actor/time window invalid.", 502)
+            window = item.get("time_window", "").strip()
+            if window and normalized(window) not in normalized(quote):
+                # A timing phrase must be the source's own words; otherwise drop it and say so.
+                item["time_window"] = ""
+                item["uncertainty"] += " Timing phrase was not found in the evidence and was removed; check the note."
+            if item["category"] == "completed_context" and FUTURE_PROMISE.search(quote):
+                # Never let a possible future/conditional promise look finished without a visible warning.
+                item["_future_promise"] = True
+                item["uncertainty"] += " Possible future or conditional promise marked as completed; check before treating it as Done."
         else:
             question = text_value(item["question"], 1200)
             text_value(item["rationale"], 1200)
@@ -369,6 +406,12 @@ def save_note(db, contact_id, note, is_conversation=True):
     return note_id, False
 
 
+def review_extras(item):
+    """Issue #3 fields on a review row. Defaults keep older drafts and responses working."""
+    return {"actor": item.get("actor", "unclear"), "time_window": item.get("time_window", ""),
+            "uncertainty": item.get("uncertainty", "")}
+
+
 def default_review(db, contact_id, items):
     source = source_contact(db, contact_id)
     contacts = [dict(c) for c in db.execute("SELECT * FROM contacts")]
@@ -379,19 +422,27 @@ def default_review(db, contact_id, items):
                    (name and normalized(c["name"].split()[0]) == normalized(name))]
         target = matches[0] if len(matches) == 1 else None
         category = item.get("category", "next_action")
+        # A flagged possible future promise must not default to Done; the reviewer decides.
+        done = category == "completed_context" and not item.get("_future_promise")
         review.append({"index": i, "text": item["text"], "due_date": item.get("due_date"),
-            "status": "waiting" if category == "waiting" else "done" if category == "completed_context" else "open",
+            "status": "waiting" if category == "waiting" or item.get("_future_promise") else "done" if done else "open",
             "company_id": target["company_id"] if target else source["company_id"],
             "target_contact_id": target["id"] if target else None, "target_name": name,
-            "create_contact": False, "selected": category != "completed_context"})
+            "create_contact": False, "selected": category != "completed_context", **review_extras(item)})
     return review
 
 
 def draft_view(db, draft):
     payload = json.loads(draft["payload"])
+    review = payload.get("review", default_review(db, draft["contact_id"], payload["result"]["items"]))
+    for row in review:
+        # Reviews saved before issue #3 lack the new fields; fill them from the proposal without overwriting edits.
+        index = row.get("index")
+        if type(index) is int and 0 <= index < len(payload["result"]["items"]):
+            for key, value in review_extras(payload["result"]["items"][index]).items():
+                row.setdefault(key, value)
     return {"id": draft["id"], "contact_id": draft["contact_id"], "input": payload["input"],
-            "result": payload["result"],
-            "review": payload.get("review", default_review(db, draft["contact_id"], payload["result"]["items"]))}
+            "result": payload["result"], "review": review}
 
 
 def state(deadline_days=14, stale_days=30):
@@ -502,8 +553,13 @@ def mutate(path, body):
                 original = payload["result"]["items"][index] if index is not None else None
                 provenance = "manual" if original is None else "ai_reviewed"
                 evidence = original["quote"] if original else "Manual addition during user review; not extracted by AI."
-                db.execute("""INSERT INTO actions(draft_id,text,due_date,evidence,status,company_id,target_contact_id,target_name,source_note_id,provenance)
-                              VALUES(?,?,?,?,?,?,?,?,?,?)""", (draft["id"], text, due, evidence, progress, company_id, target_id, name, note_id, provenance))
+                actor = item.get("actor", "unclear")
+                if actor not in ACTORS:
+                    raise Problem("Choose who acts: you, someone else, or unclear.")
+                window, uncertainty = (optional_text(item.get(k), n, label) for k, n, label in
+                                       (("time_window", 200, "Timing as written"), ("uncertainty", 1200, "Uncertainty note")))
+                db.execute("""INSERT INTO actions(draft_id,text,due_date,evidence,status,company_id,target_contact_id,target_name,source_note_id,provenance,actor,time_window,uncertainty)
+                              VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""", (draft["id"], text, due, evidence, progress, company_id, target_id, name, note_id, provenance, actor, window, uncertainty))
                 added.append(text)
             db.execute("UPDATE drafts SET state='approved' WHERE id=?", (draft["id"],))
             return {"saved": len(added), "source_note_id": note_id, "note_reused": reused}
