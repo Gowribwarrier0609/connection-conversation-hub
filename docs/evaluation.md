@@ -60,6 +60,49 @@ Not tested live: a very long note (truncation), a provider that cannot satisfy b
 
 **Windows note:** `with connect() as db` does not close SQLite connections, so on Windows the existing database tests error while deleting their temporary folder (unrelated to this issue; the assertions themselves pass when connections are collected first). `tests/test_heldout.py` forces collection; the older test files do not.
 
+## Issue #5: tracker context, filtering and status
+
+The tracker keeps company and target in separate columns and displays the source contact
+and conversation date outside the expandable evidence. Company priority is shown as the
+existing user-assigned value. The contact filter is labeled **Target connection**; search
+also matches source contacts. Selecting an unlinked name excludes linked contacts with the
+same name. Status save messages appear beside the tracker, explain when a changed item no
+longer matches the filter, and report failed saves without displaying an unsaved status.
+
+Rebased onto `main` at `8deebe7`, including PR #16's issue #4 UI changes. Both note/review
+and tracker regressions are retained. Existing note/review/approval endpoints are used by the persistence regression.
+No backend or database schema change is needed.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| Python suite | Pass: 62 tests after rebase | Python 3.15.2; includes three approved synthetic actions across Northstar/Cedar, distinct source/target contacts, an unlinked target, and status persistence without changing custom priorities |
+| Isolated UI contracts | Pass: 23 checks after rebase | Individual/combined filters, clear filters, capture independence, explicit source/target labels, same-name unlinked target, failed save recovery, and fresh JS context reload |
+| Real-browser acceptance | Not tested | Chrome Computer Use access was previously denied; isolated DOM checks do not establish browser behavior |
+| Integration with PR #16 | Pass (automated); browser not tested | Combined Python and UI regressions pass; manual acceptance remains pending |
+| Python 3.12 | Not tested locally | Target interpreter unavailable on PATH; SQLite ResourceWarnings tracked in #13 remain |
+| Live AI | Not tested | No live inference needed for this tracker change or performed |
+
+### Manual browser acceptance before closing #5
+
+Use a separate synthetic database. Through the note/review workflow, approve three
+uniquely worded actions: Maya as source with Eli as target at Northstar; Maya as source
+with Samira as target at Cedar; and Maya as source with an unlinked fictional target at
+Northstar (leave contact creation unchecked). Record the existing company priorities.
+
+1. Reload: all three actions should appear. Change the capture contact and confirm the
+   tracker remains unfiltered. Inspect company, target, source/date, note and evidence.
+2. Test company, target and status individually, then together. Include the unlinked
+   target and a combination with no matches. Clear filters and verify all three return.
+3. Change one action from To do to Waiting for response to Done. With a status filter
+   applied, verify the disappearance explanation. Clear filters and reload: the action
+   must remain Done, the full list must return, and company priorities must be unchanged.
+
+Record browser, OS, commit and Pass/Fail/Not tested per step. Use the merged #4
+workflow before claiming browser acceptance.
+
+Codex implemented these changes and drafted this verification record under the project
+author's direction. No human or browser acceptance is claimed.
+
 ## Next evaluation
 
 Label a held-out set of synthetic notes for expected action, actor, status, and timing. Measure missed and unsupported actions and record how much correction each proposal needs. Compare conversation questions generated with and without history using the same cases and have peers rate relevance and source support. Record browser task results separately from provider and automated test results.
