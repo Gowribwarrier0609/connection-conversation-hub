@@ -22,14 +22,14 @@ module.exports = async function runUIContracts() {
     contacts:[{id:'maya',company_id:'n',name:'Maya',context:'Maya context',role:'Lead'},{id:'samira',company_id:'c',name:'Samira',context:'Samira context',role:'Manager'}],
     actions:[{id:1,text:'Send outline',company_id:'n',company_name:'Northstar',target_contact_id:'maya',target_name:'Maya',source_contact_name:'Maya',status:'open',due_date:null,evidence:'Agreed',source_note:'Agreed',source_date:'2026-11-02',actor:'user',time_window:'next month',uncertainty:'No exact day was agreed.'},
       {id:2,text:'Await query response',company_id:'c',company_name:'Cedar',target_contact_id:'samira',target_name:'Samira',source_contact_name:'Samira',status:'waiting',due_date:null,evidence:'Asked',source_note:'Asked',source_date:'2026-11-02'}]};
-  let suggestionResolve;
+  let suggestionResolve, confirmResult=true;
   const fetch=async(url,options)=>{
     if(url.startsWith('/api/state'))return {ok:true,json:async()=>structuredClone(fixture)};
     if(url==='/api/suggest')return await new Promise(resolve=>suggestionResolve=resolve);
     if(url==='/api/action-status')return {ok:true,json:async()=>({updated:true})};
     throw Error('Unexpected mocked request '+url);
   };
-  const context=vm.createContext({document:{getElementById:get,createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})},window:{addEventListener(){}},fetch,structuredClone,confirm:()=>true,console});
+  const context=vm.createContext({document:{getElementById:get,createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})},window:{addEventListener(){}},fetch,structuredClone,confirm:()=>confirmResult,console});
   new vm.Script(fs.readFileSync(path.join(__dirname,'../static/app.js'),'utf8')).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   const passed=[];
@@ -47,6 +47,40 @@ module.exports = async function runUIContracts() {
   get('contact').value='maya';await get('contact').fire('change');
   suggestionResolve({ok:true,json:async()=>({items:[{question:'Old Samira question?',rationale:'Old context',source_id:'contact:samira',quote:'Samira context'}],sources:[],model:'fixture',seconds:0,attempts:1})});
   await pending;assert.match(get('status').textContent,/Previous results were not displayed/);passed.push('stale async results suppressed');
+  fixture.notes=[{id:'saved-note',contact_id:'maya',date:'2026-11-01',text:'Saved synthetic conversation.'}];
+  const savedDraft={id:'review-maya',contact_id:'maya',input:{date:'2026-11-01',text:'Saved synthetic conversation.'},result:{items:[],model:'fixture'},review:[
+    {index:null,text:'Edited proposal',selected:true,company_id:'c',target_contact_id:'samira',target_name:'Samira',status:'open',time_window:'next month',uncertainty:'Only if confirmed'},
+    {index:null,text:'Excluded proposal',selected:false,company_id:'n',target_contact_id:'maya',status:'waiting'}]};
+  fixture.pending_drafts=[savedDraft,{...structuredClone(savedDraft),id:'review-samira',contact_id:'samira'}];
+  await vm.runInContext('refresh()',context);
+  assert.match(textOf(get('pending')),/Saved reviews for Maya/);
+  assert.doesNotMatch(textOf(get('pending')),/Resume: Samira/);
+  assert.match(textOf(get('pending')),/1 saved review\(s\) for other contacts/);
+  passed.push('saved reviews grouped by capture contact');
+  const noteCard=get('history').children[0];
+  await noteCard.children.find(x=>x.textContent==='Open note').fire('click');
+  assert.equal(get('contact').value,'maya');assert.equal(get('note-date').value,'2026-11-01');
+  assert.equal(get('note-text').value,'Saved synthetic conversation.');
+  passed.push('saved note reopens original date text and source contact');
+  get('note-text').value='Unsaved new note';await get('note-text').fire('input');
+  confirmResult=false;
+  await noteCard.children.find(x=>x.textContent==='Open note').fire('click');
+  assert.equal(get('note-text').value,'Unsaved new note');
+  await noteCard.children.find(x=>x.textContent==='Resume saved review').fire('click');
+  assert.equal(get('note-text').value,'Unsaved new note');
+  passed.push('cancelling note replacement preserves unsaved capture');
+  confirmResult=true;
+  await noteCard.children.find(x=>x.textContent==='Resume saved review').fire('click');
+  assert.equal(vm.runInContext('reviewRows[0].text',context),'Edited proposal');
+  assert.equal(vm.runInContext('reviewRows[0].target_contact_id',context),'samira');
+  assert.equal(vm.runInContext('reviewRows[1].selected',context),false);
+  assert.equal(get('filter-search').value,'outline');
+  passed.push('note-linked review restores edits and selection without changing tracker filters');
+  get('note-text').value='Active review note';
+  await noteCard.children.find(x=>x.textContent==='Open note').fire('click');
+  assert.equal(get('note-text').value,'Active review note');
+  assert.match(get('status').textContent,/Save and close/);
+  passed.push('opening another note cannot overwrite an active review');
   return {passed:passed.length,checks:passed,scope:'Isolated mocked DOM contracts, not browser rendering or live inference.'};
 };
 

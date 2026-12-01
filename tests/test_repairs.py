@@ -115,6 +115,35 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(pending['review'][0]['text'],'Edited pending item')
         self.assertEqual(app.state()['actions'],[])
 
+    def test_issue4_note_and_selected_review_survive_reopen(self):
+        with patch.dict(app.os.environ, {}, clear=True), patch.object(app, 'call_llm') as provider:
+            saved = app.mutate('/api/save-note', self.body)
+        provider.assert_not_called()
+        d = self.draft([self.item(), self.item(text='Await response', category='waiting',
+                       quote='I asked her about AI teams and have not heard back.')])
+        d['review'][0].update(text='Send Samira the outline', company_id='cedar',
+                              target_contact_id='samira', target_name='Samira Rao')
+        d['review'][1]['selected'] = False
+        app.mutate('/api/draft/save', {'draft_id': d['id'], 'items': d['review']})
+        # Reinitialize and read fresh database connections, as after a server restart.
+        app.initialize()
+        state = app.state()
+        note = next(n for n in state['notes'] if n['id'] == saved['note_id'])
+        for field in ('contact_id', 'date', 'text'):
+            self.assertEqual(note[field], self.body[field])
+        recovered = next(x for x in state['pending_drafts'] if x['id'] == d['id'])
+        self.assertEqual(recovered['review'], d['review'])
+        self.assertEqual(state['actions'], [])
+        self.approval(recovered, [r for r in recovered['review'] if r['selected']])
+        state = app.state()
+        self.assertEqual(len(state['actions']), 1)
+        action = state['actions'][0]
+        self.assertEqual(action['text'], 'Send Samira the outline')
+        self.assertEqual(action['source_note_id'], saved['note_id'])
+        self.assertEqual(action['source_contact_id'], 'maya')
+        self.assertEqual(action['target_contact_id'], 'samira')
+        self.assertEqual(state['pending_drafts'], [])
+
     def test_same_note_different_draft_duplicate_actions_blocked(self):
         self.approval(self.draft())
         d=self.draft()
