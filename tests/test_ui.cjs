@@ -35,7 +35,7 @@ module.exports = async function runUIContracts() {
   const passed=[];
   assert.match(get('tracker-count').textContent,/Showing 2 of 2.*no filters/);passed.push('all actions visible by default');
   const textOf=el=>[el.textContent,...(el.children||[]).map(textOf)].join(' ');
-  const tracker=textOf(get('approved'));assert.match(tracker,/Timing as written: next month/);assert.match(tracker,/No exact day was agreed\./);assert.match(tracker,/Who acts: You/);passed.push('tracker shows timing as written, actor and uncertainty');
+  const tracker=textOf(get('approved'));assert.match(tracker,/Timing as written: next month/);assert.match(tracker,/No exact day was agreed\./);assert.doesNotMatch(tracker,/Who acts/);assert.equal(tracker.split('No exact day was agreed.').length-1,1);passed.push('tracker shows timing under Due, the uncertainty note once, and no actor line');
   get('filter-company').value='c';await get('filter-company').fire('change');assert.match(get('tracker-count').textContent,/Showing 1 of 2/);passed.push('company filter');
   get('contact').value='maya';await get('contact').fire('change');assert.equal(get('filter-company').value,'c');assert.match(get('tracker-count').textContent,/Showing 1 of 2/);passed.push('capture contact does not change tracker filters');
   await get('clear-filters').fire('click');assert.match(get('tracker-count').textContent,/Showing 2 of 2/);passed.push('clear filters restores all');

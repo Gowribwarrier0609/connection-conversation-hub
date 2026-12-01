@@ -25,7 +25,7 @@ Four observed cases remain useful for regression testing:
 
 ## Issue #3 held-out check: uncertainty, actors and timing
 
-Cases are in [held-out cases](../data/heldout_cases.json) (fictional; never used in a prompt). Proposals now carry `actor` (you / someone else / unclear), `time_window` (vague timing exactly as written) and `uncertainty`, and these are saved on approved actions. Fixture and live results are recorded separately; a fixture pass does not show model quality.
+Cases are in [held-out cases](../data/heldout_cases.json) (fictional; never used in a prompt). Proposals now carry `time_window` (vague timing exactly as written, shown under the tracker's Due / follow-up column) and `uncertainty` (one plain-language note shown in review and in the evidence details), and these are saved on approved actions. The model also returns an internal `actor` (you / someone else / unclear) that is checked and stored but not shown in the review card or tracker: the status (To do or Waiting for response) already tells the user who must act. Fixture and live results are recorded separately; a fixture pass does not show model quality.
 
 **Fixture results** (hand-written stand-in replies through the real validation, review and approval code; `tests/test_heldout.py`, run 2026-11-29):
 
