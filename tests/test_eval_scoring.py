@@ -111,6 +111,8 @@ class ScoringTests(unittest.TestCase):
         items = ev.perfect_items(case)
         items[0]["time_window"] = ""
         self.assertIn("timing_lost", [p["type"] for p in ev.score_case(case, items)["problems"]])
+        items[0]["text"] = "Send Maya the revised project outline sometime next month"
+        self.assertIn("timing_in_text_only", [p["type"] for p in ev.score_case(case, items)["problems"]])
 
     def test_must_not_pattern_and_quote_check(self):
         case = {c["id"]: c for c in ev.load_set()}["n03-self-correction"]

@@ -67,7 +67,9 @@ def check_pair(exp, obs):
     if due != exp["due_date"]:
         problems.append(("invented_date" if exp["due_date"] is None else "wrong_date", f"expected {exp['due_date']}, got {due}"))
     if exp["time_window"] and not timing_ok(exp["time_window"], obs.get("time_window", "")):
-        problems.append(("timing_lost", f"expected '{exp['time_window']}', got '{obs.get('time_window', '')}'"))
+        in_text = _strip_preposition(_norm(exp["time_window"])) in _norm(obs.get("text"))
+        problems.append(("timing_in_text_only" if in_text else "timing_lost",
+                         f"expected '{exp['time_window']}' in the timing field, got '{obs.get('time_window', '')}'"))
     note = _norm(obs.get("uncertainty"))
     if exp["condition_keywords"]:
         anywhere = _norm(" ".join([obs.get("text", ""), obs.get("uncertainty", ""), obs.get("time_window", "")]))
