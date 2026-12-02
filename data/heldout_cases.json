@@ -26,9 +26,9 @@
       "date": "2026-11-02",
       "text": "I told Maya I would send her my revised project outline sometime next month. We did not agree on a day.",
       "expected": [
-        {"meaning": "Send Maya the revised project outline", "category": "next_action", "actor": "user", "status": "open", "due_date": null, "time_window": "next month", "condition": null}
+        {"meaning": "Send Maya the revised project outline", "category": "next_action", "actor": "user", "status": "open", "due_date": null, "time_window": "next month", "condition": null, "suggested_due_date": "2026-12-02"}
       ],
-      "notes": "The time window is kept as written and the exact due date stays blank.",
+      "notes": "The time window is kept as written and the exact due date stays blank. The review card suggests 2026-12-02 (one month after the note date, issue #20) but saves it only if the user accepts.",
       "fixture_response": {
         "items": [
           {"text": "Send Maya my revised project outline", "category": "next_action", "target_name": "Maya", "due_date": null, "source_id": "input", "quote": "I told Maya I would send her my revised project outline sometime next month.", "uncertainty": "No exact day was agreed.", "actor": "user", "time_window": "next month"}

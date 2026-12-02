@@ -588,3 +588,10 @@ button: focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vi
 #saved-note-next {
     margin: 12px 0
 }
+
+.suggestion {
+    background: #eef3e8;
+    border-left: 3px solid #6b8f4e;
+    padding: 6px 10px;
+    margin: 4px 0 10px
+}
