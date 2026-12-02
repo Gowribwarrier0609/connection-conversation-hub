@@ -1,0 +1,139 @@
+"""Tests for the #17 evaluation set and scoring script. Pure Python: no server, key or network."""
+import copy
+from pathlib import Path
+import re
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import evaluate_extraction as ev
+
+
+class EvaluationSetTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cases = ev.load_set()
+        cls.by_id = {c["id"]: c for c in cls.cases}
+
+    def test_set_size_split_and_unique_ids(self):
+        self.assertGreaterEqual(len(self.cases), 30)
+        self.assertEqual(len(self.by_id), len(self.cases))
+        self.assertEqual(sum(c["split"] == "development" for c in self.cases), 18)
+        self.assertEqual(sum(c["split"] == "test" for c in self.cases), len(self.cases) - 18)
+
+    def test_every_label_is_well_formed(self):
+        for case in self.cases:
+            self.assertRegex(case["date"], r"^\d{4}-\d{2}-\d{2}$")
+            self.assertTrue(case["text"].strip())
+            for e in case["expected"]:
+                self.assertIn(e["category"], ev.CATEGORIES, case["id"])
+                self.assertTrue(e["keywords"], case["id"])
+                if e["due_date"]:
+                    self.assertRegex(e["due_date"], r"^\d{4}-\d{2}-\d{2}$")
+                if e["condition"]:
+                    self.assertTrue(e["condition_keywords"], case["id"])
+            for rule in case["must_not"]:
+                re.compile(rule["pattern"])
+
+    def test_labels_are_consistent_with_themselves(self):
+        for case in self.cases:
+            result = ev.score_case(case, ev.perfect_items(case))
+            self.assertTrue(result["perfect"], (case["id"], result))
+
+    def test_held_out_notes_match_the_fixture_file_and_are_test_notes(self):
+        import json
+        held = json.loads((ev.ROOT / "data" / "heldout_cases.json").read_text(encoding="utf-8"))["cases"]
+        for h in held:
+            case = self.by_id[h["id"]]
+            self.assertEqual((case["split"], case["text"]), ("test", h["text"]))
+            self.assertEqual(len(case["expected"]), len(h["expected"]), h["id"])
+
+    def test_known_rules_are_encoded(self):
+        self.assertEqual(self.by_id["n07-declined-and-done"]["expected"], [])
+        tentative = self.by_id["n04-firm-and-tentative"]["expected"]
+        self.assertEqual([e["uncertainty_expected"] for e in tentative], [True, True, False])
+        self.assertEqual(self.by_id["ambiguous-reconnect"]["expected"][0]["time_window"], "at some point")
+        for case in self.cases:
+            for e in case["expected"]:
+                self.assertNotEqual(e["category"], "completed_context")
+
+
+class ScoringTests(unittest.TestCase):
+    def setUp(self):
+        self.case = {c["id"]: c for c in ev.load_set()}["three-statuses"]
+        self.items = ev.perfect_items(self.case)
+
+    def score(self, items):
+        return ev.score_case(self.case, items)
+
+    def test_perfect_proposals_score_clean(self):
+        self.assertTrue(self.score(self.items)["perfect"])
+
+    def test_missing_item_is_reported(self):
+        result = self.score(self.items[:2])
+        self.assertEqual(len(result["missed"]), 1)
+
+    def test_extra_item_is_reported(self):
+        extra = {"text": "Buy a new laptop", "category": "next_action", "due_date": None, "quote": self.case["text"]}
+        self.assertEqual(len(self.score(self.items + [extra])["extras"]), 1)
+
+    def test_listed_completed_item_counts_as_an_extra(self):
+        done = {"text": "Thanked Maya", "category": "completed_context", "due_date": None, "quote": self.case["text"]}
+        result = self.score(self.items + [done])
+        self.assertEqual((len(result["extras"]), result["completed_listed"]), (1, 1))
+
+    def test_wrong_category_and_invented_date(self):
+        items = copy.deepcopy(self.items)
+        items[2]["category"] = "completed_context"
+        items[0]["due_date"] = "2026-11-05"
+        kinds = {p["type"] for p in self.score(items)["problems"]}
+        self.assertTrue({"category", "invented_date"} <= kinds)
+
+    def test_condition_in_text_but_not_in_uncertainty_note_is_flagged(self):
+        items = copy.deepcopy(self.items)
+        items[2]["text"] = "Await Maya's introduction to the hiring lead, contingent on budget approval"
+        items[2]["uncertainty"] = ""
+        kinds = [p["type"] for p in self.score(items)["problems"]]
+        self.assertIn("condition_not_in_uncertainty_note", kinds)
+
+    def test_condition_lost_entirely(self):
+        items = copy.deepcopy(self.items)
+        items[2]["uncertainty"] = ""
+        self.assertIn("condition_lost", [p["type"] for p in self.score(items)["problems"]])
+
+    def test_timing_phrase_lost(self):
+        case = {c["id"]: c for c in ev.load_set()}["next-month-window"]
+        items = ev.perfect_items(case)
+        items[0]["time_window"] = ""
+        self.assertIn("timing_lost", [p["type"] for p in ev.score_case(case, items)["problems"]])
+
+    def test_must_not_pattern_and_quote_check(self):
+        case = {c["id"]: c for c in ev.load_set()}["n03-self-correction"]
+        items = ev.perfect_items(case)
+        items[0]["text"] = "Send Maya the deck on Friday"
+        items[0]["quote"] = "a quote that is not in the note"
+        kinds = [p["type"] for p in ev.score_case(case, items)["problems"]]
+        self.assertIn("must_not", kinds)
+        self.assertIn("quote_not_exact", kinds)
+
+    def test_company_level_item_must_not_get_an_invented_person(self):
+        case = {c["id"]: c for c in ev.load_set()}["n06-company-level"]
+        items = ev.perfect_items(case)
+        items[0]["target_name"] = "Maya Chen"
+        self.assertIn("invented_target", [p["type"] for p in ev.score_case(case, items)["problems"]])
+
+    def test_reworded_task_is_reported_separately(self):
+        case = {c["id"]: c for c in ev.load_set()}["n10-event-deadline"]
+        items = ev.perfect_items(case)
+        items[0]["text"] = "Samira travel plans"
+        result = ev.score_case(case, items)
+        self.assertEqual((len(result["reworded"]), len(result["missed"]), len(result["extras"])), (1, 0, 0))
+
+    def test_summary_counts(self):
+        results = [self.score(self.items), self.score(self.items[:2])]
+        total = ev.summarize(results)
+        self.assertEqual((total["runs"], total["perfect_runs"], total["missed"]), (2, 1, 1))
+
+
+if __name__ == "__main__":
+    unittest.main()

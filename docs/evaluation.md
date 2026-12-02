@@ -33,7 +33,7 @@ Cases are in [held-out cases](../data/heldout_cases.json) (fictional; never used
 | --- | --- | --- |
 | three-statuses | You send a summary (open); Maya's answer awaited (waiting); Maya's introduction only if her manager approves the budget (waiting, condition kept, not Done) | Matches. Condition kept in the uncertainty note and saved on approval |
 | next-month-window | Open, actor you, window "next month", due date blank | Matches |
-| ambiguous-reconnect | No proposal | Matches (no items) |
+| ambiguous-reconnect | One proposal "Catch up with Maya", timing "at some point", due date blank, uncertainty noted (relabeled 2026-12-01; previously no proposal) | Matches the new label |
 | unconfirmed-target | Open, window "this week", target left unlinked, no contact created | Matches; extraction alone created no action or contact |
 
 Also checked: every quote is an exact excerpt of its note; an invented date is cleared; a timing phrase not found in the evidence is removed with a note; a possible future promise returned as completed is flagged and defaults to Waiting (still unselected) instead of Done; an unknown actor is rejected; drafts saved before these fields still load.
@@ -49,7 +49,7 @@ Single run by the project lead's privately configured OpenRouter key through `te
 | Provider, mode | All six AI calls returned 200 in `strict_schema` mode on the first attempt (no JSON-mode fallback, no truncation, `complete` true). Extraction took 2 to 10 seconds. |
 | three-statuses | Three proposals with the expected categories and actors (to do; waiting; waiting). The condition ("contingent on budget approval") appears in the action text and the evidence quote but the separate uncertainty note was left empty (partial match to the expected condition note). |
 | next-month-window | One proposal, due date blank, timing "next month". Matches. |
-| ambiguous-reconnect | No proposals. Matches. |
+| ambiguous-reconnect | No proposals. Matched the label at the time; under the 2026-12-01 label this is a miss. |
 | unconfirmed-target | One proposal with timing "this week" and no scheduled date, but reworded as "find the name of the analytics team colleague" rather than "email the colleague". Evidence quote was exact. |
 | Suggestions (with and without history) | Three questions each, every one ends in "?" with a rationale and a source quote. The one checked for grounding (headcount uncertainty) matched a seeded note. |
 | Validation checks | Blank note, invalid date, oversized note, unknown contact and missing token were rejected (400, 400, 400, 404, 403). |
@@ -59,6 +59,23 @@ Not tested live: a very long note (truncation), a provider that cannot satisfy b
 **Browser check without a key:** `py -3.12 tests/fixture_server.py` serves these four notes from recorded replies on a temporary database. It checks display, review and approval only.
 
 **Windows note:** `with connect() as db` does not close SQLite connections, so on Windows the existing database tests error while deleting their temporary folder (unrelated to this issue; the assertions themselves pass when connections are collected first). `tests/test_heldout.py` forces collection; the older test files do not.
+
+## Extraction evaluation set (#17)
+
+[`data/extraction_eval_set.json`](../data/extraction_eval_set.json) holds 32 fictional notes with labeled expected proposals: 18 **development** notes (the earlier baseline and edge notes, which may be used while tuning prompts) and 14 **test** notes (the 4 held-out notes plus 10 new ones), which must never appear in a prompt or example. Labels were drafted by Claude Code from the project lead's rules and stay "proposed" until the project lead confirms them.
+
+Rules the labels encode:
+- A future need or intention is an action, including tentative or mutual ones; tentativeness goes in the uncertainty note.
+- A wish with nothing agreed is still proposed as an action, with the timing phrase kept and the due date blank.
+- A past-tense completed action ("I thanked her") produces nothing; a completed item the AI lists counts as an extra.
+- The AI due date is blank unless the note states a date or says today or tomorrow. Suggested dates belong to #20.
+- When in doubt, propose the item with an uncertainty note; the user can untick it.
+
+Each expected proposal records its meaning, category (next action or waiting), due date, timing phrase, condition, target and whether an uncertainty note is expected. Each note can also list "must not" traps. Notes cover balanced scenarios (explicit, relative, vague, range and event-bound timing; third-party and conditional promises; waiting questions; tentative and firm intentions; company-level items; negation and an avoided topic) and edge cases (self-correction, same-name identity clash, prompt injection).
+
+`evaluate_extraction.py` scores proposals against the labels and reports, per run, missed, unsupported (inexact quote), extra, reworded, and field problems (category, invented or wrong date, lost timing, lost condition, condition missing from the uncertainty note, missing uncertainty note, wrong or invented target, "must not" hits), plus the number of corrections a user would need. `python3.12 evaluate_extraction.py --self-check` checks the labels offline; `--responses runs.json` scores recorded responses; running with `--port` calls your own key-configured server (at least 3 runs per note, drafts discarded). Matching uses keywords in each label, so unmatched or reworded items need a human read.
+
+Sanity check (not a baseline): scoring the 2026-12-01 live provider check on the 4 held-out notes reproduced the manual findings. Three-statuses kept the condition in the action text but not in the uncertainty note, unconfirmed-target had no uncertainty note, and ambiguous-reconnect was a miss under the new label. The live baseline over all notes, with at least 3 runs per note, is still to be recorded.
 
 ## Next evaluation
 
