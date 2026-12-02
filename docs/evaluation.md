@@ -237,3 +237,40 @@ User follow-up: "I think all is working as expected." Recorded as positive overa
 feedback, not separate confirmation of every remaining check. Example replacement,
 filter clearing, and status persistence after browser reload are not individually
 confirmed yet. Browser and macOS versions remain unspecified.
+
+## Issue #24: frontend readability refactor
+
+December 2, 2026, branch `refactor/24-readable-frontend`, based on `a1414d5`.
+The existing `static/app.js` and `static/style.css` entry points are retained.
+Compressed code is expanded into indented blocks with comments separating capture,
+saved notes, tracker, review, topic suggestions, and event handling. Styles are
+separated into readable rules and sections without changing cascade order.
+No framework, build step, dependency, or feature was added.
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| JavaScript equivalence | Pass | Acorn syntax trees match before/after, ignoring source positions and literal spelling; comments are excluded |
+| CSS equivalence | Pass | Ordered non-whitespace tokens, including quoted strings, match before/after after excluding comments; formatting preserves selector spacing and declaration order |
+| Python suite | Pass: 63 tests | `python3 -m unittest discover -s tests -v`, Python 3.15.2; existing SQLite ResourceWarnings remain |
+| UI contracts | Pass: 34 checks | Unchanged `tests/test_ui.cjs`, executed through Node REPL; mocked DOM, not browser rendering |
+| HTTP acceptance | Pass: 9 checks | Unchanged `python3 http_acceptance.py`; isolated loopback server, synthetic DB, mocked AI |
+| Fresh-database browser acceptance | Not tested | Follow the steps below on this refactor; earlier issue #10 screenshots predate this change |
+
+### Browser acceptance for #24
+
+Use a newly started fixture-server instance with an empty approved tracker, on a
+free loopback port. Record browser/OS, tested commit or working tree, and fixture
+mode. The fixture server uses recorded responses, not live inference.
+
+| Step | Expected result | Result |
+| --- | --- | --- |
+| Capture | Select Maya, choose a date, paste the exact three-statuses note from `data/heldout_cases.json`; save, reload and reopen. Date/text survive, AI becomes available only after saving, tracker stays empty. | Not tested |
+| Review | Request follow-ups; edit one proposal, deselect the others, save/close, reload and resume. Edits and selections survive; no action exists before approval. | Not tested |
+| Approval | Approve selected and save. Exactly the selected edited action appears with company, target and source note intact; reload preserves it. | Not tested |
+| Filters | Filter by company, connection, status and text; try a nonmatching search, then clear filters. Matching rows appear, nonmatching rows disappear, clearing restores all approved rows. | Not tested |
+
+Before merging, coordinate this broad formatting diff with teammates working on
+the same frontend files, as required by #24. No teammate notification has been sent
+as part of this implementation. Keep #23 guidance changes separate.
+
+Drafted with assistance from Codex (OpenAI), under the direction of the project author.
