@@ -588,3 +588,20 @@ button: focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vi
 #saved-note-next {
     margin: 12px 0
 }
+
+/* Reminder labels include explanations and wrap on narrow screens. */
+.reminder-filters {
+    flex-wrap: wrap;
+    align-items: flex-end;
+}
+
+.reminder-filters label {
+    width: 280px;
+    max-width: 100%;
+}
+
+.reminder-filters label span {
+    display: block;
+    font-weight: normal;
+    margin-top: 6px;
+}

@@ -140,13 +140,13 @@ def contact_context(db, contact_id, history=True):
 def attention(company, dates, today, deadline_days=14, stale_days=30):
     reasons = []
     if not dates and company["priority"] == 1:
-        reasons.append("Priority 1 · no recorded conversation")
+        reasons.append("Your priority is 1; no conversation saved yet")
     if company["deadline"]:
         delta = (dt.date.fromisoformat(company["deadline"]) - today).days
         if not dates and 0 <= delta <= deadline_days:
-            reasons.append(f"Deadline in {delta} days · no recorded conversation")
+            reasons.append(f"Application deadline in {delta} days; no conversation saved yet")
     if dates and (today - max(dt.date.fromisoformat(d) for d in dates)).days > stale_days:
-        reasons.append(f"No recorded interaction for more than {stale_days} days")
+        reasons.append(f"Latest saved conversation was more than {stale_days} days ago")
     return reasons
 
 
@@ -379,7 +379,7 @@ def bounded_int(value, default):
             raise ValueError()
         return n
     except (ValueError, TypeError):
-        raise Problem("Alert windows must be whole numbers between 1 and 365 days.")
+        raise Problem("Reminder settings must be whole numbers between 1 and 365 days.")
 
 
 def normalized(value):
