@@ -4,8 +4,8 @@ The Connection and Conversation Hub helps students and other job seekers keep tr
 
 ## How to use the Hub
 
-1. **Capture.** After a networking conversation, choose the contact and paste a dated note.
-2. **Review.** The Hub proposes follow-ups with supporting evidence from your note. Edit them and approve the ones you want.
+1. **Capture.** Choose the contact, paste a dated note, and click **Save note**. Saving works without AI. Use **Try an example** for fictional sample text.
+2. **Review.** After saving, click **Suggest follow-ups with AI**. Edit the proposals and approve only the ones you want. If you change the note, date, or contact, save again before requesting suggestions. **Add an action manually** remains available without AI; review and approve it before it enters the tracker. If no follow-ups are found, you can add one manually or close the review.
 3. **Track.** Approved actions collect in one tracker. Filter by company, contact, or status, and use the company view to see where attention is needed.
 4. **Prepare.** Before your next conversation, generate questions grounded in your past notes and the company context.
 

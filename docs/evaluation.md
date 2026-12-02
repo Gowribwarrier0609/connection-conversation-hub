@@ -159,3 +159,81 @@ the company-level option, verify the mention field is blank, approve, and confir
 tracker shows Company-level / unresolved. Also verify an explicitly entered unlinked
 mention remains displayed. Codex implemented the fix and drafted this verification note;
 no human or browser acceptance is claimed.
+
+## Issue #10: two-step note capture
+
+The agreed button sketch and rationale are in [Decisions](decisions.md#issue-10-save-a-note-before-requesting-proposals).
+The current note must be saved before requesting AI proposals. Saving alone never calls
+AI or creates tracker actions. Editing the note/date/source requires another save.
+Manual entry remains available without AI and still requires approval. Empty complete
+extractions show **No follow-ups found**; incomplete results do not make that claim.
+
+A related integration repair adds the missing `tracker-status` HTML element, which the
+tracker status handler already used. Its absence could interrupt status changes in a
+real browser despite the earlier mock-DOM tests passing. A real-HTML assertion now
+covers its presence.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| Python suite | Pass: 63 tests | Python 3.15.2; existing SQLite ResourceWarnings remain (#13) |
+| Isolated UI checks | Pass: 34 checks | Save-before-AI, changed inputs, failed saves, AI failure, manual approval, selected-only approval, empty/incomplete extraction, new HTML labels and tracker status element |
+| HTTP checks | Pass: 9 checks | Real local HTTP with synthetic DB and mocked AI; save/extract/approve reuses the source note, empty extraction adds no action |
+| Python 3.12 locally | Not tested | Target interpreter unavailable on PATH |
+| Real-browser acceptance | In progress: user-reported save/reopen pass | Screenshot A reviewed December 2, 2026; remaining steps pending. Agent browser access was denied; no bypass attempted |
+| Live model | Not tested | No live inference or quota used |
+
+### Browser steps before closing #10
+
+Use a separate synthetic database; record browser, OS, commit, AI mode and Pass/Fail/Not
+tested for each step. Use the fixture server and held-out notes for recorded responses.
+
+1. **Pass (user-reported, fixture mode):** The user reports saving the exact three-statuses
+   note for Maya, reloading, reopening it, and checking that the tracker remains empty.
+   Screenshot A shows Maya Chen, December 2, 2026, matching note text in the form and
+   saved history, disabled Save note, and available Suggest follow-ups with AI. The
+   pre-save state and empty tracker are reported by the user but not visible in this image.
+   Separate verification with AI entirely unconfigured remains pending; this server uses
+   a placeholder configuration and simulated responses, with no live provider calls.
+2. **Pass for save gating (user-reported):** The user explicitly marked the check for
+   editing a reopened note's text or date and requiring another save before AI as Pass.
+   The available AI button after saving is also visible in Screenshot A. Changing the
+   source contact was covered automatically but has not been separately confirmed in
+   the browser. Pre-approval tracker behavior is covered by the earlier user report.
+3. **Pass for review restoration and selected-only approval (user report and screenshots):** The user confirmed
+   save/close/reload/resume worked. Screenshots supplied December 2 at 12:16:23 and
+   12:17:04 AM show the note-linked Resume saved review button and restored edited
+   wording (including the user's test annotation), with the first proposal selected.
+   The user explicitly confirmed the other proposals were unchecked before approving.
+   Screenshot C (December 2, 12:18:31 AM) shows 'Showing 1 of 1 approved items · no filters',
+   the edited wording, Northstar Labs priority 1, target Maya Chen, To do status, and source
+   Maya Chen dated December 2. The unchecked proposals are absent from the full tracker.
+   Source-note record reuse is covered by automated HTTP checks; this screenshot alone
+   does not establish database record identity.
+4. **Pass (screenshot and user confirmation):**
+   Screenshot D supplied December 2 at 12:22:24 AM shows the Maya review in recorded
+   fixture mode with **No follow-ups found**, **Add missed item manually**, and
+   **Save & close review** visible. The preceding screenshot shows the saved
+   ambiguous-reconnect note. The tracker is outside this image; its unchanged count
+   was subsequently confirmed unchanged by the user, who also confirmed the close and
+   manual-entry steps worked as expected.
+5. **Pass (user-reported):** After the empty review, the user confirmed the instructed
+   sequence worked as expected: Save & close review; tracker remains at one item; add
+   `Manual browser test follow-up`; tracker remains at one before approval; approve,
+   then tracker contains two items with the new item labeled Manually added. No screenshot
+   was supplied for this sequence. No-AI behavior is additionally covered by automated
+   checks; the user did not independently inspect network calls.
+6. **Not tested:** Use **Try an example**; verify it fills the note without saving or
+   calling AI and warns before replacing unsaved text. Check tracker filters/status
+   updates still work, including the status-save message beside the tracker.
+
+Codex implemented the agreed flow, ran the automated checks, and drafted this record.
+The save/reopen result above is attributed to the user, not to agent-operated browser
+verification. Screenshot A was supplied in chat (December 2, 2026, 12:08:03 AM); it is not
+copied into the repository. Tested working tree: feature/10-note-capture-flow on c93fa0f
+plus uncommitted changes. Browser and OS versions have not yet been supplied. Remaining
+browser steps are not claimed as passed.
+
+User follow-up: "I think all is working as expected." Recorded as positive overall
+feedback, not separate confirmation of every remaining check. Example replacement,
+filter clearing, and status persistence after browser reload are not individually
+confirmed yet. Browser and macOS versions remain unspecified.

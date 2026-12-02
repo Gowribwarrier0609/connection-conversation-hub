@@ -55,6 +55,39 @@ def main():
             assert call('/api/extract',note)[0]==503
             assert len(call('/api/state')[1]['actions'])==1
             checks.append('missing AI key does not block manual workflow or alter actions')
+            # Issue #10: save first, request proposals separately, approve only one.
+            captured={'contact_id':'maya','date':state['today'],
+                      'text':'I will send a summary. I asked Maya about the team.'}
+            with patch.object(app,'call_llm') as provider:
+                saved=call('/api/save-note',captured)
+            assert saved[0]==200
+            provider.assert_not_called()
+            saved_id=saved[1]['note_id']
+            assert len(call('/api/state')[1]['actions'])==1
+            result={'items':[
+                {'text':'Send a summary','category':'next_action','target_name':'Maya',
+                 'due_date':None,'source_id':'input','quote':'I will send a summary.','uncertainty':''},
+                {'text':'Await team answer','category':'waiting','target_name':'Maya',
+                 'due_date':None,'source_id':'input','quote':'I asked Maya about the team.','uncertainty':''}],
+                'complete':True,'warnings':[]}
+            with patch.object(app,'call_llm',return_value=result):
+                code,proposed=call('/api/extract',captured)
+            assert code==200 and len(proposed['draft']['review'])==2
+            assert len(call('/api/state')[1]['actions'])==1
+            approved=call('/api/approve',{'draft_id':proposed['draft']['id'],
+                                         'items':[proposed['draft']['review'][0]]})
+            assert approved[0]==200 and approved[1]['saved']==1 and approved[1]['note_reused']
+            updated=call('/api/state')[1]
+            assert len(updated['actions'])==2
+            assert updated['actions'][0]['source_note_id']==saved_id
+            assert len([n for n in updated['notes'] if n['text']==captured['text']])==1
+            checks.append('save then extract then selected approval reuses the saved source note')
+            with patch.object(app,'call_llm',return_value={'items':[],'complete':True,'warnings':[]}):
+                code,empty=call('/api/extract',captured)
+            assert code==200 and empty['draft']['review']==[]
+            assert len(call('/api/state')[1]['actions'])==2
+            checks.append('empty extraction leaves saved note and approved tracker intact')
+
         finally:
             server.shutdown();server.server_close();thread.join()
             app.DB=original

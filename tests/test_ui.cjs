@@ -22,7 +22,8 @@ module.exports = async function runUIContracts() {
     contacts:[{id:'maya',company_id:'n',name:'Maya',context:'Maya context',role:'Lead'},{id:'samira',company_id:'c',name:'Samira',context:'Samira context',role:'Manager'}],
     actions:[{id:1,text:'Send outline',company_id:'n',company_name:'Northstar',target_contact_id:'maya',target_name:'Maya',source_contact_name:'Maya',status:'open',due_date:null,evidence:'Agreed',source_note:'Agreed',source_date:'2026-11-02',actor:'user',time_window:'next month',uncertainty:'No exact day was agreed.'},
       {id:2,text:'Await query response',company_id:'c',company_name:'Cedar',target_contact_id:'samira',target_name:'Samira',source_contact_name:'Samira',status:'waiting',due_date:null,evidence:'Asked',source_note:'Asked',source_date:'2026-11-02'}]};
-  let suggestionResolve, failStatus=false, confirmResult=true;
+  let suggestionResolve, failStatus=false, confirmResult=true, failExtraction=false, failSave=false;
+  const captureRequests=[];
   const fetch=async(url,options)=>{
     if(url.startsWith('/api/state'))return {ok:true,json:async()=>structuredClone(fixture)};
     if(url==='/api/suggest')return await new Promise(resolve=>suggestionResolve=resolve);
@@ -31,6 +32,27 @@ module.exports = async function runUIContracts() {
       const body=JSON.parse(options.body);
       fixture.actions.find(a=>a.id===body.id).status=body.status;
       return {ok:true,json:async()=>({updated:true})};
+    }
+    if(['/api/save-note','/api/extract','/api/manual-draft','/api/approve'].includes(url)){
+      const body=JSON.parse(options.body);captureRequests.push({url,body});
+      if(url==='/api/save-note'){
+        if(failSave)return {ok:false,json:async()=>({error:'Synthetic note save failure'})};
+        const exists=fixture.notes.some(n=>n.contact_id===body.contact_id&&n.date===body.date&&n.text===body.text.trim());
+        if(!exists)fixture.notes.push({...body,text:body.text.trim(),id:'capture-note'});
+        return {ok:true,json:async()=>({reused:exists})};
+      }
+      if(url==='/api/extract'&&failExtraction)return {ok:false,json:async()=>({error:'AI unavailable for this test'})};
+      if(url==='/api/approve'){
+        fixture.actions.push(...body.items.map((item,i)=>({...item,id:100+i,source_contact_name:'Maya',company_name:'Northstar'})));
+        fixture.pending_drafts=[];
+        return {ok:true,json:async()=>({saved:body.items.length,note_reused:true})};
+      }
+      const manual=url==='/api/manual-draft';
+      const draft={id:'capture-review',contact_id:body.contact_id,input:body,result:{items:[],complete:true,mode:manual?'manual':'fixture'},review:manual?[]:[
+        {index:null,text:'First proposal',selected:true,company_id:'n',target_contact_id:'maya',target_name:'Maya',status:'open'},
+        {index:null,text:'Second proposal',selected:true,company_id:'n',target_contact_id:null,target_name:'',status:'waiting'}]};
+      fixture.pending_drafts=[structuredClone(draft)];
+      return {ok:true,json:async()=>({draft})};
     }
     throw Error('Unexpected mocked request '+url);
   };
@@ -173,6 +195,78 @@ module.exports = async function runUIContracts() {
   vm.runInContext('renderReview()',reloaded);
   assert.equal(field('Connection name / mention (optional)').value,'Unconfirmed colleague');
   passed.push('an explicitly typed unlinked name is preserved on rerender');
+  const emptyDraft=structuredClone(savedDraft);emptyDraft.review=[];emptyDraft.result={items:[],complete:true,model:'fixture'};
+  reloaded.emptyDraft=emptyDraft;
+  vm.runInContext('showReview(emptyDraft)',reloaded);
+  assert.match(textOf(get('review')),/No follow-ups found/);
+  emptyDraft.result.complete=false;vm.runInContext('showReview(emptyDraft)',reloaded);
+  assert.match(textOf(get('review')),/Extraction is incomplete/);
+  assert.doesNotMatch(textOf(get('review')),/No follow-ups found/);
+  passed.push('empty extraction has clear guidance without claiming incomplete output is complete');
+  const html=fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8');
+  assert.match(html,/id="tracker-status"[^>]*role="status"/);
+  passed.push('tracker save feedback element exists in the real HTML');
+  fixture.pending_drafts=[];
+  vm.runInContext('draft=null;reviewDirty=false;noteDirty=false;renderReview()',reloaded);
+  get('contact').value='maya';get('note-date').value='2026-12-01';get('note-text').value='New synthetic note for the two-step flow.';
+  await get('note-text').fire('input');
+  assert.equal(get('saved-note-next').hidden,true);assert.equal(get('extract').disabled,true);
+  const requestsBefore=captureRequests.length;
+  await get('extract').fire('click');assert.equal(captureRequests.length,requestsBefore);
+  assert.match(get('status').textContent,/Save this note/);
+  const actionsBefore=fixture.actions.length;
+  failSave=true;await get('save-note').fire('click');
+  assert.match(get('status').textContent,/Synthetic note save failure/);
+  assert.equal(get('saved-note-next').hidden,true);assert.equal(get('save-note').disabled,false);
+  assert.equal(get('note-text').value,'New synthetic note for the two-step flow.');
+  passed.push('failed note save preserves input and does not enable AI');
+  failSave=false;
+  await get('save-note').fire('click');
+  assert.equal(captureRequests.at(-1).url,'/api/save-note');
+  assert.equal(captureRequests.filter(r=>r.url==='/api/extract').length,0);
+  assert.equal(get('saved-note-next').hidden,false);assert.equal(get('extract').disabled,false);
+  assert.equal(fixture.actions.length,actionsBefore);
+  passed.push('save note makes no AI call and enables the explicit next step without creating actions');
+  get('note-date').value='2026-12-02';await get('note-date').fire('input');
+  assert.equal(get('extract').disabled,true);
+  get('note-date').value='2026-12-01';await get('note-date').fire('input');
+  get('contact').value='samira';await get('contact').fire('change');assert.equal(get('extract').disabled,true);
+  get('contact').value='maya';await get('contact').fire('change');assert.equal(get('extract').disabled,false);
+  get('note-text').value+=' Edited.';await get('note-text').fire('input');assert.equal(get('extract').disabled,true);
+  await get('save-note').fire('click');
+  passed.push('changing note date text or source requires saving that version before AI');
+  failExtraction=true;await get('extract').fire('click');
+  assert.match(get('status').textContent,/AI unavailable/);
+  assert.equal(get('saved-note-next').hidden,false);assert.equal(get('manual-review').disabled,false);
+  assert.equal(fixture.actions.length,actionsBefore);
+  passed.push('AI failure keeps the saved note and manual workflow available');
+  failExtraction=false;await get('extract').fire('click');
+  assert.equal(get('save-note').disabled,true);assert.equal(get('manual-review').disabled,true);
+  assert.equal(fixture.actions.length,actionsBefore);
+  const cards=get('review').children.filter(el=>el.className==='item');
+  const selection=cards[1].children[0].children[0];selection.checked=false;await selection.fire('change');
+  const approveButton=()=>get('review').children.find(el=>el.className==='button-row').children.find(el=>el.textContent==='Approve selected & save');
+  await approveButton().fire('click');
+  assert.equal(captureRequests.at(-1).url,'/api/approve');
+  assert.equal(captureRequests.at(-1).body.items.length,1);
+  assert.equal(captureRequests.at(-1).body.items[0].text,'First proposal');
+  assert.equal(fixture.actions.length,actionsBefore+1);
+  passed.push('two-step capture creates no action until selected proposals are explicitly approved');
+  const aiCalls=captureRequests.filter(r=>r.url==='/api/extract').length;
+  get('note-text').value='';await get('note-text').fire('input');
+  await get('manual-review').fire('click');
+  const manualCard=get('review').children.find(el=>el.className==='item');
+  const manualText=manualCard.children.find(el=>el.textContent==='Action / waiting thread').children[0];
+  manualText.value='Manually entered follow-up';await manualText.fire('input');
+  await approveButton().fire('click');
+  assert.equal(captureRequests.filter(r=>r.url==='/api/extract').length,aiCalls);
+  assert.equal(captureRequests.at(-1).body.items[0].text,'Manually entered follow-up');
+  assert.equal(fixture.actions.length,actionsBefore+2);
+  passed.push('secondary manual entry still requires approval and never calls AI');
+  assert.match(html,/>Save note<\/button>/);assert.match(html,/>Suggest follow-ups with AI<\/button>/);
+  assert.match(html,/>Add an action manually<\/button>/);assert.match(html,/id="load-example"[^>]*>Try an example/);
+  assert.doesNotMatch(html,/Extract follow-up actions|Load synthetic example|Save note without AI/);
+  passed.push('real HTML has agreed capture labels and no overlapping legacy labels');
   return {passed:passed.length,checks:passed,scope:'Isolated mocked DOM contracts, not browser rendering or live inference.'};
 };
 

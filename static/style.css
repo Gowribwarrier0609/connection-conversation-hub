@@ -2,3 +2,5 @@
 .tracker-filters{flex-wrap:wrap;margin-bottom:12px}.tracker-filters label{width:165px}#review:not(:empty){margin-top:24px;padding-top:12px;border-top:2px solid var(--line)}#review .item{background:#fbfcf8}#pending button{margin:3px}#approved table{min-width:1000px}#approved details{margin:0;padding:0;border:0}#approved select{min-width:140px;font-size:12px}#review h4{font-size:18px}#approved th:first-child{width:24%}
 
 #tracker-status:not(:empty){padding:12px 16px;border:1px solid #cfdbd0;background:#edf4ec;margin-bottom:12px;border-radius:8px}#tracker-status.error{background:#fff0ed;border-color:#ecc8c1;color:#8b332d}#approved details{margin-top:8px}
+
+.example-link{display:block;background:transparent;border:0;color:var(--green);padding:6px 0;margin-top:10px;text-decoration:underline}#saved-note-next{margin:12px 0}
