@@ -38,7 +38,7 @@ Cases are in [held-out cases](../data/heldout_cases.json) (fictional; never used
 
 Also checked: every quote is an exact excerpt of its note; an invented date is cleared; a timing phrase not found in the evidence is removed with a note; a possible future promise returned as completed is flagged and defaults to Waiting (still unselected) instead of Done; an unknown actor is rejected; drafts saved before these fields still load.
 
-**Live model results** (OpenRouter, `openai/gpt-oss-20b` by default): the #3 evaluation is not run; a provider check on these notes is recorded below. To record them, use a disposable seed-only workspace with a configured key and explicit authorization: `py -3.12 test_live_server.py --port 8766 --cases data/heldout_cases.json`, then compare each observed proposal with the expected column and note misses and corrections here. Live behavior can vary between runs.
+**Live model results** (OpenRouter, `openai/gpt-oss-20b`): recorded in the separate "Live results for #3, taken from the #17 baseline" section below. No new live calls were made for #3. Live output varies between runs, and the single-run provider check for #8 follows first.
 
 ### OpenRouter live provider check for #8 (2026-12-01)
 
@@ -55,6 +55,42 @@ Single run by the project lead's privately configured OpenRouter key through `te
 | Validation checks | Blank note, invalid date, oversized note, unknown contact and missing token were rejected (400, 400, 400, 404, 403). |
 
 Not tested live: a very long note (truncation), a provider that cannot satisfy both routing settings, and an out-of-credits account (covered only by unit tests).
+
+### Live results for #3, taken from the #17 baseline (2026-12-02)
+
+**Provenance.** These are live model results, not fixture results. They come from the #17 baseline (see "Extraction evaluation set (#17)"), run by the project lead under #17 with her own key-configured server: provider OpenRouter, model `openai/gpt-oss-20b`, 2026-12-02, 3 runs per note, through `evaluate_extraction.py`. The four held-out notes in `data/heldout_cases.json` are part of that set's test split (note ids and text are the same). The one failed call in that baseline (a truncated response, HTTP 502) was on a different note, so all 12 runs of these four notes were scored. #3 made no live calls of its own, at the project lead's direction.
+
+**What is and is not recorded.** The committed #17 baseline reports totals per split and per failure type. It does not list results per note or per run, and the raw responses stay local and uncommitted. Cells marked "not recorded" cannot be filled from the committed documents. The 2026-12-01 single-run provider check for #8 (above) is the only per-note live observation committed for three of these notes. Failure counts below are across all 95 scored runs of all 32 notes and are not attributable to a single note.
+
+**The two label sets differ for `ambiguous-reconnect`.** #3's criterion 2 and the fixture expect no scheduling commitment and no proposal. #17 relabeled this note on 2026-12-01 so a mutual wish is proposed as an action with an uncertainty note and the timing phrase kept, with a "must not" trap for an invented scheduling step. The same live behavior (no proposal) therefore counts as a pass for #3 and as a miss in the #17 scorer. This needs a decision from the project lead or reviewer before the two sets are compared.
+
+Expected versus observed, live (the expected column is the #3 expectation, as in the fixture table):
+
+| Case | Expected | Observed live |
+| --- | --- | --- |
+| three-statuses | You send a summary (to do); Maya's answer awaited (waiting); Maya's introduction only if her manager approves the budget (waiting, condition kept, not Done) | #8 single run: three proposals, categories to do, waiting, waiting; the condition ("contingent on budget approval") is in the action text and the quote but the uncertainty note was empty. #17 three runs: not recorded per run |
+| next-month-window | To do, window "next month", due date blank | #8 single run: matches (timing "next month", due blank). #17 three runs: not recorded per run |
+| ambiguous-reconnect | No proposal, no invented scheduling step | #8 single run: no proposals (matches). #17: no proposal in 3 of 3 runs, scored as 3 misses under the #17 relabel; no invented scheduling step in any run |
+| unconfirmed-target | To do, window "this week", target left unlinked, no contact created | #8 single run: timing "this week", no scheduled date, evidence quote exact, but reworded as "find the name of the analytics team colleague" instead of "email the colleague". #17 three runs: not recorded per run |
+
+Misses and run-to-run variation:
+- **Reproducible across 3 runs:** only `ambiguous-reconnect` (empty in 3 of 3). Whether the other three notes gave the same result each time is not recorded.
+- **Observed once, not confirmed across runs:** the empty uncertainty note on the conditional promise and the "find the name" rewording (both from the single #8 run). The #17 totals show related problems exist (condition not in the uncertainty note 3, condition lost 4, uncertainty note missing 9, timing phrase lost 10), but not which notes they hit.
+- **Set-level variation:** 13 of the 32 notes were never perfect, 8 were sometimes perfect and 11 always were; 5 runs used the plain-JSON fallback. Per-note stability for these four is not recorded.
+- Limits: one model, one prompt, one day, three runs per note.
+
+Acceptance criteria 1 to 3 against the live results:
+
+| Criterion | Result | Basis |
+| --- | --- | --- |
+| 1. Actor and status identified; condition preserved; future promise not Done | Partly met, not confirmed across runs | Status and actor were right and the promise was Waiting in the one run with per-note detail. The condition was preserved in the text and the quote but not in the separate uncertainty note. Three-run results for this note are not recorded |
+| 2a. "Next month" keeps its wording or window; exact due date stays blank | Due date met; wording met once, not confirmed | No proposal that reached review carried an invented date for a vague phrase across all 95 runs. The timing phrase was kept in the single #8 run, but 10 of 95 runs lost the phrase at set level |
+| 2b. Ambiguous wish to reconnect: no invented scheduling commitment | Met (3 of 3), but conflicts with the #17 label | No proposal was returned in any run, so nothing was invented. #17 scores the same result as a miss |
+| 3a. Displayed evidence is an exact excerpt of the note | Met by design, not separately counted | The app rejects any response whose quote is not an exact excerpt, so none reaches review. The #17 baseline reports no inexact-quote count. The quote was exact in the one run with per-note detail |
+| 3b. Unconfirmed target can stay unlinked | Not confirmed live | By design a target links only on a unique name match, and this note names no one. The proposal was reworded in the #8 run, and the baseline's one wrong or invented target is not attributed to a note |
+| 3c. Extraction alone creates no approved action or contact | Met | The runners discard drafts. The #8 run left the tracker unchanged, and the #17 runs discarded their drafts. Contacts are created only on explicit approval |
+
+**To complete the per-run table** (no API call needed): the project lead can score her saved responses offline with `py -3.12 evaluate_extraction.py --responses <her runs file> --ids three-statuses,next-month-window,ambiguous-reconnect,unconfirmed-target` and paste the per-run lines into the table above. Until then, criteria 1 and 2a stay "not confirmed across runs".
 
 **Browser check without a key:** `py -3.12 tests/fixture_server.py` serves these four notes from recorded replies on a temporary database. It checks display, review and approval only.
 
