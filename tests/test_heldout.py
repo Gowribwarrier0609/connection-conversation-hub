@@ -85,9 +85,12 @@ class HeldOutTests(unittest.TestCase):
         self.assertIsNone(saved["due_date"])
         self.assertEqual(saved["time_window"], "next month")
 
-    def test_ambiguous_wish_to_reconnect_proposes_nothing(self):
+    def test_ambiguous_wish_to_reconnect_is_proposed_with_uncertainty_and_no_date(self):
         _, draft = self.extract("ambiguous-reconnect")
-        self.assertEqual((draft["result"]["items"], draft["review"]), ([], []))
+        self.assertEqual(len(draft["review"]), 1)
+        row = draft["review"][0]
+        self.assertEqual((row["due_date"], row["time_window"], row["status"]), (None, "at some point", "open"))
+        self.assertIn("Nothing was agreed", row["uncertainty"])
 
     def test_extraction_alone_creates_no_actions_or_contacts_and_target_stays_unlinked(self):
         before = self.counts()
