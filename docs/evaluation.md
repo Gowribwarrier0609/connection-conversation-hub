@@ -62,7 +62,7 @@ Not tested live: a very long note (truncation), a provider that cannot satisfy b
 
 ## Extraction evaluation set (#17)
 
-[`data/extraction_eval_set.json`](../data/extraction_eval_set.json) holds 32 fictional notes with labeled expected proposals: 18 **development** notes (the earlier baseline and edge notes, which may be used while tuning prompts) and 14 **test** notes (the 4 held-out notes plus 10 new ones), which must never appear in a prompt or example. Labels were drafted by Claude Code from the project lead's rules and stay "proposed" until the project lead confirms them.
+[`data/extraction_eval_set.json`](../data/extraction_eval_set.json) holds 32 fictional notes with labeled expected proposals: 18 **development** notes (the earlier baseline and edge notes, which may be used while tuning prompts) and 14 **test** notes (the 4 held-out notes plus 10 new ones), which must never appear in a prompt or example. Labels were drafted by Claude Code from the project lead's rules and were confirmed by the project lead on 2026-12-02.
 
 Rules the labels encode:
 - A future need or intention is an action, including tentative or mutual ones; tentativeness goes in the uncertainty note.

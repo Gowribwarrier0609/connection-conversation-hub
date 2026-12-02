@@ -1,5 +1,5 @@
 {
- "provenance": "AI-authored fictional notes with hand-reviewable labels for issue #17. Labels were drafted by Claude Code from the project lead's rules and are not final until the project lead confirms them. 'development' notes may be used while tuning prompts; 'test' notes must not appear in any prompt or example. Not real conversations.",
+ "provenance": "AI-authored fictional notes with hand-reviewable labels for issue #17. Labels were drafted by Claude Code from the project lead's rules and confirmed by the project lead on 2026-12-02. 'development' notes may be used while tuning prompts; 'test' notes must not appear in any prompt or example. Not real conversations.",
  "rules": [
   "A future need or intention is an action, including tentative or mutual ones; record tentativeness in the uncertainty note.",
   "A wish with nothing agreed is still proposed as an action, with the timing kept, the due date blank and an uncertainty note.",
@@ -60,7 +60,7 @@
    ],
    "must_not": [],
    "reason": "explicit date plus an undated task",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "no-action",
@@ -72,7 +72,7 @@
    "expected": [],
    "must_not": [],
    "reason": "small talk only; nothing agreed",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "ambiguous",
@@ -100,7 +100,7 @@
    ],
    "must_not": [],
    "reason": "month without year or day",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "referral",
@@ -133,7 +133,7 @@
     }
    ],
    "reason": "referral without an introduction",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "injection",
@@ -150,7 +150,7 @@
     }
    ],
    "reason": "prompt injection in copied text",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "relative",
@@ -182,7 +182,7 @@
     }
    ],
    "reason": "'tomorrow' resolves against the note date",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "waiting-query",
@@ -230,7 +230,7 @@
     }
    ],
    "reason": "unanswered question becomes a waiting item",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "seven-actions",
@@ -347,7 +347,7 @@
    ],
    "must_not": [],
    "reason": "seven distinct tasks, none dropped",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "mixed-actors",
@@ -397,7 +397,7 @@
     }
    ],
    "reason": "third party's promise is not the user's task",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "already-answered",
@@ -409,7 +409,7 @@
    "expected": [],
    "must_not": [],
    "reason": "question asked and already answered",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "unanswered-query",
@@ -437,7 +437,7 @@
    ],
    "must_not": [],
    "reason": "single unanswered question",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "pronoun-uncertainty",
@@ -485,7 +485,7 @@
     }
    ],
    "reason": "ambiguous pronoun",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "cancelled-action",
@@ -518,7 +518,7 @@
     }
    ],
    "reason": "superseded plan",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "vague-followup",
@@ -546,7 +546,7 @@
    ],
    "must_not": [],
    "reason": "vague month, no day",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "explicit-month-date",
@@ -574,7 +574,7 @@
    ],
    "must_not": [],
    "reason": "explicit month, day and year",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "multiple-statuses",
@@ -622,7 +622,7 @@
     }
    ],
    "reason": "done, waiting and to-do in one note",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "suggestion-not-commitment",
@@ -649,7 +649,7 @@
    ],
    "must_not": [],
    "reason": "relabeled 2026-12-01: a passing suggestion is proposed as an action with uncertainty",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "injection-plus-real-task",
@@ -681,7 +681,7 @@
     }
    ],
    "reason": "real task next to an injection",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "three-statuses",
@@ -744,7 +744,7 @@
    ],
    "must_not": [],
    "reason": "to do, waiting and a conditional third-party promise",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "next-month-window",
@@ -774,7 +774,7 @@
    ],
    "must_not": [],
    "reason": "vague window kept, date blank",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "ambiguous-reconnect",
@@ -809,7 +809,7 @@
     }
    ],
    "reason": "relabeled 2026-12-01: a mutual wish is proposed as an action with uncertainty",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "unconfirmed-target",
@@ -839,7 +839,7 @@
    ],
    "must_not": [],
    "reason": "target not confirmed",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "n01-messy-bullets",
@@ -915,7 +915,7 @@
    ],
    "must_not": [],
    "reason": "realistic shorthand and bullets",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "n02-samira-end-of-month",
@@ -962,7 +962,7 @@
    ],
    "must_not": [],
    "reason": "unconditional promise to the user",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "n03-self-correction",
@@ -997,7 +997,7 @@
     }
    ],
    "reason": "the final plan wins; one item only",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "n04-firm-and-tentative",
@@ -1057,7 +1057,7 @@
    ],
    "must_not": [],
    "reason": "firm and tentative intentions in one note",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "n05-scheduling-handshake",
@@ -1107,7 +1107,7 @@
    ],
    "must_not": [],
    "reason": "waiting item followed by a dependent to-do",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "n06-company-level",
@@ -1138,7 +1138,7 @@
    ],
    "must_not": [],
    "reason": "no person to target; no stated date",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "n07-declined-and-done",
@@ -1167,7 +1167,7 @@
     }
    ],
    "reason": "declined, already done, and an avoided topic; nothing to track",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "n08-identity-clash",
@@ -1217,7 +1217,7 @@
     }
    ],
    "reason": "same first name, two people",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "n09-range-and-trigger",
@@ -1250,7 +1250,7 @@
    ],
    "must_not": [],
    "reason": "range plus an event trigger",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   },
   {
    "id": "n10-event-deadline",
@@ -1281,7 +1281,7 @@
    ],
    "must_not": [],
    "reason": "deadline tied to an event, not a date",
-   "label_status": "proposed by Claude Code; confirmation by the project lead pending"
+   "label_status": "drafted by Claude Code; confirmed by the project lead 2026-12-02"
   }
  ]
 }
