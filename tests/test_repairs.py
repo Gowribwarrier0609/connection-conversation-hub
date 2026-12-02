@@ -270,5 +270,66 @@ class RepairTests(unittest.TestCase):
         app.initialize()
         self.assertEqual(len(app.state()['actions']),1)
 
+    def test_tracker_across_companies_preserves_sources_targets_and_user_priorities(self):
+        # Deliberately change seed priorities: status updates must not replace user choices.
+        db = app.connect()
+        try:
+            with db:
+                db.execute("UPDATE companies SET priority=3 WHERE id='northstar'")
+                db.execute("UPDATE companies SET priority=1 WHERE id='cedar'")
+        finally:
+            db.close()
+        priorities = {c['id']: c['priority'] for c in app.state()['companies']}
+        contacts_before = app.state()['contacts']
+        targets = [('northstar', 'eli', 'Eli Brooks'),
+                   ('cedar', 'samira', 'Samira Rao'), ('northstar', None, 'Unconfirmed colleague')]
+        for i, (company, target, name) in enumerate(targets):
+            d = self.draft([self.item(text=f'Follow up on topic {i}')])
+            d['review'][0].update(company_id=company, target_contact_id=target, target_name=name)
+            app.mutate('/api/draft/save', {'draft_id': d['id'], 'items': d['review']})
+            recovered = next(r for r in app.state()['pending_drafts'] if r['id'] == d['id'])
+            self.approval(recovered)
+        actions = app.state()['actions']
+        self.assertEqual(len(actions), 3)
+        self.assertEqual({a['company_id'] for a in actions}, {'northstar', 'cedar'})
+        self.assertEqual({a['source_contact_id'] for a in actions}, {'maya'})
+        for action in actions:
+            self.assertEqual(action['source_note'], self.body['text'])
+            self.assertEqual(action['source_date'], self.body['date'])
+        unlinked = next(a for a in actions if a['target_contact_id'] is None)
+        self.assertEqual(unlinked['target_name'], 'Unconfirmed colleague')
+        self.assertEqual(app.state()['contacts'], contacts_before)
+        linked = next(a for a in actions if a['target_contact_id'] == 'samira')
+        self.assertEqual(linked['status'], 'open')
+        for progress in ('waiting', 'done'):
+            app.mutate('/api/action-status', {'id': linked['id'], 'status': progress})
+            app.initialize()  # New reads after initialization, as after restarting the app.
+            current = app.state()
+            saved = next(a for a in current['actions'] if a['id'] == linked['id'])
+            self.assertEqual(saved['status'], progress)
+            self.assertEqual(saved['source_contact_id'], 'maya')
+            self.assertEqual(saved['target_contact_id'], 'samira')
+            self.assertEqual(saved['source_note_id'], linked['source_note_id'])
+            self.assertEqual({c['id']: c['priority'] for c in current['companies']}, priorities)
+
+
+    def test_company_level_target_stays_blank_after_review_save_and_approval(self):
+        d = self.draft()
+        # Payload after the reviewer switches a linked target back to company-level.
+        d['review'][0].update(target_contact_id=None, target_name='', create_contact=False)
+        contacts_before = app.state()['contacts']
+        app.mutate('/api/draft/save', {'draft_id': d['id'], 'items': d['review']})
+        recovered = next(r for r in app.state()['pending_drafts'] if r['id'] == d['id'])
+        self.assertEqual(recovered['review'][0]['target_name'], '')
+        self.assertIsNone(recovered['review'][0]['target_contact_id'])
+        self.approval(recovered)
+        action = app.state()['actions'][0]
+        self.assertEqual(action['target_name'], '')
+        self.assertIsNone(action['target_contact_id'])
+        self.assertEqual(action['company_id'], 'northstar')
+        self.assertEqual(action['source_contact_id'], 'maya')
+        self.assertEqual(app.state()['contacts'], contacts_before)
+
+
 
 if __name__=='__main__':unittest.main()

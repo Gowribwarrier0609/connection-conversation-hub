@@ -110,6 +110,49 @@ Targets proposed for #19, measured on this set with at least 3 live runs per not
 
 Limits: one model, one prompt, one day, three runs per note; the matching keywords are a helper, so reworded items can still pass; the labels were written by one person.
 
+## Issue #5: tracker context, filtering and status
+
+The tracker keeps company and target in separate columns and displays the source contact
+and conversation date outside the expandable evidence. Company priority is shown as the
+existing user-assigned value. The contact filter is labeled **Target connection**; search
+also matches source contacts. Selecting an unlinked name excludes linked contacts with the
+same name. Status save messages appear beside the tracker, explain when a changed item no
+longer matches the filter, and report failed saves without displaying an unsaved status.
+
+Rebased onto `main` at `8deebe7`, including PR #16's issue #4 UI changes. Both note/review
+and tracker regressions are retained. Existing note/review/approval endpoints are used by the persistence regression.
+No backend or database schema change is needed.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| Python suite | Pass: 62 tests after rebase | Python 3.15.2; includes three approved synthetic actions across Northstar/Cedar, distinct source/target contacts, an unlinked target, and status persistence without changing custom priorities |
+| Isolated UI contracts | Pass: 23 checks after rebase | Individual/combined filters, clear filters, capture independence, explicit source/target labels, same-name unlinked target, failed save recovery, and fresh JS context reload |
+| Real-browser acceptance | Not tested | Chrome Computer Use access was previously denied; isolated DOM checks do not establish browser behavior |
+| Integration with PR #16 | Pass (automated); browser not tested | Combined Python and UI regressions pass; manual acceptance remains pending |
+| Python 3.12 | Not tested locally | Target interpreter unavailable on PATH; SQLite ResourceWarnings tracked in #13 remain |
+| Live AI | Not tested | No live inference needed for this tracker change or performed |
+
+### Manual browser acceptance before closing #5
+
+Use a separate synthetic database. Through the note/review workflow, approve three
+uniquely worded actions: Maya as source with Eli as target at Northstar; Maya as source
+with Samira as target at Cedar; and Maya as source with an unlinked fictional target at
+Northstar (leave contact creation unchecked). Record the existing company priorities.
+
+1. Reload: all three actions should appear. Change the capture contact and confirm the
+   tracker remains unfiltered. Inspect company, target, source/date, note and evidence.
+2. Test company, target and status individually, then together. Include the unlinked
+   target and a combination with no matches. Clear filters and verify all three return.
+3. Change one action from To do to Waiting for response to Done. With a status filter
+   applied, verify the disappearance explanation. Clear filters and reload: the action
+   must remain Done, the full list must return, and company priorities must be unchanged.
+
+Record browser, OS, commit and Pass/Fail/Not tested per step. Use the merged #4
+workflow before claiming browser acceptance.
+
+Codex implemented these changes and drafted this verification record under the project
+author's direction. No human or browser acceptance is claimed.
+
 ## Next evaluation
 
 Label a held-out set of synthetic notes for expected action, actor, status, and timing. Measure missed and unsupported actions and record how much correction each proposal needs. Compare conversation questions generated with and without history using the same cases and have peers rate relevance and source support. Record browser task results separately from provider and automated test results.
@@ -146,3 +189,101 @@ test the workflow only, not model quality.
 
 Codex implemented the UI changes and drafted this verification record under the project
 author's direction. No human or browser acceptance is claimed.
+
+## Issue #26: clear the previous linked target name
+
+Switching Target connection from a linked contact to **Unlinked mention / company-level
+item** now clears both the link and the copied name, and resets contact-creation consent.
+The reviewer can still explicitly enter an unlinked name. Existing stored records are not
+rewritten, because a saved unlinked name may have been intentional.
+
+The new UI regression failed before the fix with the previous contact name remaining,
+then passed after the fix. Verification: 63 Python tests and 25 isolated UI checks pass;
+the persistence regression confirms the blank target survives review save/reopen and
+approval without changing company/source or creating a contact. Tests used Python 3.15.2
+and the available Node runtime. Python 3.12 and real-browser verification were not run
+locally; known SQLite ResourceWarnings remain (#13). No live inference was used.
+
+Browser check still required: follow issue #26's fixture-server steps, select Eli and then
+the company-level option, verify the mention field is blank, approve, and confirm the
+tracker shows Company-level / unresolved. Also verify an explicitly entered unlinked
+mention remains displayed. Codex implemented the fix and drafted this verification note;
+no human or browser acceptance is claimed.
+
+## Issue #10: two-step note capture
+
+The agreed button sketch and rationale are in [Decisions](decisions.md#issue-10-save-a-note-before-requesting-proposals).
+The current note must be saved before requesting AI proposals. Saving alone never calls
+AI or creates tracker actions. Editing the note/date/source requires another save.
+Manual entry remains available without AI and still requires approval. Empty complete
+extractions show **No follow-ups found**; incomplete results do not make that claim.
+
+A related integration repair adds the missing `tracker-status` HTML element, which the
+tracker status handler already used. Its absence could interrupt status changes in a
+real browser despite the earlier mock-DOM tests passing. A real-HTML assertion now
+covers its presence.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| Python suite | Pass: 63 tests | Python 3.15.2; existing SQLite ResourceWarnings remain (#13) |
+| Isolated UI checks | Pass: 34 checks | Save-before-AI, changed inputs, failed saves, AI failure, manual approval, selected-only approval, empty/incomplete extraction, new HTML labels and tracker status element |
+| HTTP checks | Pass: 9 checks | Real local HTTP with synthetic DB and mocked AI; save/extract/approve reuses the source note, empty extraction adds no action |
+| Python 3.12 locally | Not tested | Target interpreter unavailable on PATH |
+| Real-browser acceptance | In progress: user-reported save/reopen pass | Screenshot A reviewed December 2, 2026; remaining steps pending. Agent browser access was denied; no bypass attempted |
+| Live model | Not tested | No live inference or quota used |
+
+### Browser steps before closing #10
+
+Use a separate synthetic database; record browser, OS, commit, AI mode and Pass/Fail/Not
+tested for each step. Use the fixture server and held-out notes for recorded responses.
+
+1. **Pass (user-reported, fixture mode):** The user reports saving the exact three-statuses
+   note for Maya, reloading, reopening it, and checking that the tracker remains empty.
+   Screenshot A shows Maya Chen, December 2, 2026, matching note text in the form and
+   saved history, disabled Save note, and available Suggest follow-ups with AI. The
+   pre-save state and empty tracker are reported by the user but not visible in this image.
+   Separate verification with AI entirely unconfigured remains pending; this server uses
+   a placeholder configuration and simulated responses, with no live provider calls.
+2. **Pass for save gating (user-reported):** The user explicitly marked the check for
+   editing a reopened note's text or date and requiring another save before AI as Pass.
+   The available AI button after saving is also visible in Screenshot A. Changing the
+   source contact was covered automatically but has not been separately confirmed in
+   the browser. Pre-approval tracker behavior is covered by the earlier user report.
+3. **Pass for review restoration and selected-only approval (user report and screenshots):** The user confirmed
+   save/close/reload/resume worked. Screenshots supplied December 2 at 12:16:23 and
+   12:17:04 AM show the note-linked Resume saved review button and restored edited
+   wording (including the user's test annotation), with the first proposal selected.
+   The user explicitly confirmed the other proposals were unchecked before approving.
+   Screenshot C (December 2, 12:18:31 AM) shows 'Showing 1 of 1 approved items · no filters',
+   the edited wording, Northstar Labs priority 1, target Maya Chen, To do status, and source
+   Maya Chen dated December 2. The unchecked proposals are absent from the full tracker.
+   Source-note record reuse is covered by automated HTTP checks; this screenshot alone
+   does not establish database record identity.
+4. **Pass (screenshot and user confirmation):**
+   Screenshot D supplied December 2 at 12:22:24 AM shows the Maya review in recorded
+   fixture mode with **No follow-ups found**, **Add missed item manually**, and
+   **Save & close review** visible. The preceding screenshot shows the saved
+   ambiguous-reconnect note. The tracker is outside this image; its unchanged count
+   was subsequently confirmed unchanged by the user, who also confirmed the close and
+   manual-entry steps worked as expected.
+5. **Pass (user-reported):** After the empty review, the user confirmed the instructed
+   sequence worked as expected: Save & close review; tracker remains at one item; add
+   `Manual browser test follow-up`; tracker remains at one before approval; approve,
+   then tracker contains two items with the new item labeled Manually added. No screenshot
+   was supplied for this sequence. No-AI behavior is additionally covered by automated
+   checks; the user did not independently inspect network calls.
+6. **Not tested:** Use **Try an example**; verify it fills the note without saving or
+   calling AI and warns before replacing unsaved text. Check tracker filters/status
+   updates still work, including the status-save message beside the tracker.
+
+Codex implemented the agreed flow, ran the automated checks, and drafted this record.
+The save/reopen result above is attributed to the user, not to agent-operated browser
+verification. Screenshot A was supplied in chat (December 2, 2026, 12:08:03 AM). The six user-supplied
+synthetic browser screenshots are preserved in `docs/evidence/issue-10/` for PR review. Tested working tree: feature/10-note-capture-flow on c93fa0f
+plus uncommitted changes. Browser and OS versions have not yet been supplied. Remaining
+browser steps are not claimed as passed.
+
+User follow-up: "I think all is working as expected." Recorded as positive overall
+feedback, not separate confirmation of every remaining check. Example replacement,
+filter clearing, and status persistence after browser reload are not individually
+confirmed yet. Browser and macOS versions remain unspecified.
