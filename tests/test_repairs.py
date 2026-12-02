@@ -313,5 +313,23 @@ class RepairTests(unittest.TestCase):
             self.assertEqual({c['id']: c['priority'] for c in current['companies']}, priorities)
 
 
+    def test_company_level_target_stays_blank_after_review_save_and_approval(self):
+        d = self.draft()
+        # Payload after the reviewer switches a linked target back to company-level.
+        d['review'][0].update(target_contact_id=None, target_name='', create_contact=False)
+        contacts_before = app.state()['contacts']
+        app.mutate('/api/draft/save', {'draft_id': d['id'], 'items': d['review']})
+        recovered = next(r for r in app.state()['pending_drafts'] if r['id'] == d['id'])
+        self.assertEqual(recovered['review'][0]['target_name'], '')
+        self.assertIsNone(recovered['review'][0]['target_contact_id'])
+        self.approval(recovered)
+        action = app.state()['actions'][0]
+        self.assertEqual(action['target_name'], '')
+        self.assertIsNone(action['target_contact_id'])
+        self.assertEqual(action['company_id'], 'northstar')
+        self.assertEqual(action['source_contact_id'], 'maya')
+        self.assertEqual(app.state()['contacts'], contacts_before)
+
+
 
 if __name__=='__main__':unittest.main()

@@ -139,3 +139,23 @@ test the workflow only, not model quality.
 
 Codex implemented the UI changes and drafted this verification record under the project
 author's direction. No human or browser acceptance is claimed.
+
+## Issue #26: clear the previous linked target name
+
+Switching Target connection from a linked contact to **Unlinked mention / company-level
+item** now clears both the link and the copied name, and resets contact-creation consent.
+The reviewer can still explicitly enter an unlinked name. Existing stored records are not
+rewritten, because a saved unlinked name may have been intentional.
+
+The new UI regression failed before the fix with the previous contact name remaining,
+then passed after the fix. Verification: 63 Python tests and 25 isolated UI checks pass;
+the persistence regression confirms the blank target survives review save/reopen and
+approval without changing company/source or creating a contact. Tests used Python 3.15.2
+and the available Node runtime. Python 3.12 and real-browser verification were not run
+locally; known SQLite ResourceWarnings remain (#13). No live inference was used.
+
+Browser check still required: follow issue #26's fixture-server steps, select Eli and then
+the company-level option, verify the mention field is blank, approve, and confirm the
+tracker shows Company-level / unresolved. Also verify an explicitly entered unlinked
+mention remains displayed. Codex implemented the fix and drafted this verification note;
+no human or browser acceptance is claimed.

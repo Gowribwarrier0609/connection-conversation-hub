@@ -152,6 +152,27 @@ module.exports = async function runUIContracts() {
   assert.equal(actionRow('Send outline').children[3].children[0].value,'done');
   assert.match(textOf(actionRow('Await query response').children[1]),/Your priority: 2/);
   passed.push('fresh page context starts with all items and retains saved status and priority');
+  vm.runInContext('showReview(state.pending_drafts[0])',reloaded);
+  const reviewCard=()=>get('review').children.find(el=>el.className==='item');
+  const field=label=>reviewCard().children.find(el=>el.textContent===label).children[0];
+  const targetLabel='Target connection (different from source if needed)';
+  let targetSelect=field(targetLabel);
+  targetSelect.value='samira';await targetSelect.fire('change');
+  assert.equal(vm.runInContext('reviewRows[0].target_name',reloaded),'Samira');
+  targetSelect=field(targetLabel);targetSelect.value='';await targetSelect.fire('change');
+  assert.equal(vm.runInContext('reviewRows[0].target_contact_id',reloaded),null);
+  assert.equal(vm.runInContext('reviewRows[0].target_name',reloaded),'');
+  assert.equal(field('Connection name / mention (optional)').value,'');
+  assert.equal(vm.runInContext('reviewRows[0].create_contact',reloaded),false);
+  assert.equal(vm.runInContext('reviewDirty',reloaded),true);
+  passed.push('switching a linked target to company-level clears its name and contact consent');
+  const mention=field('Connection name / mention (optional)');
+  mention.value='Unconfirmed colleague';await mention.fire('input');
+  assert.equal(vm.runInContext('reviewRows[0].target_name',reloaded),'Unconfirmed colleague');
+  assert.equal(vm.runInContext('reviewRows[0].target_contact_id',reloaded),null);
+  vm.runInContext('renderReview()',reloaded);
+  assert.equal(field('Connection name / mention (optional)').value,'Unconfirmed colleague');
+  passed.push('an explicitly typed unlinked name is preserved on rerender');
   return {passed:passed.length,checks:passed,scope:'Isolated mocked DOM contracts, not browser rendering or live inference.'};
 };
 
