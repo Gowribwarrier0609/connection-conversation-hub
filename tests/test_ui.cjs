@@ -22,14 +22,20 @@ module.exports = async function runUIContracts() {
     contacts:[{id:'maya',company_id:'n',name:'Maya',context:'Maya context',role:'Lead'},{id:'samira',company_id:'c',name:'Samira',context:'Samira context',role:'Manager'}],
     actions:[{id:1,text:'Send outline',company_id:'n',company_name:'Northstar',target_contact_id:'maya',target_name:'Maya',source_contact_name:'Maya',status:'open',due_date:null,evidence:'Agreed',source_note:'Agreed',source_date:'2026-11-02',actor:'user',time_window:'next month',uncertainty:'No exact day was agreed.'},
       {id:2,text:'Await query response',company_id:'c',company_name:'Cedar',target_contact_id:'samira',target_name:'Samira',source_contact_name:'Samira',status:'waiting',due_date:null,evidence:'Asked',source_note:'Asked',source_date:'2026-11-02'}]};
-  let suggestionResolve, confirmResult=true;
+  let suggestionResolve, failStatus=false, confirmResult=true;
   const fetch=async(url,options)=>{
     if(url.startsWith('/api/state'))return {ok:true,json:async()=>structuredClone(fixture)};
     if(url==='/api/suggest')return await new Promise(resolve=>suggestionResolve=resolve);
-    if(url==='/api/action-status')return {ok:true,json:async()=>({updated:true})};
+    if(url==='/api/action-status'){
+      if(failStatus)return {ok:false,json:async()=>({error:'Synthetic save failure'})};
+      const body=JSON.parse(options.body);
+      fixture.actions.find(a=>a.id===body.id).status=body.status;
+      return {ok:true,json:async()=>({updated:true})};
+    }
     throw Error('Unexpected mocked request '+url);
   };
-  const context=vm.createContext({document:{getElementById:get,createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})},window:{addEventListener(){}},fetch,structuredClone,confirm:()=>confirmResult,console});
+  const makeContext=()=>vm.createContext({document:{getElementById:get,createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})},window:{addEventListener(){}},fetch,structuredClone,confirm:()=>confirmResult,console});
+  const context=makeContext();
   new vm.Script(fs.readFileSync(path.join(__dirname,'../static/app.js'),'utf8')).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
   const passed=[];
@@ -81,6 +87,71 @@ module.exports = async function runUIContracts() {
   assert.equal(get('note-text').value,'Active review note');
   assert.match(get('status').textContent,/Save and close/);
   passed.push('opening another note cannot overwrite an active review');
+  // Issue #5: different source and target, plus an unlinked name matching a real contact.
+  fixture.actions[1].source_contact_name='Maya';
+  fixture.actions.push({id:3,text:'Ask unconfirmed colleague',company_id:'n',company_name:'Northstar',
+    target_contact_id:null,target_name:'Samira',source_contact_name:'Maya',status:'open',due_date:null,
+    evidence:'An unconfirmed colleague',source_note:'An unconfirmed colleague',source_date:'2026-11-02'});
+  await get('clear-filters').fire('click');await vm.runInContext('refresh()',context);
+  assert.match(get('tracker-count').textContent,/Showing 3 of 3.*no filters/);
+  get('contact').value='samira';await get('contact').fire('change');
+  assert.match(get('tracker-count').textContent,/Showing 3 of 3.*no filters/);
+  passed.push('all approved items across companies remain visible when capture contact changes');
+  const rows=()=>get('approved').children[0].children[1].children;
+  const actionRow=text=>rows().find(r=>textOf(r.children[0]).includes(text));
+  const cross=actionRow('Await query response');
+  assert.match(textOf(cross.children[1]),/Cedar.*Your priority: 2/);
+  assert.match(textOf(cross.children[2]),/Samira/);
+  assert.match(textOf(cross.children[5]),/Source: Maya.*2026-11-02/);
+  assert.match(textOf(actionRow('Ask unconfirmed').children[2]),/Unlinked mention/);
+  passed.push('company priority, distinct target/source, and unlinked identity are explicit');
+  get('filter-contact').value='name:Samira';await get('filter-contact').fire('change');
+  assert.match(get('tracker-count').textContent,/Showing 1 of 3/);
+  assert.match(textOf(get('approved')),/Ask unconfirmed colleague/);
+  assert.doesNotMatch(textOf(get('approved')),/Await query response/);
+  passed.push('unlinked target filter excludes a linked contact with the same name');
+  get('filter-company').value='n';get('filter-status').value='open';await get('filter-status').fire('change');
+  assert.match(get('tracker-count').textContent,/Showing 1 of 3/);
+  get('filter-company').value='c';await get('filter-company').fire('change');
+  assert.match(get('tracker-count').textContent,/Showing 0 of 3/);
+  assert.match(textOf(get('approved')),/No items match/);
+  await get('clear-filters').fire('click');
+  get('filter-company').value='c';get('filter-contact').value='samira';get('filter-status').value='waiting';
+  await get('filter-status').fire('change');assert.match(get('tracker-count').textContent,/Showing 1 of 3/);
+  await get('clear-filters').fire('click');assert.match(get('tracker-count').textContent,/Showing 3 of 3.*no filters/);
+  passed.push('combined company target and status filters intersect and clear restores all');
+  get('filter-search').value='maya';await get('filter-search').fire('input');
+  assert.match(get('tracker-count').textContent,/Showing 3 of 3/);
+  await get('clear-filters').fire('click');
+  passed.push('search finds source contacts as well as targets');
+  const priorityBefore=fixture.companies.map(c=>c.priority);
+  let select=actionRow('Send outline').children[3].children[0];
+  select.value='waiting';const saving=select.fire('change');
+  assert.equal(select.disabled,true);await saving;
+  assert.equal(fixture.actions[0].status,'waiting');
+  get('filter-status').value='waiting';await get('filter-status').fire('change');
+  select=actionRow('Send outline').children[3].children[0];select.value='done';await select.fire('change');
+  assert.doesNotMatch(textOf(get('approved')),/Send outline/);
+  assert.match(get('tracker-status').textContent,/no longer matches the status filter/);
+  await get('clear-filters').fire('click');await vm.runInContext('refresh()',context);
+  assert.equal(actionRow('Send outline').children[3].children[0].value,'done');
+  assert.deepEqual(fixture.companies.map(c=>c.priority),priorityBefore);
+  passed.push('status changes persist on state reload with priority unchanged and filtered-out notice');
+  failStatus=true;select=actionRow('Send outline').children[3].children[0];
+  select.value='open';await select.fire('change');
+  assert.equal(actionRow('Send outline').children[3].children[0].value,'done');
+  assert.equal(actionRow('Send outline').children[3].children[0].disabled,false);
+  assert.match(get('tracker-status').textContent,/Status was not saved/);
+  passed.push('failed status update restores saved value and shows an error beside tracker');
+  // A new JS context models page reload, with a fresh DOM and persisted server state.
+  elements.clear();get('deadline-window').value='14';get('stale-window').value='30';get('use-history').checked=true;
+  const reloaded=makeContext();
+  new vm.Script(fs.readFileSync(path.join(__dirname,'../static/app.js'),'utf8')).runInContext(reloaded);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(get('tracker-count').textContent,/Showing 3 of 3.*no filters/);
+  assert.equal(actionRow('Send outline').children[3].children[0].value,'done');
+  assert.match(textOf(actionRow('Await query response').children[1]),/Your priority: 2/);
+  passed.push('fresh page context starts with all items and retains saved status and priority');
   return {passed:passed.length,checks:passed,scope:'Isolated mocked DOM contracts, not browser rendering or live inference.'};
 };
 

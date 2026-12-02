@@ -47,7 +47,71 @@ function context(){
   renderPending();
   $("suggestions").replaceChildren(node("div","Generate source-supported questions for this contact.","empty"));
 }
-function renderTracker(){const company=$("filter-company").value, contact=$("filter-contact").value, progress=$("filter-status").value, search=$("filter-search").value.trim().toLowerCase();const rows=state.actions.filter(a=>(!company||a.company_id===company)&&(!contact||(contact.startsWith("name:")?a.target_name===contact.slice(5):a.target_contact_id===contact))&&(!progress||a.status===progress)&&(!search||[a.text,a.target_name,a.company_name,a.source_contact_name].join(" ").toLowerCase().includes(search)));$("tracker-count").textContent=`Showing ${rows.length} of ${state.actions.length} approved items${company||contact||progress||search?" · filters active":" · no filters"}`;const table=node("table"),head=node("thead"),tr=node("tr");for(const title of ["Action / thread","Company","Target connection","Status","Due / follow-up","Source & evidence"])tr.append(node("th",title));head.append(tr);table.append(head);const tbody=node("tbody");for(const a of rows){const r=node("tr");const task=node("td");task.append(node("strong",a.text),node("div",a.provenance==="manual"?"Manually added":a.provenance==="legacy_source_tags"?"Legacy item · target inherited from source contact":"AI proposal · user approved","small muted"));r.append(task,node("td",a.company_name||"Unassigned"));const target=node("td");target.append(node("div",a.target_contact_name||a.target_name||"Company-level / unresolved"));if(!a.target_contact_id&&a.target_name)target.append(node("div","Unlinked mention","small muted"));r.append(target);const statusCell=node("td"),select=node("select");select.setAttribute("aria-label",`Status for ${a.text}`);for(const [value,title] of [["open","To do"],["waiting","Waiting for response"],["done","Done"]]){const o=node("option",title);o.value=value;select.append(o);}select.value=a.status;select.addEventListener("change",async()=>{try{await api("/api/action-status",{id:a.id,status:select.value});a.status=select.value;renderTracker();status("Action status saved.");}catch(e){select.value=a.status;status(e.message,true);}});statusCell.append(select);const due=node("td",a.due_date||"Not specified");if(a.time_window)due.append(node("div",`Timing as written: ${a.time_window}`,"small muted"));r.append(statusCell,due);const evidence=node("td"),details=node("details");details.append(node("summary",`${a.source_contact_name} · ${a.source_date||"Original note"}`),node("blockquote",a.evidence),...(a.uncertainty?[node("p",a.uncertainty,"uncertainty")]:[]),node("p",a.source_note||"Original source note unavailable.","small muted"));evidence.append(details);r.append(evidence);tbody.append(r);}if(!rows.length){const r=node("tr"),cell=node("td",state.actions.length?"No items match these filters. Clear filters to see everything.":"No approved items yet. Review extracted proposals or add a manual action.");cell.colSpan=6;r.append(cell);tbody.append(r);}table.append(tbody);$("approved").replaceChildren(table);}
+const trackerSaves = new Set();
+function trackerMessage(text, error=false){
+  $("tracker-status").textContent=text;
+  $("tracker-status").className=error?"error":"";
+}
+function renderTracker(){
+  const company=$("filter-company").value, contact=$("filter-contact").value;
+  const progress=$("filter-status").value, search=$("filter-search").value.trim().toLowerCase();
+  const rows=state.actions.filter(a=>
+    (!company||a.company_id===company)&&
+    (!contact||(contact.startsWith("name:")?!a.target_contact_id&&a.target_name===contact.slice(5):a.target_contact_id===contact))&&
+    (!progress||a.status===progress)&&
+    (!search||[a.text,a.target_contact_name,a.target_name,a.company_name,a.source_contact_name].join(" ").toLowerCase().includes(search)));
+  $("tracker-count").textContent=`Showing ${rows.length} of ${state.actions.length} approved items${company||contact||progress||search?" · filters active":" · no filters"}`;
+  const table=node("table"),head=node("thead"),tr=node("tr");
+  for(const title of ["Action / thread","Company","Target connection","Status","Due / follow-up","Source conversation"]){
+    const th=node("th",title);th.setAttribute("scope","col");tr.append(th);
+  }
+  head.append(tr);table.append(head);
+  const tbody=node("tbody");
+  for(const a of rows){
+    const row=node("tr"),task=node("td");
+    task.append(node("strong",a.text),node("div",a.provenance==="manual"?"Manually added":a.provenance==="legacy_source_tags"?"Legacy item · target inherited from source contact":"AI proposal · user approved","small muted"));
+    const companyCell=node("td",a.company_name||"Unassigned");
+    const linkedCompany=state.companies.find(c=>c.id===a.company_id);
+    if(linkedCompany)companyCell.append(node("div",`Your priority: ${linkedCompany.priority}`,"small muted"));
+    const target=node("td",a.target_contact_name||a.target_name||"Company-level / unresolved");
+    if(!a.target_contact_id&&a.target_name)target.append(node("div","Unlinked mention · no contact created","small muted"));
+    row.append(task,companyCell,target);
+    const statusCell=node("td"),select=node("select");
+    select.setAttribute("aria-label",`Status for ${a.text}`);
+    const statuses=[["open","To do"],["waiting","Waiting for response"],["done","Done"]];
+    for(const [value,title] of statuses){const option=node("option",title);option.value=value;select.append(option);}
+    select.value=a.status;select.disabled=trackerSaves.has(a.id);
+    select.addEventListener("change",async()=>{
+      if(trackerSaves.has(a.id))return;
+      const nextStatus=select.value;
+      trackerSaves.add(a.id);select.disabled=true;
+      trackerMessage(`Saving status for “${a.text}”…`);
+      try{
+        await api("/api/action-status",{id:a.id,status:nextStatus});
+        const current=state.actions.find(item=>item.id===a.id);
+        if(current)current.status=nextStatus;
+        const hidden=$("filter-status").value&&$("filter-status").value!==nextStatus;
+        trackerMessage(`Saved “${a.text}” as ${statuses.find(([value])=>value===nextStatus)[1]}.${hidden?" This item no longer matches the status filter. Clear filters to see it.":""}`);
+      }catch(e){trackerMessage(`Status was not saved. ${e.message}`,true);}
+      finally{trackerSaves.delete(a.id);renderTracker();}
+    });
+    statusCell.append(select);
+    const due=node("td",a.due_date||(a.time_window?"No exact date":"Not specified"));
+    if(a.time_window)due.append(node("div",`Timing as written: ${a.time_window}`,"small muted"));
+    const source=node("td");
+    source.append(node("div",`Source: ${a.source_contact_name||"Unknown contact"}`),node("div",a.source_date||"Date unavailable","small muted"));
+    const details=node("details");
+    details.append(node("summary","View note & evidence"),node("blockquote",a.evidence),
+      ...(a.uncertainty?[node("p",a.uncertainty,"uncertainty")]:[]),
+      node("p",a.source_note||"Original source note unavailable.","small muted"));
+    source.append(details);row.append(statusCell,due,source);tbody.append(row);
+  }
+  if(!rows.length){
+    const row=node("tr"),cell=node("td",state.actions.length?"No items match these filters. Clear filters to see everything.":"No approved items yet. Review extracted proposals or add a manual action.");
+    cell.colSpan=6;row.append(cell);tbody.append(row);
+  }
+  table.append(tbody);$("approved").replaceChildren(table);
+}
 function renderPending(){
   const box=$("pending");box.replaceChildren();
   const c=currentContact();if(!c)return;
