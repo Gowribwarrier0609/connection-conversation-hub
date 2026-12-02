@@ -228,8 +228,8 @@ tested for each step. Use the fixture server and held-out notes for recorded res
 
 Codex implemented the agreed flow, ran the automated checks, and drafted this record.
 The save/reopen result above is attributed to the user, not to agent-operated browser
-verification. Screenshot A was supplied in chat (December 2, 2026, 12:08:03 AM); it is not
-copied into the repository. Tested working tree: feature/10-note-capture-flow on c93fa0f
+verification. Screenshot A was supplied in chat (December 2, 2026, 12:08:03 AM). The six user-supplied
+synthetic browser screenshots are preserved in `docs/evidence/issue-10/` for PR review. Tested working tree: feature/10-note-capture-flow on c93fa0f
 plus uncommitted changes. Browser and OS versions have not yet been supplied. Remaining
 browser steps are not claimed as passed.
 
