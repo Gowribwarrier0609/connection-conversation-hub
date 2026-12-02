@@ -81,18 +81,18 @@ Live results (not fixture), run through `evaluate_extraction.py` against the pro
 
 | Split | Perfect runs | Expected items found | Missed | Extras (completed items listed) | Corrections needed |
 | --- | --- | --- | --- | --- | --- |
-| All | 46 of 95 (48%) | 131 of 147 (89%) | 15 | 22 (20) | 69 |
-| Development (18 notes) | 35 of 54 (64%) | 73 of 78 (93%) | 4 | 12 (12) | 23 |
-| Test (14 notes) | 11 of 41 (26%) | 58 of 69 (84%) | 11 | 10 (8) | 46 |
+| All | 44 of 95 (46%) | 131 of 147 (89%) | 15 | 22 (20) | 75 |
+| Development (18 notes) | 35 of 54 (64%) | 73 of 78 (93%) | 4 | 12 (12) | 26 |
+| Test (14 notes) | 9 of 41 (21%) | 58 of 69 (84%) | 11 | 10 (8) | 49 |
 
-Field problems across all runs: timing phrase lost 10, uncertainty note missing 9, condition lost 4, condition not in the uncertainty note 3, wrong category 2, wrong date 1, wrong target 1, "must not" hit 1. No proposal that reached review carried an invented due date for a vague phrase (the app clears dates the note does not support, and did so in some runs).
+Field problems across all runs: uncertainty note missing 9, timing field empty 10 (6 with the phrase missing from the action text too, 4 with it in the text only), wrong target 6, condition lost 4, condition not in the uncertainty note 3, wrong category 2, wrong date 1, timing given but none expected 1, "must not" hit 1. No proposal that reached review carried an invented due date for a vague phrase (the app clears dates the note does not support, and did so in some runs).
 
 What the baseline shows (for #19 and later work):
 1. **Completed items are the main noise.** 20 of the 22 extras are listed completed items (for example "I already sent the resume", "Maya answered…"), which the labels say should not exist. In one run the avoided topic ("do not bring up the reorg") became a task.
 2. **Tentative and mutual wishes are missed**: `suggestion-not-commitment` and `ambiguous-reconnect` 3 of 3 runs, the coffee chat in `n01` 3 of 3, and tentative items in `n04`. This follows the old prompt, which returns nothing for tentative wishes.
 3. **The timing phrase often does not reach the timing field.** The model usually writes "by Friday" or "by end of month" in the action text and leaves the timing field empty. In some runs the app removed the phrase because it was not in the sentence the model quoted as evidence; the check compares only the quote, not the whole note.
 4. **Uncertainty notes are inconsistent** for identity clashes, tentative items and conditions.
-5. **Stability:** 13 of the 32 notes were never perfect, 8 were sometimes perfect, and 11 always were. One call was truncated on a short note, so the response-size or reasoning-effort setting needs a look.
+5. **Stability:** 14 of the 32 notes were never perfect, 7 were sometimes perfect, and 11 always were. One call was truncated on a short note, so the response-size or reasoning-effort setting needs a look.
 
 Where each kind of failure belongs:
 
@@ -102,11 +102,13 @@ Where each kind of failure belongs:
 | Listed completed items (20 of 22 extras) | a code filter is simpler than a prompt change | #31 (code filter); #19 stops the model generating them |
 | The timing check compares a phrase only with the quoted sentence and removed it on `n09` | 2 of the 10 timing failures | #29 |
 | Truncated response (HTTP 502) on a short note, and the plain-JSON fallback in 5 runs | 1 failed call, 5 fallbacks | #30 |
-| Scorer strictness: a timing phrase counts as lost when the field is empty even if it is in the action text | 2 to 4 of 10 | this set; the scorer now also reports "timing in the text only" |
+| Scorer strictness: a timing phrase counts as lost when the field is empty even if it is in the action text | 4 of 10 | this set; the scorer now also reports "timing in the text only" |
 
-What-if on the saved responses (no new calls): dropping completed items lifts development perfect runs from 35 of 54 (64%) to 43 of 54 (79%) and test from 11 of 41 (26%) to 12 of 41 (29%). The test failures that remain are mostly missed tentative items, lost timing, and missing uncertainty notes, which are prompt work.
+What-if on the saved responses (no new calls): dropping completed items lifts development perfect runs from 35 of 54 (64%) to 43 of 54 (79%) and test from 9 of 41 (21%) to 10 of 41 (24%). The test failures that remain are mostly missed tentative items, lost timing, and missing uncertainty notes, which are prompt work.
 
-Targets proposed for #19, measured on this set with at least 3 live runs per note: test split at least 70% perfect runs, development at least 85%, zero invented dates, zero "must not" hits, zero listed completed items, and no truncation errors. Tune on the development notes only and look at the test notes once per prompt version.
+Targets proposed for #19 (baseline: development 64%, test 21% perfect runs), measured on this set with at least 3 live runs per note: test split at least 70% perfect runs, development at least 85%, zero invented dates, zero "must not" hits, zero listed completed items, and no truncation errors. Tune on the development notes only and look at the test notes once per prompt version.
+
+Scorer correction after review (Khushbu, PR #32): the first version did not flag timing the model invented when none was expected, and a wrong target name could be masked by the correct name in the action text. Both are fixed, with regression tests, and the saved responses were re-scored with no new live calls: overall perfect runs moved from 46 to 44 of 95, test from 11 to 9 of 41, development unchanged. The new target check also surfaced label questions: for "Await Maya's introduction to the hiring lead" the model named the hiring lead, and for "Await Maya forwarding my resume to Eli" it named Eli, which may be as valid as the labeled target Maya.
 
 Limits: one model, one prompt, one day, three runs per note; the matching keywords are a helper, so reworded items can still pass; the labels were written by one person.
 

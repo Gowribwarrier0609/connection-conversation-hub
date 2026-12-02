@@ -58,7 +58,7 @@ def _name_target(target):
     return bool(target) and not target.startswith(("unlinked:", "company:"))
 
 
-def check_pair(exp, obs):
+def check_pair(exp, obs, note_text=""):
     """Field-level problems for a proposal matched to an expected item."""
     problems = []
     if obs.get("category") != exp["category"]:
@@ -70,6 +70,12 @@ def check_pair(exp, obs):
         in_text = _strip_preposition(_norm(exp["time_window"])) in _norm(obs.get("text"))
         problems.append(("timing_in_text_only" if in_text else "timing_lost",
                          f"expected '{exp['time_window']}' in the timing field, got '{obs.get('time_window', '')}'"))
+    window = _norm(obs.get("time_window"))
+    if window:
+        if note_text and window not in _norm(note_text):
+            problems.append(("timing_not_in_note", f"timing '{obs.get('time_window')}' does not appear in the note"))
+        elif not exp["time_window"]:
+            problems.append(("timing_unexpected", f"timing '{obs.get('time_window')}' given but none was expected"))
     note = _norm(obs.get("uncertainty"))
     if exp["condition_keywords"]:
         anywhere = _norm(" ".join([obs.get("text", ""), obs.get("uncertainty", ""), obs.get("time_window", "")]))
@@ -83,12 +89,16 @@ def check_pair(exp, obs):
     name = _norm(obs.get("target_name"))
     if _name_target(target):
         first = _norm(target).split()[0]
-        if first not in _norm(name + " " + obs.get("text", "")):
+        # A supplied target name is judged on its own; the action text only stands in when the target is left blank.
+        named = first in name if name else first in _norm(obs.get("text"))
+        if not named:
             problems.append(("target_wrong", f"expected {target}, got '{obs.get('target_name', '')}'"))
     elif target.startswith("company:"):
         first = _norm(target.split(":", 1)[1]).split()[0]
         if name and first not in name:
             problems.append(("invented_target", f"company-level item got target '{obs.get('target_name')}'"))
+    if name and note_text and name.split()[0] not in _norm(note_text):
+        problems.append(("target_not_in_note", f"target '{obs.get('target_name')}' is not named in the note"))
     return problems
 
 
@@ -113,7 +123,7 @@ def score_case(case, items):
                 break
     problems = []
     for i, j in match.items():
-        for kind, detail in check_pair(expected[i], items[j]):
+        for kind, detail in check_pair(expected[i], items[j], case["text"]):
             problems.append({"type": kind, "item": expected[i]["meaning"], "detail": detail})
     for j, item in enumerate(items):
         if item.get("quote") and item["quote"] not in case["text"]:

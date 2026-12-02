@@ -130,6 +130,32 @@ class ScoringTests(unittest.TestCase):
         result = ev.score_case(case, items)
         self.assertEqual((len(result["extras"]), [p["type"] for p in result["problems"]]), (1, []))
 
+    def test_timing_not_in_the_note_is_flagged_even_when_none_was_expected(self):
+        items = copy.deepcopy(self.items)
+        items[0]["time_window"] = "tomorrow morning"
+        result = self.score(items)
+        self.assertFalse(result["perfect"])
+        self.assertIn("timing_not_in_note", [p["type"] for p in result["problems"]])
+
+    def test_timing_present_in_the_note_but_not_labeled_is_reported_separately(self):
+        items = copy.deepcopy(self.items)
+        items[0]["time_window"] = "after our call"
+        self.assertIn("timing_unexpected", [p["type"] for p in self.score(items)["problems"]])
+
+    def test_wrong_target_name_is_not_masked_by_the_action_text(self):
+        items = copy.deepcopy(self.items)
+        items[0]["target_name"] = "Eli Turner"
+        result = self.score(items)
+        kinds = [p["type"] for p in result["problems"]]
+        self.assertFalse(result["perfect"])
+        self.assertIn("target_wrong", kinds)
+        self.assertIn("target_not_in_note", kinds)
+
+    def test_blank_target_name_is_still_accepted_when_the_action_text_names_the_person(self):
+        items = copy.deepcopy(self.items)
+        items[0]["target_name"] = ""
+        self.assertTrue(self.score(items)["perfect"])
+
     def test_company_level_item_must_not_get_an_invented_person(self):
         case = {c["id"]: c for c in ev.load_set()}["n06-company-level"]
         items = ev.perfect_items(case)
