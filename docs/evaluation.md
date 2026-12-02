@@ -63,3 +63,36 @@ Not tested live: a very long note (truncation), a provider that cannot satisfy b
 ## Next evaluation
 
 Label a held-out set of synthetic notes for expected action, actor, status, and timing. Measure missed and unsupported actions and record how much correction each proposal needs. Compare conversation questions generated with and without history using the same cases and have peers rate relevance and source support. Record browser task results separately from provider and automated test results.
+
+## Issue #4: save notes and resume review
+
+Implementation decision: saved reviews appear below the capture controls for the selected
+contact, with the note date and a text preview. Saved conversation notes have an **Open
+note** button and, when contact/date/text match a pending draft, a **Resume saved review**
+button. Reloading does not automatically open an unrelated draft. Tracker filters remain
+independent. Opening a note cannot replace an active review, and replacing unsaved capture
+or review edits requires confirmation. Reopened notes are copies in the capture form;
+saving identical content reuses the existing note, while changed content saves a new note.
+
+| Check | Result | Evidence / limits |
+| --- | --- | --- |
+| Save without AI, then read date/text/source after reinitialization | Pass (automated) | New issue #4 regression in `tests/test_repairs.py`; no live provider |
+| Restore edited wording, distinct target, and deselected proposal | Pass (automated) | Python persistence regression and isolated UI contracts |
+| Approve only the selected proposal, preserving source note and target | Pass (automated) | Exactly one action saved; original source note reused |
+| Note reopening, contact-specific review links, unchanged tracker filters, unsaved capture protection | Pass (isolated UI) | Mock DOM; not browser rendering |
+| Python regression suite | Pass | 61 tests on Python 3.15.2; target Python 3.12 unavailable on PATH; known SQLite ResourceWarnings remain (#13) |
+| UI contracts | Pass | 15 checks using the available Node runtime; Node CLI unavailable on PATH |
+| Existing HTTP acceptance checks | Pass | 7 checks against a separate temporary database, no inference |
+| Real-browser issue #4 acceptance | Not tested | Computer Use access to Google Chrome was not approved; no browser validation claimed |
+| Live model quality | Not tested | No live calls made |
+
+Before closing #4, use a separate synthetic database and record browser/OS/commit and
+Pass, Fail, or Not tested for each issue acceptance step: save a dated note without a
+key, reload and open it; edit one of two fixture proposals and its target, deselect the
+other, save review progress, reload and resume; approve the selected item and verify
+exactly one tracker action with the edited values and distinct source/target. Include
+returning to the contact and resuming from the matching history entry. Fixture outputs
+test the workflow only, not model quality.
+
+Codex implemented the UI changes and drafted this verification record under the project
+author's direction. No human or browser acceptance is claimed.

@@ -9,6 +9,11 @@ The Connection and Conversation Hub helps students and other job seekers keep tr
 3. **Track.** Approved actions collect in one tracker. Filter by company, contact, or status, and use the company view to see where attention is needed.
 4. **Prepare.** Before your next conversation, generate questions grounded in your past notes and the company context.
 
+To return to saved work, select its contact. Use **Open note** under **Saved conversation
+notes**, or **Resume** under **Saved reviews**. A saved note with a matching pending
+review also offers **Resume saved review**. Save review progress before leaving; only
+selected items are saved to the tracker when you approve.
+
 AI proposes and you decide: nothing becomes a tracker record until you approve it. AI features send relevant request context to the configured AI provider. The app does not send messages.
 
 ## Run locally
