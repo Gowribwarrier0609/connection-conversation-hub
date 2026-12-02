@@ -13,7 +13,7 @@
   "due_date",
   "time_window",
   "condition",
-  "target",
+  "target (a name, alternatives separated by |, unlinked:, or company:)",
   "uncertainty_expected",
   "must_not",
   "keywords (matching helper, not a judgment)"
@@ -385,7 +385,7 @@
      "condition_keywords": [
       "receiv"
      ],
-     "target": "Maya",
+     "target": "Maya|Eli",
      "uncertainty_expected": true,
      "uncertainty_reason": "depends on Maya receiving the resume"
     }
@@ -737,7 +737,7 @@
       "budget",
       "manager"
      ],
-     "target": "Maya",
+     "target": "Maya|hiring lead",
      "uncertainty_expected": true,
      "uncertainty_reason": "conditional promise"
     }

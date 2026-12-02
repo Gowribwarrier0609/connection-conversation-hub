@@ -151,6 +151,16 @@ class ScoringTests(unittest.TestCase):
         self.assertIn("target_wrong", kinds)
         self.assertIn("target_not_in_note", kinds)
 
+    def test_a_label_can_accept_alternative_targets(self):
+        items = copy.deepcopy(self.items)
+        self.assertIn("|", self.case["expected"][2]["target"])
+        items[2]["target_name"] = "hiring lead"
+        self.assertTrue(self.score(items)["perfect"])
+        items[2]["target_name"] = "Maya"
+        self.assertTrue(self.score(items)["perfect"])
+        items[2]["target_name"] = "Eli Turner"
+        self.assertIn("target_wrong", [p["type"] for p in self.score(items)["problems"]])
+
     def test_blank_target_name_is_still_accepted_when_the_action_text_names_the_person(self):
         items = copy.deepcopy(self.items)
         items[0]["target_name"] = ""

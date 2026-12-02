@@ -88,9 +88,9 @@ def check_pair(exp, obs, note_text=""):
     target = exp["target"]
     name = _norm(obs.get("target_name"))
     if _name_target(target):
-        first = _norm(target).split()[0]
+        firsts = [_norm(alt).split()[0] for alt in target.split("|") if alt.strip()]  # any listed alternative is accepted
         # A supplied target name is judged on its own; the action text only stands in when the target is left blank.
-        named = first in name if name else first in _norm(obs.get("text"))
+        named = any(f in name for f in firsts) if name else any(f in _norm(obs.get("text")) for f in firsts)
         if not named:
             problems.append(("target_wrong", f"expected {target}, got '{obs.get('target_name', '')}'"))
     elif target.startswith("company:"):
@@ -164,7 +164,7 @@ def perfect_items(case):
     for e in case["expected"]:
         note = e["condition"] or (e["uncertainty_reason"] if e["uncertainty_expected"] else "")
         items.append({"text": e["meaning"], "category": e["category"], "due_date": e["due_date"], "time_window": e["time_window"],
-                      "uncertainty": note, "quote": case["text"], "target_name": e["target"] if _name_target(e["target"]) else ""})
+                      "uncertainty": note, "quote": case["text"], "target_name": e["target"].split("|")[0] if _name_target(e["target"]) else ""})
     return items
 
 
