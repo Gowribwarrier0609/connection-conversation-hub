@@ -118,6 +118,8 @@ def score_case(case, items):
             problems.append({"type": "quote_not_exact", "item": item.get("text", ""), "detail": item["quote"][:80]})
     for rule in case["must_not"]:
         for item in items:
+            if item.get("category") not in CATEGORIES:
+                continue  # a listed completed item is already counted as an extra; do not count it twice
             if re.search(rule["pattern"], _norm(item.get("text")), re.I):
                 problems.append({"type": "must_not", "item": item.get("text", ""), "detail": rule["label"]})
     result = {
@@ -161,10 +163,12 @@ def run_live(cases, port, runs, pause):
         req = urllib.request.Request(base + path, data=json.dumps(payload).encode() if payload is not None else None,
                                      headers={"Content-Type": "application/json", "X-Local-Token": token})
         try:
-            with urllib.request.urlopen(req, timeout=65) as response:
+            with urllib.request.urlopen(req, timeout=150) as response:
                 return response.status, json.load(response)
         except urllib.error.HTTPError as exc:
             return exc.code, json.load(exc)
+        except (TimeoutError, OSError) as exc:  # includes URLError and socket timeouts; record and carry on
+            return 0, {"error": f"client error: {type(exc).__name__}"}
     status, state = request("/api/state")
     if status != 200 or not state.get("ai_ready"):
         raise SystemExit("Blocked: no reachable server with AI configured. Start it yourself with your key set privately.")
@@ -177,7 +181,11 @@ def run_live(cases, port, runs, pause):
                 request("/api/discard", {"draft_id": result["draft_id"]}, token)
                 recorded[case["id"]].append({"items": result["items"], "model": result.get("model"), "response_mode": result.get("response_mode")})
             else:
-                recorded[case["id"]].append({"error": status})
+                message = str(result.get("error", ""))[:120] if isinstance(result, dict) else ""
+                recorded[case["id"]].append({"error": status, "message": message})
+                print(f"{case['id']}: {status} {message}", flush=True)
+                time.sleep(pause)
+                continue
             print(f"{case['id']}: {status}", flush=True)
             time.sleep(pause)
     return recorded, state.get("model")
@@ -190,10 +198,14 @@ def main():
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--pause", type=float, default=2.0)
     parser.add_argument("--responses")
+    parser.add_argument("--ids", help="comma-separated note ids to run or score")
     parser.add_argument("--self-check", action="store_true")
     parser.add_argument("--cases", default=str(SET_PATH))
     args = parser.parse_args()
     cases = load_set(args.cases, args.split)
+    if args.ids:
+        wanted = set(args.ids.split(","))
+        cases = [c for c in cases if c["id"] in wanted]
     model = None
     if args.self_check:
         recorded = {c["id"]: [{"items": perfect_items(c)}] for c in cases}
@@ -212,9 +224,14 @@ def main():
     for r in results:
         if not r["perfect"]:
             print(f"- {r['id']}: missed {len(r['missed'])}, extra {len(r['extras'])}, reworded {len(r['reworded'])}, problems {[p['type'] for p in r['problems']]}")
+    if errors:
+        print(f"WARNING: {errors} run(s) returned errors and were not scored; the totals below are incomplete.")
     print(json.dumps({**total, "errors": errors}, indent=1))
+    if args.self_check:
+        return  # a self-check scores synthesized responses; never save it as a results file
     out = ROOT / "data" / ("extraction_eval_results_" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S") + ".json")
-    out.write_text(json.dumps({"model": model, "split": args.split, "summary": total, "errors": errors, "results": results}, indent=1), encoding="utf-8")
+    out.write_text(json.dumps({"model": model, "split": args.split, "summary": total, "errors": errors, "results": results,
+                               "raw_runs": recorded}, indent=1), encoding="utf-8")
     print("Saved:", out)
 
 

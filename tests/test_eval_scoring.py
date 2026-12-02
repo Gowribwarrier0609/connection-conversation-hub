@@ -35,6 +35,11 @@ class EvaluationSetTests(unittest.TestCase):
             for rule in case["must_not"]:
                 re.compile(rule["pattern"])
 
+    def test_note_dates_are_not_in_the_future(self):
+        # The server rejects a conversation dated after today, so every note must be on or before the day the set was written.
+        for case in self.cases:
+            self.assertLessEqual(case["date"], "2026-12-01", case["id"])
+
     def test_labels_are_consistent_with_themselves(self):
         for case in self.cases:
             result = ev.score_case(case, ev.perfect_items(case))
@@ -115,6 +120,13 @@ class ScoringTests(unittest.TestCase):
         kinds = [p["type"] for p in ev.score_case(case, items)["problems"]]
         self.assertIn("must_not", kinds)
         self.assertIn("quote_not_exact", kinds)
+
+    def test_completed_item_is_not_double_counted_by_must_not(self):
+        case = {c["id"]: c for c in ev.load_set()}["multiple-statuses"]
+        items = ev.perfect_items(case)
+        items.append({"text": "I already sent the resume.", "category": "completed_context", "due_date": None, "quote": case["text"]})
+        result = ev.score_case(case, items)
+        self.assertEqual((len(result["extras"]), [p["type"] for p in result["problems"]]), (1, []))
 
     def test_company_level_item_must_not_get_an_invented_person(self):
         case = {c["id"]: c for c in ev.load_set()}["n06-company-level"]

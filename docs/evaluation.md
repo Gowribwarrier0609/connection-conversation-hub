@@ -75,7 +75,26 @@ Each expected proposal records its meaning, category (next action or waiting), d
 
 `evaluate_extraction.py` scores proposals against the labels and reports, per run, missed, unsupported (inexact quote), extra, reworded, and field problems (category, invented or wrong date, lost timing, lost condition, condition missing from the uncertainty note, missing uncertainty note, wrong or invented target, "must not" hits), plus the number of corrections a user would need. `python3.12 evaluate_extraction.py --self-check` checks the labels offline; `--responses runs.json` scores recorded responses; running with `--port` calls your own key-configured server (at least 3 runs per note, drafts discarded). Matching uses keywords in each label, so unmatched or reworded items need a human read.
 
-Sanity check (not a baseline): scoring the 2026-12-01 live provider check on the 4 held-out notes reproduced the manual findings. Three-statuses kept the condition in the action text but not in the uncertainty note, unconfirmed-target had no uncertainty note, and ambiguous-reconnect was a miss under the new label. The live baseline over all notes, with at least 3 runs per note, is still to be recorded.
+### Baseline: current prompt, `openai/gpt-oss-20b` via OpenRouter, 2026-12-02
+
+Live results (not fixture), run through `evaluate_extraction.py` against the project lead's key-configured server: 32 notes, 3 runs each, 96 calls. 95 runs were scored; 1 call failed with an "AI response was truncated" error (HTTP 502) on `n07-declined-and-done`. Response mode was strict schema in 90 runs and plain-JSON fallback in 5. The set was run in three passes the same day (older notes, two notes the first pass skipped by mistake, and the 10 new notes) because the first attempt at the new notes failed: the server rejects a conversation dated after today, and those notes were dated two days ahead. They were redated, and a test now guards against it. Raw responses stay local and uncommitted. One scorer fix was made along the way (a listed completed item is no longer also counted as a "must not" hit) and two matching keywords that depended on the contact's name were loosened.
+
+| Split | Perfect runs | Expected items found | Missed | Extras (completed items listed) | Corrections needed |
+| --- | --- | --- | --- | --- | --- |
+| All | 46 of 95 (48%) | 131 of 147 (89%) | 15 | 22 (20) | 69 |
+| Development (18 notes) | 35 of 54 (64%) | 73 of 78 (93%) | 4 | 12 (12) | 23 |
+| Test (14 notes) | 11 of 41 (26%) | 58 of 69 (84%) | 11 | 10 (8) | 46 |
+
+Field problems across all runs: timing phrase lost 10, uncertainty note missing 9, condition lost 4, condition not in the uncertainty note 3, wrong category 2, wrong date 1, wrong target 1, "must not" hit 1. No proposal that reached review carried an invented due date for a vague phrase (the app clears dates the note does not support, and did so in some runs).
+
+What the baseline shows (for #19 and later work):
+1. **Completed items are the main noise.** 20 of the 22 extras are listed completed items (for example "I already sent the resume", "Maya answered…"), which the labels say should not exist. In one run the avoided topic ("do not bring up the reorg") became a task.
+2. **Tentative and mutual wishes are missed**: `suggestion-not-commitment` and `ambiguous-reconnect` 3 of 3 runs, the coffee chat in `n01` 3 of 3, and tentative items in `n04`. This follows the old prompt, which returns nothing for tentative wishes.
+3. **The timing phrase often does not reach the timing field.** The model usually writes "by Friday" or "by end of month" in the action text and leaves the timing field empty. In some runs the app removed the phrase because it was not in the sentence the model quoted as evidence; the check compares only the quote, not the whole note.
+4. **Uncertainty notes are inconsistent** for identity clashes, tentative items and conditions.
+5. **Stability:** 13 of the 32 notes were never perfect, 8 were sometimes perfect, and 11 always were. One call was truncated on a short note, so the response-size or reasoning-effort setting needs a look.
+
+Limits: one model, one prompt, one day, three runs per note; the matching keywords are a helper, so reworded items can still pass; the labels were written by one person.
 
 ## Next evaluation
 
