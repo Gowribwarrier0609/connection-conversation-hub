@@ -46,6 +46,15 @@ $env:OPENROUTER_API_KEY = Read-Host 'Enter your OpenRouter API key privately' -M
 py -3.12 app.py --port 8766
 ```
 
+**Windows PowerShell 5.1 (the default on Windows 10 and 11; `-MaskInput` is not available)**
+
+```powershell
+$secure = Read-Host 'Enter your OpenRouter API key privately' -AsSecureString
+$env:OPENROUTER_API_KEY = [System.Net.NetworkCredential]::new('', $secure).Password
+Remove-Variable secure
+py -3.12 app.py --port 8766
+```
+
 The default model is `openai/gpt-oss-20b`. Set `OPENROUTER_MODEL` to override it. [`.env.example`](.env.example) lists the variables. The app reads them from the process environment and does not load `.env` files. The key lasts only for that terminal session.
 
 ## Develop and test

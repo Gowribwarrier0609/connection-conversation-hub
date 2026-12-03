@@ -58,7 +58,7 @@ Not tested live: a very long note (truncation), a provider that cannot satisfy b
 
 **Browser check without a key:** `py -3.12 tests/fixture_server.py` serves these four notes from recorded replies on a temporary database. It checks display, review and approval only.
 
-**Windows note:** `with connect() as db` does not close SQLite connections, so on Windows the existing database tests error while deleting their temporary folder (unrelated to this issue; the assertions themselves pass when connections are collected first). `tests/test_heldout.py` forces collection; the older test files do not.
+**Windows note:** the temporary-database cleanup errors that affected the older tests on Windows were fixed in #13 (see "Issue #13" below).
 
 ## Extraction evaluation set (#17)
 
@@ -326,3 +326,39 @@ the same frontend files, as required by #24. No teammate notification has been s
 as part of this implementation. Keep #23 guidance changes separate.
 
 Drafted with assistance from Codex (OpenAI), under the direction of the project author.
+
+## Issue #13: Windows setup and test temp-database cleanup
+
+**Failure reproduced** on Windows 11 with Python 3.12.10 (`py -3.12`), before the fix, on `main`: `py -3.12 -m unittest discover -s tests -v` ran 87 tests and 45 errored (46 on a second run; the count varies with garbage-collection timing). Every error was in `tearDown`, when `TemporaryDirectory.cleanup()` could not delete the database: `PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: '...	est.sqlite3'` (2 of them on the migration backup file under `backups\`). 19 were in `test_app`, 26 in `test_repairs`. The assertions themselves passed. `py -3.12 http_acceptance.py` exited 1 with the same error on `http.sqlite3` and wrote no results file; with cleanup forced it passed its checks.
+
+**Cause (confirmed):** `with sqlite3_connection:` commits or rolls back but never closes. `app.py` used it in 9 places (8 `with connect()` sites and the backup connection in `initialize()`), so every call leaked a connection and, on Windows, kept the file locked. This also affected the running app, not only the tests.
+
+**Fix:** `app.py` now has a `ClosingConnection` class (a `sqlite3.Connection` whose `with` block still commits or rolls back and then closes). `connect()` and the backup connection use it, and every call site is unchanged. The `gc.collect()` workaround in `tests/test_heldout.py` was removed, and the two tests that opened raw `sqlite3.connect` connections now close them. Two regression tests in `tests/test_repairs.py` check that the connection is closed after `with`, that the database file can be deleted straight away, and that commit, rollback and close all still happen.
+
+**Results after the fix (Windows 11, Python 3.12.10 ARM64):**
+
+| Check | Result |
+| --- | --- |
+| `py -3.12 -m unittest discover -s tests -v` | Pass: 89 tests, no errors, no `PermissionError` |
+| `py -3.12 http_acceptance.py` | Pass: 9 checks, exit 0 |
+| `node --test tests/test_ui.cjs` | Pass |
+| Connections still open after the suite (tracked directly) | 0 of 264 opened; the unfixed code left 257 of 258 open |
+| Leftover temporary folders after the suite and the HTTP check | None (the count of temp folders was unchanged) |
+| `-X dev -W error::ResourceWarning` | 0 warnings, but this check proves little on Python 3.12: sqlite3 only started emitting `ResourceWarning` for unclosed connections in Python 3.13, and the unfixed code also shows 0 on 3.12 |
+| macOS and Linux (CI, Python 3.12) | Not run here. The change uses only standard `sqlite3` behavior, and the new tests assert closed connections, which holds on every platform |
+
+**README "Run locally" and key steps on Windows:**
+
+| Step | Result |
+| --- | --- |
+| `py -3.12 --version` shows Python 3.12 | Pass (3.12.10) |
+| Fresh clone of the repository | Not tested (to be done by hand) |
+| `py -3.12 app.py --port 8766`, then open http://127.0.0.1:8766 | Not tested directly (it would use the existing `data/local.sqlite3`). Server start, database creation with seed data and real HTTP requests are covered by `http_acceptance.py` on a temporary database: Pass |
+| Press Ctrl+C to stop the server | Not tested |
+| Key step for PowerShell 7.1 or later (`Read-Host -MaskInput`) | Not tested (PowerShell 7 is not installed here) |
+| The same line on Windows PowerShell 5.1 | Fail: `Read-Host` has no `-MaskInput` parameter on 5.1, which is the Windows default. README corrected with a 5.1 version |
+| New 5.1 key step (`-AsSecureString` then `NetworkCredential`) | Conversion Pass with a dummy value; the interactive prompt is Not tested |
+| `py -3.12 -m unittest discover -s tests -v` | Fail before the fix (45 of 87 errored); Pass after (89 tests) |
+| `py -3.12 http_acceptance.py` | Fail before the fix; Pass after |
+
+Earlier "SQLite ResourceWarnings remain (#13)" entries above are historical records of runs on Python 3.15 before this fix.
