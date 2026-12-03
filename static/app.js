@@ -556,19 +556,79 @@ function renderReview() {
             );
             card.append(createLabel);
         }
-        card.append(reviewInput(
+        // Issue #20: a rule-based suggestion for vague timing. It is only a proposal; the due
+        // date stays blank (and nothing is saved as a deadline) until the user clicks Use this date.
+        const suggestionBox = node("p", undefined, "suggestion small");
+        let dateTaken = false, suggestionRequest = 0, suggestionTimer = null;
+        const renderSuggestion = () => {
+            suggestionBox.replaceChildren();
+            const found = item.suggestion;
+            let shown = true;
+            if (dateTaken && item.due_date && found && item.due_date === found.date) {
+                suggestionBox.append(document.createTextNode(`Date taken from the suggestion for "${found.phrase}". Edit or clear it if it is wrong.`));
+            }
+            else if (!item.due_date && found) {
+                const use = node("button", "Use this date", "secondary");
+                use.type = "button";
+                use.addEventListener("click", () => {
+                    // A suggestion about an earlier timing phrase must never be accepted (stale button).
+                    if (item.suggestion !== found || item.due_date)
+                        return;
+                    item.due_date = found.date;
+                    dateTaken = true;
+                    reviewDirty = true;
+                    dateField.children[dateField.children.length - 1].value = found.date;
+                    renderSuggestion();
+                });
+                suggestionBox.append(
+                    document.createTextNode(`Suggested from "${found.phrase}": ${found.date}. ${found.explanation}. Not saved unless you use it. `),
+                    use
+                );
+            }
+            else
+                shown = false;
+            suggestionBox.hidden = !shown;
+        };
+        const dateField = reviewInput(
             "Due / follow-up date (optional, user reviewed)",
             item.due_date,
             "date",
-            v => item.due_date = v || null
-        ));
+            v => {
+                item.due_date = v || null;
+                renderSuggestion();
+            }
+        );
+        card.append(dateField, suggestionBox);
         const original = item.index === null ? null : draft.result.items[item.index];
         card.append(reviewInput(
             "Timing as written (optional; keep the date blank if no exact day was agreed)",
             item.time_window,
             "text",
-            v => item.time_window = v
+            v => {
+                item.time_window = v;
+                dateTaken = false;
+                // Withdraw the old suggestion at once; the new one arrives after the pause. A date the user
+                // already accepted or typed stays in the due date field.
+                item.suggestion = null;
+                renderSuggestion();
+                clearTimeout(suggestionTimer);
+                const request = ++suggestionRequest;
+                suggestionTimer = setTimeout(async () => {
+                    let found = null;
+                    try {
+                        found = (await api("/api/suggest-date", {time_window: v, date: draft.input.date})).suggestion;
+                    }
+                    catch (e) {
+                        found = null;
+                    }
+                    if (request === suggestionRequest) {
+                        item.suggestion = found;
+                        renderSuggestion();
+                    }
+                }, 400);
+            }
         ));
+        renderSuggestion();
         card.append(reviewInput("Uncertainty or condition to keep", item.uncertainty, "textarea", v => item.uncertainty = v));
         if (original) {
             card.append(node("blockquote", original.quote));

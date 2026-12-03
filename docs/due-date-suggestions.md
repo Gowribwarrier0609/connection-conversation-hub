@@ -1,0 +1,31 @@
+# Due date suggestions from vague timing (issue #20)
+
+Rules in `due_suggestions.py` (code, not the AI model) turn a timing phrase into a **suggested** date for the review card. The AI's own due date stays blank. A suggestion is never saved, and never counts toward deadline flags, unless the user clicks **Use this date** (or types a date) and approves.
+
+The reference date is the **conversation note's date**, not today. Examples use a note dated Wednesday 2 Dec 2026.
+
+| Phrase (leading "by", "on", "sometime", "about" ignored) | Suggestion | Example |
+|---|---|---|
+| tomorrow / day after tomorrow | +1 / +2 days | 3 Dec / 4 Dec |
+| next week | +7 days | 9 Dec |
+| in N days / weeks (N = number, a, an, a couple of, one to twelve) | +N days or +7N days | in two weeks → 16 Dec |
+| next month, in N months | +N months, clamped to the month's last day | 2 Jan 2027 |
+| this week, end of the week | the Friday on or after the note date (a weekend note gets the coming Friday) | 4 Dec |
+| end of the month | last day of the note's month | 31 Dec |
+| end of next month | last day of the following month | 31 Jan 2027 |
+| Friday, on Monday, this Thursday | next such weekday after the note date; the same weekday means a week later | 4 Dec, 7 Dec |
+| next Friday | that weekday in the following Mon–Sun week | 11 Dec |
+| before Christmas (holidays, break) | 23 December (next year's if already past) | 23 Dec |
+| before New Year | 30 December (next year's if already past) | 30 Dec |
+
+**No suggestion:** sometime, at some point, soon, closes soon, in the new year, a bare month or season, ranges ("January or February", "Monday or Tuesday"), "a few weeks", "after the holidays", and event triggers ("when recruiting starts"). Only full-phrase matches get a rule, so anything not listed gets none.
+
+## Review card behaviour
+- Under the due date field: *Suggested from "next month": 2026-12-02. <rule>. Not saved unless you use it.* with a **Use this date** button. It shows only while the due date is blank.
+- **Accept:** copies the date into the field (saved only on approval). **Edit:** change the field. **Clear:** empty the field and the suggestion returns.
+- **No stale suggestion:** the moment the timing text is edited the old suggestion is withdrawn (its button disappears and a stale click does nothing); a late answer for an older phrase is ignored; a date you already accepted or typed is kept.
+- **Live recompute:** editing "Timing as written" asks the server (`POST /api/suggest-date`, no data saved) for a fresh suggestion about 0.4 s after typing stops, so the suggestion follows the edited phrase.
+- Reopened drafts recompute the suggestion from the saved timing text and note date; it is not stored with saved progress.
+- Accepted dates appear as ordinary due dates in the tracker.
+
+How a date was set (suggested, edited, cleared) is not recorded here; that belongs to the feedback capture in #18.
