@@ -118,7 +118,7 @@ class HeldOutTests(unittest.TestCase):
                 self.approve(draft, [dict(draft["review"][0], **change)])
         self.assertEqual(app.state()["actions"], [])
 
-    def test_future_promise_marked_completed_is_flagged_and_not_defaulted_to_done(self):
+    def test_new_completed_category_is_filtered_even_if_validation_flags_future_promise(self):
         text = "Maya said she will forward my resume to Eli after she receives it."
         item = {"text": "Maya forwarded my resume", "category": "completed_context", "target_name": "Maya", "due_date": None,
                 "source_id": "input", "quote": text, "uncertainty": "", "actor": "other", "time_window": ""}
@@ -126,12 +126,16 @@ class HeldOutTests(unittest.TestCase):
         checked = lambda kind, sources, date: {**result, "items": app.validate_output(kind, result, sources, date)}
         with patch.object(app, "call_llm", checked):  # run the real validation a live reply would get
             draft = app.mutate("/api/extract", {"contact_id": "maya", "date": "2026-11-02", "text": text})["draft"]
-        row = draft["review"][0]
+        self.assertEqual(draft["result"]["items"], [])
+        self.assertEqual(draft["review"], [])
+        # Legacy drafts still use the old review defaults, including the warning.
+        with app.connect() as db:
+            row = app.default_review(db, "maya", result["items"])[0]
         self.assertEqual(row["status"], "waiting")
         self.assertFalse(row["selected"])
         self.assertIn("future or conditional promise", row["uncertainty"])
 
-    def test_plain_completed_context_still_defaults_to_done(self):
+    def test_validation_retains_completed_category_for_legacy_compatibility(self):
         text = "Maya answered that product strategy and research work on AI."
         item = {"text": "Maya answered", "category": "completed_context", "target_name": "Maya", "due_date": None,
                 "source_id": "input", "quote": text, "uncertainty": "", "actor": "other", "time_window": ""}

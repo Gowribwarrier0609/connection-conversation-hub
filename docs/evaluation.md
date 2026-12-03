@@ -402,3 +402,55 @@ Drafted with assistance from Codex (OpenAI), under the direction of the project 
 **Tip from the fresh-clone check:** the project folder was originally inside OneDrive, and git's automatic cleanup repeatedly asked "Deletion of directory ... failed. Should I try again?" because OneDrive locks files. Cloning outside OneDrive, or running `git config gc.auto 0` in the clone, avoids it. The README now says so.
 
 Earlier "SQLite ResourceWarnings remain (#13)" entries above are historical records of runs on Python 3.15 before this fix.
+
+
+## Issue #31: filter completed items from new extraction
+
+December 3, 2026. Working tree `feature/31-filter-completed-actions`, based on
+main `dec51b8`. After the provider response is validated, `/api/extract` removes
+items categorized as `completed_context` before creating the draft and review.
+Completed-only output produces an empty review. Remaining items keep their order,
+content and selection/status defaults; indexes are built from the filtered list
+so approvals retain the correct evidence. Prompts and provider schemas are unchanged.
+The filter follows the category even when validation flags a possible future
+promise: correcting model categorization remains prompt/evaluation work.
+
+Existing saved drafts are not rewritten or filtered when opened, edited, saved or
+approved. Their completed items retain their original indexes and defaults.
+Previously approved tracker records are untouched. Earlier completed-context
+observations in this document describe the version tested at that time.
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| Python suite | Pass: 92 tests | `python3 -m unittest discover -s tests -v`; Python 3.15.2 |
+| Regression coverage | Pass | Empty completed-only review; mixed-result evidence indexes; waiting/open selection defaults; legacy draft resume/edit/save/approve; future-promise flag compatibility |
+| UI contracts | Pass: 34 checks | Existing mocked-DOM suite through Node REPL; UI code unchanged |
+| HTTP acceptance | Pass: 9 checks | Temporary synthetic database, mocked AI and real loopback HTTP |
+| Evaluation self-check | Pass: 32 cases | Synthetic ideal responses; not extraction-quality evidence |
+| Live evaluation, 3 runs per note | Not tested | User explicitly requested leaving this pending; no live calls or API quota used |
+| Browser check | Not tested | Automated UI contracts are not browser verification |
+
+### Live baseline comparison (pending)
+
+The corrected December 2 baseline from #17 is 46/95 perfect runs overall,
+35/54 development, 11/41 test, with 22 extra proposals including 20 completed
+items. The previously recorded what-if (43/54 development and 12/41 test after
+removing completed extras) is a simulation on saved responses, not this change's
+live result. No new after-change quality numbers are claimed.
+
+When authorized, run all 32 synthetic notes at least 3 times using the existing
+`evaluate_extraction.py` runner against an isolated loopback server with the real
+provider and private configuration. Keep raw outputs local and ignored. Record
+tested revision, date, model, successful/failed calls, overall and split scores,
+extra/completed counts and corrections beside the baseline. The live acceptance
+criterion remains outstanding until those results are recorded.
+
+For a browser check, use synthetic data and verify a completed-only extraction
+opens the existing empty-review state without creating tracker items, a mixed
+result approves only the retained selected items, and a saved pre-change review
+containing a completed item still opens and can be edited and approved. Do not use
+a fixture result as evidence of live extraction quality.
+
+Codex implemented the filter and regression tests, ran the offline checks, and
+drafted this record. Drafted with assistance from Codex (OpenAI), under the
+direction of the project author.
