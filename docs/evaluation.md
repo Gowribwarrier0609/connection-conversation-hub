@@ -402,3 +402,30 @@ Drafted with assistance from Codex (OpenAI), under the direction of the project 
 **Tip from the fresh-clone check:** the project folder was originally inside OneDrive, and git's automatic cleanup repeatedly asked "Deletion of directory ... failed. Should I try again?" because OneDrive locks files. Cloning outside OneDrive, or running `git config gc.auto 0` in the clone, avoids it. The README now says so.
 
 Earlier "SQLite ResourceWarnings remain (#13)" entries above are historical records of runs on Python 3.15 before this fix.
+
+## Issue #12: seeded deadlines relative to the launch date
+
+**Already in place before this change:** `initialize()` seeds each company deadline and each note date as an offset from the first-launch date (deadlines: Orbit +4, Harbor +7, Northstar +12 days, two companies with none; notes -3, -7, -18 and -46 days) and stores them as ordinary ISO dates. Seeding runs only when the `companies` table is empty, so an existing database is never rewritten. The fixed dates mentioned in the issue (2026-12-03, 12-06, 12-11) are what a database created on 2026-11-29 holds. A fresh database (for example the one `tests/fixture_server.py` creates on each run) always shifts with the launch date.
+
+**Current behavior with a past deadline** (checked on a temporary database created as if on 2026-11-29 and viewed on later days with a faked "today", default 14-day window; no real database touched):
+
+| Viewed on | Flags |
+| --- | --- |
+| 2026-11-29 | Harbor: priority 1 with no conversation, and deadline in 7 days. Orbit: deadline in 4 days. Cedar: no interaction for more than 30 days. Northstar and Maple: none |
+| 2026-12-03 | Orbit: deadline in 0 days (last day it is flagged). Harbor: deadline in 3 days |
+| 2026-12-04 | Orbit's flag is gone. Harbor: deadline in 2 days |
+| 2026-12-08 and later | Only Harbor's priority-1 flag and Cedar's stale flag remain |
+
+A passed deadline is neither marked overdue nor flagged: `attention()` flags a deadline only when it is 0 to 14 days ahead and the company has no recorded conversation, so the company table keeps showing the old date with "No rule triggered". The 14-day window boundaries (0 and 14 days flagged, 15 and -1 not) behave as the existing tests expect. Northstar's deadline never flags because it has recorded conversations, which is the rule working as designed. A database created on 2027-03-15 and viewed that day flagged Harbor and Orbit immediately.
+
+**Change:** `initialize(today=None)` takes an optional reference date (default: the real today) so tests can pin it. No seed data or offsets changed. The README now says the seed dates are relative to the first launch and that an existing database keeps its own dates.
+
+| Criterion | Result |
+| --- | --- |
+| 1. Record current behavior for past deadlines, the 14-day window and flags | Pass (recorded above) |
+| 2. Deadlines computed relative to the first-launch date and stored as ordinary dates; a fresh database shows at least one company inside the default window | Pass (automated: `SeedDateTests` with fixed reference dates, including month, year and leap-day boundaries; Harbor and Orbit are always flagged) |
+| 3. Existing databases are not rewritten; priorities, contacts and notes unchanged | Pass (automated: re-initializing on a later date changes nothing; priorities, contacts and note text are identical across dates). `data/local.sqlite3` was left as is by decision, so it keeps its 2026-11-29 dates |
+| 4. Unit test with a fixed reference date, suite passes | Pass (5 new tests in `tests/test_app.py`) |
+| 5. Real browser with a fresh database shows the deadline flags | Not tested. Suggested check: `py -3.12 tests/fixture_server.py`, open http://127.0.0.1:8767, and look at "Where to give attention": Harbor with two flags, Orbit "Deadline in 4 days", Cedar stale, Northstar and Maple none, with deadline dates 7, 4 and 12 days from today |
+
+**Not changed, suggested as a separate issue:** an overdue deadline is still not flagged.
