@@ -571,6 +571,9 @@ function renderReview() {
                 const use = node("button", "Use this date", "secondary");
                 use.type = "button";
                 use.addEventListener("click", () => {
+                    // A suggestion about an earlier timing phrase must never be accepted (stale button).
+                    if (item.suggestion !== found || item.due_date)
+                        return;
                     item.due_date = found.date;
                     dateTaken = true;
                     reviewDirty = true;
@@ -604,6 +607,10 @@ function renderReview() {
             v => {
                 item.time_window = v;
                 dateTaken = false;
+                // Withdraw the old suggestion at once; the new one arrives after the pause. A date the user
+                // already accepted or typed stays in the due date field.
+                item.suggestion = null;
+                renderSuggestion();
                 clearTimeout(suggestionTimer);
                 const request = ++suggestionRequest;
                 suggestionTimer = setTimeout(async () => {

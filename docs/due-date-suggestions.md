@@ -23,6 +23,7 @@ The reference date is the **conversation note's date**, not today. Examples use 
 ## Review card behaviour
 - Under the due date field: *Suggested from "next month": 2026-12-02. <rule>. Not saved unless you use it.* with a **Use this date** button. It shows only while the due date is blank.
 - **Accept:** copies the date into the field (saved only on approval). **Edit:** change the field. **Clear:** empty the field and the suggestion returns.
+- **No stale suggestion:** the moment the timing text is edited the old suggestion is withdrawn (its button disappears and a stale click does nothing); a late answer for an older phrase is ignored; a date you already accepted or typed is kept.
 - **Live recompute:** editing "Timing as written" asks the server (`POST /api/suggest-date`, no data saved) for a fresh suggestion about 0.4 s after typing stops, so the suggestion follows the edited phrase.
 - Reopened drafts recompute the suggestion from the saved timing text and note date; it is not stored with saved progress.
 - Accepted dates appear as ordinary due dates in the tracker.
