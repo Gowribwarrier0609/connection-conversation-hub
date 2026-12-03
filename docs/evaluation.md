@@ -347,18 +347,22 @@ Drafted with assistance from Codex (OpenAI), under the direction of the project 
 | `-X dev -W error::ResourceWarning` | 0 warnings, but this check proves little on Python 3.12: sqlite3 only started emitting `ResourceWarning` for unclosed connections in Python 3.13, and the unfixed code also shows 0 on 3.12 |
 | macOS and Linux (CI, Python 3.12) | Not run here. The change uses only standard `sqlite3` behavior, and the new tests assert closed connections, which holds on every platform |
 
-**README "Run locally" and key steps on Windows:**
+**README "Run locally" and key steps on Windows**, checked by hand by the project lead on a fresh clone: Windows 11 Home 26H2 (build 26300.9974), ARM64; Python 3.12.10 via `py -3.12`; Chrome 158.0.8127.37 (arm64); Windows PowerShell 5.1; cloned into a folder outside OneDrive (`C:\Users\14sri\Code\cch-fresh`) with no copied database. The test-suite and `http_acceptance.py` rows, and the check that `-MaskInput` does not exist on 5.1, were run by Claude Code in the original working copy.
 
 | Step | Result |
 | --- | --- |
+| `git clone` from GitHub into a fresh folder | Pass |
 | `py -3.12 --version` shows Python 3.12 | Pass (3.12.10) |
-| Fresh clone of the repository | Not tested (to be done by hand) |
-| `py -3.12 app.py --port 8766`, then open http://127.0.0.1:8766 | Not tested directly (it would use the existing `data/local.sqlite3`). Server start, database creation with seed data and real HTTP requests are covered by `http_acceptance.py` on a temporary database: Pass |
-| Press Ctrl+C to stop the server | Not tested |
-| Key step for PowerShell 7.1 or later (`Read-Host -MaskInput`) | Not tested (PowerShell 7 is not installed here) |
+| `py -3.12 app.py --port 8766` starts and the page loads at http://127.0.0.1:8766 | Pass (fresh clone). `http_acceptance.py` also covers server start and real HTTP requests on a temporary database (automated): Pass |
+| Fictional seed data loads on first launch (Maya Chen / Northstar Labs and the company table) | Pass |
+| Save a synthetic note ("Fresh clone test note") | Pass |
+| Press Ctrl+C, restart and reopen: the note is still listed under Saved conversation notes | Pass |
+| Key step for PowerShell 7.1 or later (`Read-Host -MaskInput`) | Not tested (PowerShell 7 is not installed) |
 | The same line on Windows PowerShell 5.1 | Fail: `Read-Host` has no `-MaskInput` parameter on 5.1, which is the Windows default. README corrected with a 5.1 version |
-| New 5.1 key step (`-AsSecureString` then `NetworkCredential`) | Conversion Pass with a dummy value; the interactive prompt is Not tested |
+| New 5.1 key step (`-AsSecureString` then `NetworkCredential`) | Pass with a dummy value: input was masked and the resulting length was 7 |
 | `py -3.12 -m unittest discover -s tests -v` | Fail before the fix (45 of 87 errored); Pass after (89 tests) |
 | `py -3.12 http_acceptance.py` | Fail before the fix; Pass after |
+
+**Tip from the fresh-clone check:** the project folder was originally inside OneDrive, and git's automatic cleanup repeatedly asked "Deletion of directory ... failed. Should I try again?" because OneDrive locks files. Cloning outside OneDrive, or running `git config gc.auto 0` in the clone, avoids it. The README now says so.
 
 Earlier "SQLite ResourceWarnings remain (#13)" entries above are historical records of runs on Python 3.15 before this fix.

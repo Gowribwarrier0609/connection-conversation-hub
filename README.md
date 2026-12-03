@@ -27,6 +27,8 @@ From a clone of this repository, run the server with Python 3.12. The app uses t
 
 Open [the local app](http://127.0.0.1:8766). Keep the terminal open while using it and press Ctrl+C to stop it. Run one server per database and keep it on loopback. Each clone has its own local data, stored in `data/local.sqlite3`. To reset to the fictional seed data, stop the server and move or delete that file.
 
+**Windows tip:** if you clone into a OneDrive folder, OneDrive can lock files and git's automatic cleanup may repeatedly ask "Deletion of directory ... failed. Should I try again?". Clone outside OneDrive (for example into `C:\Users\<you>\Code`) or run `git config gc.auto 0` in the clone.
+
 ## Enable AI features
 
 AI extraction and conversation suggestions use OpenRouter and need a key. Manual capture and tracker browsing work without one. Each teammate uses their own key. To enable AI, stop the server and set your key privately in the same terminal you use to launch it. Never paste a key into chat, issues, or commits.
