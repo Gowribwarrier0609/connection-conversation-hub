@@ -36,7 +36,7 @@ Cases are in [held-out cases](../data/heldout_cases.json) (fictional; never used
 | ambiguous-reconnect | One proposal "Catch up with Maya", timing "at some point", due date blank, uncertainty noted (relabeled 2026-12-01; previously no proposal) | Matches the new label |
 | unconfirmed-target | Open, window "this week", target left unlinked, no contact created | Matches; extraction alone created no action or contact |
 
-Also checked: every quote is an exact excerpt of its note; an invented date is cleared; a timing phrase not found in the evidence is removed with a note; a possible future promise returned as completed is flagged and defaults to Waiting (still unselected) instead of Done; an unknown actor is rejected; drafts saved before these fields still load.
+Also checked: every quote is an exact excerpt of its note; an invented date is cleared; a timing phrase not found anywhere in the note (issue #29; previously only the quoted sentence) is removed with a note; a possible future promise returned as completed is flagged and defaults to Waiting (still unselected) instead of Done; an unknown actor is rejected; drafts saved before these fields still load.
 
 **Live model results** (OpenRouter, `openai/gpt-oss-20b`): recorded in the separate "Live results for #3, taken from the #17 baseline" section below. No new live calls were made for #3. Live output varies between runs, and the single-run provider check for #8 follows first.
 
@@ -402,3 +402,32 @@ Drafted with assistance from Codex (OpenAI), under the direction of the project 
 **Tip from the fresh-clone check:** the project folder was originally inside OneDrive, and git's automatic cleanup repeatedly asked "Deletion of directory ... failed. Should I try again?" because OneDrive locks files. Cloning outside OneDrive, or running `git config gc.auto 0` in the clone, avoids it. The README now says so.
 
 Earlier "SQLite ResourceWarnings remain (#13)" entries above are historical records of runs on Python 3.15 before this fix.
+
+## Issue #29: timing phrase checked against the whole note
+
+**Change.** `validate_output` kept a model's timing phrase only if it appeared in the one sentence the model quoted as evidence. It now keeps it when it appears as whole words anywhere in the user's note (case and extra whitespace ignored), and still removes it, with the same note to the user, when it is absent from the note or present only in the contact context the app adds. A phrase inside copied text within the note counts as the note (known limitation, pinned by a test). Prompt changes and due-date validation are unchanged and out of scope.
+
+**Unit tests (application validation with hand-written replies, not live AI):** `tests/test_timing_phrase.py`, 8 tests: phrase in a different sentence than the quote kept; case and whitespace ignored; phrase in the quote kept; phrase absent from the note removed with the existing note; phrase only in non-note context removed; whole words only; copied text inside the note kept (limitation); helper edge cases. Full suite: 97 tests pass.
+
+**Live re-run (2026-12-03, OpenRouter `openai/gpt-oss-20b`, project lead's own key and server, 3 runs per note, 24 calls, no errors).** Live model results, kept separate from the fixture and unit results above. Before = the 2026-12-02 baseline responses re-scored with the final scorer; after = a new run with the #29 code. The plan and predictions were posted on #29 before running.
+
+| Group | Note | Before (perfect runs; timing problems) | After (perfect runs; timing problems) | Removal notes before / after |
+| --- | --- | --- | --- | --- |
+| A, target | n09-range-and-trigger | 0/3; timing only in the action text 2 | 0/3; none | 2 / 0 |
+| B, wrong-item risk | n03-self-correction | 2/3; text only 1 | 2/3; text only 1 | 0 / 0 |
+| B | n05-scheduling-handshake | 0/3; none | 0/3; none | 0 / 0 |
+| B | n01-messy-bullets | 0/3; lost 1, text only 1 | 0/3; lost 1, text only 2 | 0 / 0 |
+| C, control | n02-samira-end-of-month | 1/3; lost 2 | 1/3; lost 2 | 0 / 0 |
+| C | n10-event-deadline | 3/3; none | 2/3; text only 1 | 0 / 0 |
+| C | next-month-window | 3/3; none | 3/3; none | 0 / 0 |
+| D, honesty | n06-company-level | 0/3; lost 3 | 2/3; lost 1 | 0 / 0 |
+
+**Findings.**
+- **Group A (the target) behaved as predicted.** In the baseline the model quoted "I told her I'd reach out again then." in 2 of 3 runs and the phrase "in January or February" (in the previous sentence) was removed. After the change it was kept in 3 of 3 runs and no removal note appeared. The remaining n09 problems, the condition "when in-time recruiting starts" lost or missing from the uncertainty note (3 of 3 runs, before and after), are prompt behaviour for #19, so n09 is still 0 of 3 perfect.
+- **Group B (looser check): no wrong-item phrase was observed.** n03 gave "Monday" (never "Friday") in every run where a timing was given; in n01 the timing field was empty in all 3 runs, so nothing could attach to the wrong bullet; in n05 "next week" sat on the item about the time slots. This is 9 runs, so it does not prove the risk is absent.
+- **Groups B, C and D: no change attributable to #29.** No removal note appears in any of these runs, before or after, so the new check never fired. The differences (n10 3/3 to 2/3, n06 0/3 to 2/3, n01 and n05 category and condition counts) are ordinary run-to-run variation at 3 runs per note, not an effect of the change. Empty timing fields in these runs are the model leaving the field blank (#19), which #29 cannot fix.
+- **Net effect:** #29 fixes the 2 removed-phrase failures out of the 10 timing failures in the baseline (both n09). The other 8 stay with #19.
+- Limits: one model, one prompt, one day, 3 runs per note; groups B and C are a regression check, not a measurement of quality.
+
+The raw responses stay local and uncommitted.
+
