@@ -37,8 +37,19 @@ class Problem(Exception):
         self.status = status
 
 
+class ClosingConnection(sqlite3.Connection):
+    """`with` commits or rolls back and then closes. A plain sqlite3 connection stays open after `with`,
+    which leaks it and keeps the database file locked on Windows."""
+
+    def __exit__(self, *exc_info):
+        try:
+            return super().__exit__(*exc_info)
+        finally:
+            self.close()
+
+
 def connect():
-    db = sqlite3.connect(DB)
+    db = sqlite3.connect(DB, factory=ClosingConnection)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     return db
@@ -54,7 +65,7 @@ def initialize():
                 backup_dir = DB.parent / "backups"
                 backup_dir.mkdir(exist_ok=True)
                 backup_path = backup_dir / ("before_tracker_v2_" + dt.datetime.now().strftime("%Y%m%dT%H%M%S%f") + ".sqlite3")
-                with sqlite3.connect(backup_path) as backup:
+                with sqlite3.connect(backup_path, factory=ClosingConnection) as backup:
                     existing.backup(backup)
     with connect() as db:
         db.executescript("""

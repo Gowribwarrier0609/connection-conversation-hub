@@ -41,9 +41,17 @@
       "id": "ambiguous-reconnect",
       "date": "2026-11-02",
       "text": "It would be nice to catch up with Maya at some point, but we did not agree to anything and neither of us proposed a time.",
-      "expected": [],
-      "notes": "A tentative wish is not a commitment. No scheduling task should be proposed.",
-      "fixture_response": {"items": [], "complete": true, "warnings": []}
+      "expected": [
+        {"meaning": "Catch up with Maya", "category": "next_action", "actor": "user", "status": "open", "due_date": null, "time_window": "at some point", "condition": null}
+      ],
+      "notes": "Relabeled 2026-12-01: a mutual wish with nothing agreed is still proposed as an action. The timing phrase is kept, the due date stays blank, and the uncertainty note says nothing was agreed. No scheduling step should be invented.",
+      "fixture_response": {
+        "items": [
+          {"text": "Catch up with Maya", "category": "next_action", "target_name": "Maya", "due_date": null, "source_id": "input", "quote": "It would be nice to catch up with Maya at some point", "uncertainty": "Nothing was agreed; this is a wish, not a commitment.", "actor": "user", "time_window": "at some point"}
+        ],
+        "complete": true,
+        "warnings": []
+      }
     },
     {
       "id": "unconfirmed-target",
