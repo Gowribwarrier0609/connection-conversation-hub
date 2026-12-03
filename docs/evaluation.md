@@ -433,7 +433,7 @@ Automated checks (`tests/test_suggestions.py`, 14 tests): context for both cases
 
 | Criterion | Status after part A |
 | --- | --- |
-| 1. Paired cases for one contact | Pass (fixture). Browser: Not tested |
+| 1. Paired cases for one contact | Pass (fixture). Browser: Pass (see below) |
 | 2. Rationale and quote support each topic; unrelated notes excluded; preference not a past hire | Pass in fixture and automated checks (exact quotes, no cross-contact notes, flag for unsupported past-hire claims). Live model: Not run |
 | 3. Optional conversation purpose | Not started (part D) |
 | 4. Variety of question kinds | Not started (part E) |
@@ -441,4 +441,7 @@ Automated checks (`tests/test_suggestions.py`, 14 tests): context for both cases
 | 6. Record relevance, answerability, unsupported assumptions, fixture versus live | Fixture recorded above (author's reading). Live: Not run |
 | Lead's comment: a topic marked "do not raise" is never suggested and not turned into a task | Not started (part C) |
 
-**Browser check without a key (to do by hand):** run `py -3.12 tests/fixture_server.py`, open http://127.0.0.1:8767, select Maya Chen, tick "Include prior conversation history" and click "Suggest conversation topics": three questions that cite her notes, each source labelled, "Context used" marking the sources used. Untick the box and generate again: the message "History is off. Using contact and company details only." appears and no note is cited. Selecting another contact shows the "only has suggestions for Maya" message.
+**Browser check without a key: Pass** (checked by hand by the project lead on 2026-12-02 with `py -3.12 tests/fixture_server.py` at http://127.0.0.1:8767; Windows 11, Python 3.12.10, Chrome 158; fixture replies, not a live model). Steps: select Maya Chen, tick "Include prior conversation history" and click "Suggest conversation topics"; untick the box and generate again; select Eli Brooks. Observed:
+- **History on:** three questions citing "Conversation note · 2026-11-29" with exact quotes. The headcount question avoids assuming an approved role.
+- **History off:** the banner "History is off. Using contact and company details only." appeared. The questions cited only Contact details or Company details. The rationale of the hiring-preference question reads "It is a stated interest, not a result."
+- **Eli Brooks:** the fixture-only message was shown.
