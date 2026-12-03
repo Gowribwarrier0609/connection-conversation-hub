@@ -243,7 +243,9 @@ class RepairTests(unittest.TestCase):
 
     def test_truncated_result_never_shown_as_complete(self):
         envelope={'choices':[{'finish_reason':'length','message':{'content':'{}'}}]}
-        with patch.dict(app.os.environ,{'OPENROUTER_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',return_value=io.BytesIO(json.dumps(envelope).encode())),self.assertRaises(app.Problem) as caught:
+        # A cut-off reply is retried once (issue #30), so the provider is called twice before the user sees the message.
+        replies=[io.BytesIO(json.dumps(envelope).encode()),io.BytesIO(json.dumps(envelope).encode())]
+        with patch.dict(app.os.environ,{'OPENROUTER_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',side_effect=replies),self.assertRaises(app.Problem) as caught:
             app.call_llm('extract',[],self.body['date'])
         self.assertIn('truncated',str(caught.exception))
 
