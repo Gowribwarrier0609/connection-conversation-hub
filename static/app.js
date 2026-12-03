@@ -200,10 +200,10 @@ function context() {
         $("history").append(item);
     }
     if (!$("history").children.length)
-        $("history").append(node("p", "No recorded conversations.", "small muted"));
+        $("history").append(node("p", "No saved conversations for this contact. Enter a date and note, then choose Save note.", "small muted"));
     renderPending();
     updateCaptureFlow();
-    $("suggestions").replaceChildren(node("div", "Generate source-supported questions for this contact.", "empty"));
+    $("suggestions").replaceChildren(node("div", "Choose Suggest conversation topics to prepare questions for this contact. Each suggestion includes supporting context; check it before using it.", "empty"));
 }
 
 // Approved tracker: independent filters and per-action status saves.
@@ -323,7 +323,7 @@ function renderTracker() {
                 "td",
                 state.actions.length
                     ? "No items match these filters. Clear filters to see everything."
-                    : "No approved items yet. Review extracted proposals or add a manual action."
+                    : "No approved actions yet. In Conversation workspace, save a note, suggest follow-ups, then review and approve selected items. You can also add an action manually and approve it."
             );
         cell.colSpan = 6;
         row.append(cell);
@@ -344,7 +344,7 @@ function renderPending() {
     const pending = state.pending_drafts.filter(d => d.contact_id === c.id);
     box.append(node("h4", `Saved reviews for ${c.name}`));
     if (!pending.length)
-        box.append(node("p", "No saved reviews for this contact.", "small muted"));
+        box.append(node("p", "No saved reviews for this contact. After saving a note, suggest follow-ups or add an action manually. Use Save & close review to return later.", "small muted"));
     for (const d of pending) {
         const item = node("div", undefined, "history-note");
         item.append(node("p", d.input.text.slice(0, 160), "small muted"));
@@ -402,7 +402,7 @@ async function refresh() {
         for (const r of c.reasons)
             flags.append(node("span", "● " + r, "flag"));
         if (!c.reasons.length)
-            flags.append(node("span", "No rule triggered", "muted"));
+            flags.append(node("span", "No reminders for these settings", "muted"));
         tr.append(flags);
         return tr;
     }));
@@ -806,7 +806,7 @@ $("suggest").addEventListener(
             }
             container.append(evidence);
             if (!result.items.length)
-                container.append(node("div", "Not enough context for grounded questions.", "empty"));
+                container.append(node("div", "Not enough saved context to suggest questions. Save a conversation note for this contact, include prior conversation history, and try again.", "empty"));
             status("Conversation questions generated. No tracker changes.");
         }
     )
@@ -851,7 +851,7 @@ $("update-windows").addEventListener(
         $("update-windows"),
         async () => {
             await refresh();
-            status("Attention windows applied. Tracker filters unchanged.");
+            status("Reminder settings applied. Tracker filters unchanged.");
         }
     )
 );

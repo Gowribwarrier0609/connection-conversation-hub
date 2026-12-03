@@ -363,6 +363,82 @@ as part of this implementation. Keep #23 guidance changes separate.
 
 Drafted with assistance from Codex (OpenAI), under the direction of the project author.
 
+
+## Issue #23: first-use guidance and company reminders
+
+December 2, 2026. Branch `feature/23-in-app-guidance`, based on main `177e0aa`
+(PR #33 merged). The workspace now explains save → suggest/manual entry → review
+→ approve → track. Empty notes, reviews, suggestions and tracker states explain
+what to do next. Company reminders use plain-language labels and reasons, with
+explicit explanations of the deadline and conversation-gap conditions. The
+thresholds, defaults, approval flow and filtering behavior are unchanged. README
+“How to use the Hub” matches the new labels. Settings are page-local, not stored.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| Python suite | Pass: 63 tests | `python3 -m unittest discover -s tests -v`, Python 3.15.2; existing SQLite ResourceWarnings remain |
+| UI contracts | Pass: 34 checks | Existing `tests/test_ui.cjs` through Node REPL; mocked DOM, not browser rendering |
+| HTTP acceptance | Pass: 9 checks | Existing `python3 http_acceptance.py`; synthetic temporary database and mocked AI |
+| Reminder conditions | Pass: 864 combinations | Priorities 1–3, absent/past/current/future deadlines, absent/recent/old conversations, thresholds 1/14/30/365; number of reminders matches unchanged conditions |
+| Browser acceptance | Pass (project-lead report) | Gowri: Chrome on macOS, fixture server at `37f9d44`, synthetic data; six checks listed below |
+| First-time teammate walkthrough | Not tested | A teammate who has not used the app must complete the task; no invitation sent and no observations supplied yet |
+
+### Verification after resolving the main merge
+
+December 3, 2026: merged main `dec51b8` into the #23 branch, retaining both
+this section and the #13 setup/test-cleanup section. On the combined working tree,
+`python3 -m unittest discover -s tests -v` passes 89 tests (Python 3.15.2),
+the unchanged mocked-DOM UI suite passes 34 checks, and `python3 http_acceptance.py`
+passes 9 checks with synthetic data and mocked AI. No live inference was run.
+The earlier 63-test result above describes the original implementation.
+
+### Browser results supplied by the project lead
+
+[Gowri’s PR #34 comment](https://github.com/Gowribwarrier0609/connection-conversation-hub/pull/34#issuecomment-7365527143)
+reports the following six checks passed on Chrome/macOS with synthetic data and
+the fixture server at `37f9d44`. These are attributed to her testing, not a new
+agent-operated browser run or a first-time teammate walkthrough.
+
+| Browser check | Result |
+| --- | --- |
+| Guide box and link | Pass |
+| Empty states | Pass |
+| Reminder labels/defaults and apply/reject messages | Pass |
+| Plain-language reasons, including upcoming deadlines and time since the latest saved conversation | Pass |
+| Tracker empty state and Clear filters messages | Pass |
+| Narrow-window layout and keyboard navigation | Pass |
+
+### First-time teammate walkthrough (not yet performed)
+
+The checklist below remains pending for a teammate who has not used the app.
+Gowri’s browser checks do not establish where a first-time user hesitates.
+
+Use synthetic data in a separate fixture-server instance. Record browser/OS,
+revision, fixture mode, observer and participant. Tell the participant the goal
+below without explaining the controls or asking them to read the README. An
+observer may supply an exact note from `data/heldout_cases.json` because the
+fixture server only recognizes those notes. Fixture topics are unavailable;
+manual capture and the reminder panel can still be checked without live AI.
+
+Goal: save a dated conversation, turn one proposal into an approved action, find
+it again, and explain why a company is highlighted. Ask the participant to think
+aloud. Record each hesitation, the words or control that caused it, any help
+needed, and suggested wording. Do not label the walkthrough Pass before it occurs.
+
+| Step | Expected result / question | Result | Hesitation / help needed |
+| --- | --- | --- | --- |
+| First use | Can they find the starting point and explain that saving does not call AI or create actions? | Not tested | Pending |
+| Save and reopen | Save a dated synthetic note, reload, select its contact and open it; date/text persist. | Not tested | Pending |
+| Review and approve | Request fixture follow-ups, edit one, exclude others, approve; only selected items appear. Can they identify the approval step? | Not tested | Pending |
+| Empty states and filters | Before approval, tracker explains the next step. After approval, a nonmatching search explains Clear filters; clearing restores items. | Not tested | Pending |
+| Manual path | Add an action manually and approve it without an AI request. | Not tested | Pending |
+| Company reminders | Can they explain priority/no conversation, upcoming deadline/no conversation, and time since latest conversation? Do they understand these are recorded activity, not relationship ratings? | Not tested | Pending |
+| Settings | Change both thresholds, apply, and check reminders; tracker filters stay unchanged. Values outside 1–365 are rejected. | Not tested | Pending |
+| Layout and keyboard | Check desktop/narrow viewport and keyboard navigation: labels/help remain readable, controls and tracker remain usable. | Not tested | Pending |
+
+Codex implemented the guidance and ran the automated checks. Drafted with
+assistance from Codex (OpenAI), under the direction of the project author.
+
 ## Issue #13: Windows setup and test temp-database cleanup
 
 **Failure reproduced** on Windows 11 with Python 3.12.10 (`py -3.12`), before the fix, on `main`: `py -3.12 -m unittest discover -s tests -v` ran 87 tests and 45 errored (46 on a second run; the count varies with garbage-collection timing). Every error was in `tearDown`, when `TemporaryDirectory.cleanup()` could not delete the database: `PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: '...	est.sqlite3'` (2 of them on the migration backup file under `backups\`). 19 were in `test_app`, 26 in `test_repairs`. The assertions themselves passed. `py -3.12 http_acceptance.py` exited 1 with the same error on `http.sqlite3` and wrote no results file; with cleanup forced it passed its checks.
