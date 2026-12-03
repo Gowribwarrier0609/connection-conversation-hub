@@ -33,7 +33,7 @@ Cases are in [held-out cases](../data/heldout_cases.json) (fictional; never used
 | --- | --- | --- |
 | three-statuses | You send a summary (open); Maya's answer awaited (waiting); Maya's introduction only if her manager approves the budget (waiting, condition kept, not Done) | Matches. Condition kept in the uncertainty note and saved on approval |
 | next-month-window | Open, actor you, window "next month", due date blank | Matches |
-| ambiguous-reconnect | No proposal | Matches (no items) |
+| ambiguous-reconnect | One proposal "Catch up with Maya", timing "at some point", due date blank, uncertainty noted (relabeled 2026-12-01; previously no proposal) | Matches the new label |
 | unconfirmed-target | Open, window "this week", target left unlinked, no contact created | Matches; extraction alone created no action or contact |
 
 Also checked: every quote is an exact excerpt of its note; an invented date is cleared; a timing phrase not found in the evidence is removed with a note; a possible future promise returned as completed is flagged and defaults to Waiting (still unselected) instead of Done; an unknown actor is rejected; drafts saved before these fields still load.
@@ -49,7 +49,7 @@ Single run by the project lead's privately configured OpenRouter key through `te
 | Provider, mode | All six AI calls returned 200 in `strict_schema` mode on the first attempt (no JSON-mode fallback, no truncation, `complete` true). Extraction took 2 to 10 seconds. |
 | three-statuses | Three proposals with the expected categories and actors (to do; waiting; waiting). The condition ("contingent on budget approval") appears in the action text and the evidence quote but the separate uncertainty note was left empty (partial match to the expected condition note). |
 | next-month-window | One proposal, due date blank, timing "next month". Matches. |
-| ambiguous-reconnect | No proposals. Matches. |
+| ambiguous-reconnect | No proposals. Matched the label at the time; under the 2026-12-01 label this is a miss. |
 | unconfirmed-target | One proposal with timing "this week" and no scheduled date, but reworded as "find the name of the analytics team colleague" rather than "email the colleague". Evidence quote was exact. |
 | Suggestions (with and without history) | Three questions each, every one ends in "?" with a rationale and a source quote. The one checked for grounding (headcount uncertainty) matched a seeded note. |
 | Validation checks | Blank note, invalid date, oversized note, unknown contact and missing token were rejected (400, 400, 400, 404, 403). |
@@ -96,6 +96,101 @@ Acceptance criteria 1 to 3 against the live results:
 
 **Windows note:** `with connect() as db` does not close SQLite connections, so on Windows the existing database tests error while deleting their temporary folder (unrelated to this issue; the assertions themselves pass when connections are collected first). `tests/test_heldout.py` forces collection; the older test files do not.
 
+## Extraction evaluation set (#17)
+
+[`data/extraction_eval_set.json`](../data/extraction_eval_set.json) holds 32 fictional notes with labeled expected proposals: 18 **development** notes (the earlier baseline and edge notes, which may be used while tuning prompts) and 14 **test** notes (the 4 held-out notes plus 10 new ones), which must never appear in a prompt or example. Labels were drafted by Claude Code from the project lead's rules and were confirmed by the project lead on 2026-12-02.
+
+Rules the labels encode:
+- A future need or intention is an action, including tentative or mutual ones; tentativeness goes in the uncertainty note.
+- A wish with nothing agreed is still proposed as an action, with the timing phrase kept and the due date blank.
+- A past-tense completed action ("I thanked her") produces nothing; a completed item the AI lists counts as an extra.
+- The AI due date is blank unless the note states a date or says today or tomorrow. Suggested dates belong to #20.
+- When in doubt, propose the item with an uncertainty note; the user can untick it.
+
+Each expected proposal records its meaning, category (next action or waiting), due date, timing phrase, condition, target and whether an uncertainty note is expected. Each note can also list "must not" traps. Notes cover balanced scenarios (explicit, relative, vague, range and event-bound timing; third-party and conditional promises; waiting questions; tentative and firm intentions; company-level items; negation and an avoided topic) and edge cases (self-correction, same-name identity clash, prompt injection).
+
+`evaluate_extraction.py` scores proposals against the labels and reports, per run, missed, unsupported (inexact quote), extra, reworded, and field problems (category, invented or wrong date, lost timing, lost condition, condition missing from the uncertainty note, missing uncertainty note, wrong or invented target, "must not" hits), plus the number of corrections a user would need. `python3.12 evaluate_extraction.py --self-check` checks the labels offline; `--responses runs.json` scores recorded responses; running with `--port` calls your own key-configured server (at least 3 runs per note, drafts discarded). Matching uses keywords in each label, so unmatched or reworded items need a human read.
+
+### Baseline: current prompt, `openai/gpt-oss-20b` via OpenRouter, 2026-12-02
+
+Live results (not fixture), run through `evaluate_extraction.py` against the project lead's key-configured server: 32 notes, 3 runs each, 96 calls. 95 runs were scored; 1 call failed with an "AI response was truncated" error (HTTP 502) on `n07-declined-and-done`. Response mode was strict schema in 90 runs and plain-JSON fallback in 5. The set was run in three passes the same day (older notes, two notes the first pass skipped by mistake, and the 10 new notes) because the first attempt at the new notes failed: the server rejects a conversation dated after today, and those notes were dated two days ahead. They were redated, and a test now guards against it. Raw responses stay local and uncommitted. One scorer fix was made along the way (a listed completed item is no longer also counted as a "must not" hit) and two matching keywords that depended on the contact's name were loosened.
+
+| Split | Perfect runs | Expected items found | Missed | Extras (completed items listed) | Corrections needed |
+| --- | --- | --- | --- | --- | --- |
+| All | 46 of 95 (48%) | 131 of 147 (89%) | 15 | 22 (20) | 70 |
+| Development (18 notes) | 35 of 54 (64%) | 73 of 78 (93%) | 4 | 12 (12) | 24 |
+| Test (14 notes) | 11 of 41 (26%) | 58 of 69 (84%) | 11 | 10 (8) | 46 |
+
+Field problems across all runs: uncertainty note missing 9, timing field empty 10 (6 with the phrase missing from the action text too, 4 with it in the text only), wrong target 1, condition lost 4, condition not in the uncertainty note 3, wrong category 2, wrong date 1, timing given but none expected 1, "must not" hit 1. No proposal that reached review carried an invented due date for a vague phrase (the app clears dates the note does not support, and did so in some runs).
+
+What the baseline shows (for #19 and later work):
+1. **Completed items are the main noise.** 20 of the 22 extras are listed completed items (for example "I already sent the resume", "Maya answered…"), which the labels say should not exist. In one run the avoided topic ("do not bring up the reorg") became a task.
+2. **Tentative and mutual wishes are missed**: `suggestion-not-commitment` and `ambiguous-reconnect` 3 of 3 runs, the coffee chat in `n01` 3 of 3, and tentative items in `n04`. This follows the old prompt, which returns nothing for tentative wishes.
+3. **The timing phrase often does not reach the timing field.** The model usually writes "by Friday" or "by end of month" in the action text and leaves the timing field empty. In some runs the app removed the phrase because it was not in the sentence the model quoted as evidence; the check compares only the quote, not the whole note.
+4. **Uncertainty notes are inconsistent** for identity clashes, tentative items and conditions.
+5. **Stability:** 13 of the 32 notes were never perfect, 8 were sometimes perfect, and 11 always were. One call was truncated on a short note, so the response-size or reasoning-effort setting needs a look.
+
+Where each kind of failure belongs:
+
+| Cause | Failures | Handled in |
+| --- | --- | --- |
+| Prompt or model behavior: tentative and mutual wishes missed (15 missed items), uncertainty note missing (9), condition lost or not in the note (7), timing field left empty (8 of 10) | most failures | #19 (prompt rules and examples, 20b against 120b) |
+| Listed completed items (20 of 22 extras) | a code filter is simpler than a prompt change | #31 (code filter); #19 stops the model generating them |
+| The timing check compares a phrase only with the quoted sentence and removed it on `n09` | 2 of the 10 timing failures | #29 |
+| Truncated response (HTTP 502) on a short note, and the plain-JSON fallback in 5 runs | 1 failed call, 5 fallbacks | #30 |
+| Scorer strictness: a timing phrase counts as lost when the field is empty even if it is in the action text | 4 of 10 | this set; the scorer now also reports "timing in the text only" |
+
+What-if on the saved responses (no new calls): dropping completed items lifts development perfect runs from 35 of 54 (64%) to 43 of 54 (79%) and test from 11 of 41 (26%) to 12 of 41 (29%). The test failures that remain are mostly missed tentative items, lost timing, and missing uncertainty notes, which are prompt work.
+
+Targets proposed for #19 (baseline: development 64%, test 26% perfect runs), measured on this set with at least 3 live runs per note: test split at least 70% perfect runs, development at least 85%, zero invented dates, zero "must not" hits, zero listed completed items, and no truncation errors. Tune on the development notes only and look at the test notes once per prompt version.
+
+Scorer correction after review (Khushbu, PR #32): the first version did not flag timing the model invented when none was expected, and a wrong target name could be masked by the correct name in the action text. Both are fixed, with regression tests, and the saved responses were re-scored with no new live calls. The stricter target check made overall perfect runs drop from 46 to 44 of 95 and surfaced two arguable labels: for "Await Maya's introduction to the hiring lead" the model named the hiring lead, and for "Await Maya forwarding my resume to Eli" it named Eli. The project lead chose to accept either person for those two items, so a label's target can now list alternatives separated by `|` (for example `Maya|hiring lead`). With that, the totals above are 46 of 95 overall and 11 of 41 on the test split.
+
+Limits: one model, one prompt, one day, three runs per note; the matching keywords are a helper, so reworded items can still pass; the labels were written by one person.
+
+## Issue #5: tracker context, filtering and status
+
+The tracker keeps company and target in separate columns and displays the source contact
+and conversation date outside the expandable evidence. Company priority is shown as the
+existing user-assigned value. The contact filter is labeled **Target connection**; search
+also matches source contacts. Selecting an unlinked name excludes linked contacts with the
+same name. Status save messages appear beside the tracker, explain when a changed item no
+longer matches the filter, and report failed saves without displaying an unsaved status.
+
+Rebased onto `main` at `8deebe7`, including PR #16's issue #4 UI changes. Both note/review
+and tracker regressions are retained. Existing note/review/approval endpoints are used by the persistence regression.
+No backend or database schema change is needed.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| Python suite | Pass: 62 tests after rebase | Python 3.15.2; includes three approved synthetic actions across Northstar/Cedar, distinct source/target contacts, an unlinked target, and status persistence without changing custom priorities |
+| Isolated UI contracts | Pass: 23 checks after rebase | Individual/combined filters, clear filters, capture independence, explicit source/target labels, same-name unlinked target, failed save recovery, and fresh JS context reload |
+| Real-browser acceptance | Not tested | Chrome Computer Use access was previously denied; isolated DOM checks do not establish browser behavior |
+| Integration with PR #16 | Pass (automated); browser not tested | Combined Python and UI regressions pass; manual acceptance remains pending |
+| Python 3.12 | Not tested locally | Target interpreter unavailable on PATH; SQLite ResourceWarnings tracked in #13 remain |
+| Live AI | Not tested | No live inference needed for this tracker change or performed |
+
+### Manual browser acceptance before closing #5
+
+Use a separate synthetic database. Through the note/review workflow, approve three
+uniquely worded actions: Maya as source with Eli as target at Northstar; Maya as source
+with Samira as target at Cedar; and Maya as source with an unlinked fictional target at
+Northstar (leave contact creation unchecked). Record the existing company priorities.
+
+1. Reload: all three actions should appear. Change the capture contact and confirm the
+   tracker remains unfiltered. Inspect company, target, source/date, note and evidence.
+2. Test company, target and status individually, then together. Include the unlinked
+   target and a combination with no matches. Clear filters and verify all three return.
+3. Change one action from To do to Waiting for response to Done. With a status filter
+   applied, verify the disappearance explanation. Clear filters and reload: the action
+   must remain Done, the full list must return, and company priorities must be unchanged.
+
+Record browser, OS, commit and Pass/Fail/Not tested per step. Use the merged #4
+workflow before claiming browser acceptance.
+
+Codex implemented these changes and drafted this verification record under the project
+author's direction. No human or browser acceptance is claimed.
+
 ## Next evaluation
 
 Label a held-out set of synthetic notes for expected action, actor, status, and timing. Measure missed and unsupported actions and record how much correction each proposal needs. Compare conversation questions generated with and without history using the same cases and have peers rate relevance and source support. Record browser task results separately from provider and automated test results.
@@ -132,3 +227,138 @@ test the workflow only, not model quality.
 
 Codex implemented the UI changes and drafted this verification record under the project
 author's direction. No human or browser acceptance is claimed.
+
+## Issue #26: clear the previous linked target name
+
+Switching Target connection from a linked contact to **Unlinked mention / company-level
+item** now clears both the link and the copied name, and resets contact-creation consent.
+The reviewer can still explicitly enter an unlinked name. Existing stored records are not
+rewritten, because a saved unlinked name may have been intentional.
+
+The new UI regression failed before the fix with the previous contact name remaining,
+then passed after the fix. Verification: 63 Python tests and 25 isolated UI checks pass;
+the persistence regression confirms the blank target survives review save/reopen and
+approval without changing company/source or creating a contact. Tests used Python 3.15.2
+and the available Node runtime. Python 3.12 and real-browser verification were not run
+locally; known SQLite ResourceWarnings remain (#13). No live inference was used.
+
+Browser check still required: follow issue #26's fixture-server steps, select Eli and then
+the company-level option, verify the mention field is blank, approve, and confirm the
+tracker shows Company-level / unresolved. Also verify an explicitly entered unlinked
+mention remains displayed. Codex implemented the fix and drafted this verification note;
+no human or browser acceptance is claimed.
+
+## Issue #10: two-step note capture
+
+The agreed button sketch and rationale are in [Decisions](decisions.md#issue-10-save-a-note-before-requesting-proposals).
+The current note must be saved before requesting AI proposals. Saving alone never calls
+AI or creates tracker actions. Editing the note/date/source requires another save.
+Manual entry remains available without AI and still requires approval. Empty complete
+extractions show **No follow-ups found**; incomplete results do not make that claim.
+
+A related integration repair adds the missing `tracker-status` HTML element, which the
+tracker status handler already used. Its absence could interrupt status changes in a
+real browser despite the earlier mock-DOM tests passing. A real-HTML assertion now
+covers its presence.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| Python suite | Pass: 63 tests | Python 3.15.2; existing SQLite ResourceWarnings remain (#13) |
+| Isolated UI checks | Pass: 34 checks | Save-before-AI, changed inputs, failed saves, AI failure, manual approval, selected-only approval, empty/incomplete extraction, new HTML labels and tracker status element |
+| HTTP checks | Pass: 9 checks | Real local HTTP with synthetic DB and mocked AI; save/extract/approve reuses the source note, empty extraction adds no action |
+| Python 3.12 locally | Not tested | Target interpreter unavailable on PATH |
+| Real-browser acceptance | In progress: user-reported save/reopen pass | Screenshot A reviewed December 2, 2026; remaining steps pending. Agent browser access was denied; no bypass attempted |
+| Live model | Not tested | No live inference or quota used |
+
+### Browser steps before closing #10
+
+Use a separate synthetic database; record browser, OS, commit, AI mode and Pass/Fail/Not
+tested for each step. Use the fixture server and held-out notes for recorded responses.
+
+1. **Pass (user-reported, fixture mode):** The user reports saving the exact three-statuses
+   note for Maya, reloading, reopening it, and checking that the tracker remains empty.
+   Screenshot A shows Maya Chen, December 2, 2026, matching note text in the form and
+   saved history, disabled Save note, and available Suggest follow-ups with AI. The
+   pre-save state and empty tracker are reported by the user but not visible in this image.
+   Separate verification with AI entirely unconfigured remains pending; this server uses
+   a placeholder configuration and simulated responses, with no live provider calls.
+2. **Pass for save gating (user-reported):** The user explicitly marked the check for
+   editing a reopened note's text or date and requiring another save before AI as Pass.
+   The available AI button after saving is also visible in Screenshot A. Changing the
+   source contact was covered automatically but has not been separately confirmed in
+   the browser. Pre-approval tracker behavior is covered by the earlier user report.
+3. **Pass for review restoration and selected-only approval (user report and screenshots):** The user confirmed
+   save/close/reload/resume worked. Screenshots supplied December 2 at 12:16:23 and
+   12:17:04 AM show the note-linked Resume saved review button and restored edited
+   wording (including the user's test annotation), with the first proposal selected.
+   The user explicitly confirmed the other proposals were unchecked before approving.
+   Screenshot C (December 2, 12:18:31 AM) shows 'Showing 1 of 1 approved items · no filters',
+   the edited wording, Northstar Labs priority 1, target Maya Chen, To do status, and source
+   Maya Chen dated December 2. The unchecked proposals are absent from the full tracker.
+   Source-note record reuse is covered by automated HTTP checks; this screenshot alone
+   does not establish database record identity.
+4. **Pass (screenshot and user confirmation):**
+   Screenshot D supplied December 2 at 12:22:24 AM shows the Maya review in recorded
+   fixture mode with **No follow-ups found**, **Add missed item manually**, and
+   **Save & close review** visible. The preceding screenshot shows the saved
+   ambiguous-reconnect note. The tracker is outside this image; its unchanged count
+   was subsequently confirmed unchanged by the user, who also confirmed the close and
+   manual-entry steps worked as expected.
+5. **Pass (user-reported):** After the empty review, the user confirmed the instructed
+   sequence worked as expected: Save & close review; tracker remains at one item; add
+   `Manual browser test follow-up`; tracker remains at one before approval; approve,
+   then tracker contains two items with the new item labeled Manually added. No screenshot
+   was supplied for this sequence. No-AI behavior is additionally covered by automated
+   checks; the user did not independently inspect network calls.
+6. **Not tested:** Use **Try an example**; verify it fills the note without saving or
+   calling AI and warns before replacing unsaved text. Check tracker filters/status
+   updates still work, including the status-save message beside the tracker.
+
+Codex implemented the agreed flow, ran the automated checks, and drafted this record.
+The save/reopen result above is attributed to the user, not to agent-operated browser
+verification. Screenshot A was supplied in chat (December 2, 2026, 12:08:03 AM). The six user-supplied
+synthetic browser screenshots are preserved in `docs/evidence/issue-10/` for PR review. Tested working tree: feature/10-note-capture-flow on c93fa0f
+plus uncommitted changes. Browser and OS versions have not yet been supplied. Remaining
+browser steps are not claimed as passed.
+
+User follow-up: "I think all is working as expected." Recorded as positive overall
+feedback, not separate confirmation of every remaining check. Example replacement,
+filter clearing, and status persistence after browser reload are not individually
+confirmed yet. Browser and macOS versions remain unspecified.
+
+## Issue #24: frontend readability refactor
+
+December 2, 2026, branch `refactor/24-readable-frontend`, based on `a1414d5`.
+The existing `static/app.js` and `static/style.css` entry points are retained.
+Compressed code is expanded into indented blocks with comments separating capture,
+saved notes, tracker, review, topic suggestions, and event handling. Styles are
+separated into readable rules and sections without changing cascade order.
+No framework, build step, dependency, or feature was added.
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| JavaScript equivalence | Pass | Acorn syntax trees match before/after, ignoring source positions and literal spelling; comments are excluded |
+| CSS equivalence | Pass | Ordered non-whitespace tokens, including quoted strings, match before/after after excluding comments; formatting preserves selector spacing and declaration order |
+| Python suite | Pass: 63 tests | `python3 -m unittest discover -s tests -v`, Python 3.15.2; existing SQLite ResourceWarnings remain |
+| UI contracts | Pass: 34 checks | Unchanged `tests/test_ui.cjs`, executed through Node REPL; mocked DOM, not browser rendering |
+| HTTP acceptance | Pass: 9 checks | Unchanged `python3 http_acceptance.py`; isolated loopback server, synthetic DB, mocked AI |
+| Fresh-database browser acceptance | Not tested | Follow the steps below on this refactor; earlier issue #10 screenshots predate this change |
+
+### Browser acceptance for #24
+
+Use a newly started fixture-server instance with an empty approved tracker, on a
+free loopback port. Record browser/OS, tested commit or working tree, and fixture
+mode. The fixture server uses recorded responses, not live inference.
+
+| Step | Expected result | Result |
+| --- | --- | --- |
+| Capture | Select Maya, choose a date, paste the exact three-statuses note from `data/heldout_cases.json`; save, reload and reopen. Date/text survive, AI becomes available only after saving, tracker stays empty. | Not tested |
+| Review | Request follow-ups; edit one proposal, deselect the others, save/close, reload and resume. Edits and selections survive; no action exists before approval. | Not tested |
+| Approval | Approve selected and save. Exactly the selected edited action appears with company, target and source note intact; reload preserves it. | Not tested |
+| Filters | Filter by company, connection, status and text; try a nonmatching search, then clear filters. Matching rows appear, nonmatching rows disappear, clearing restores all approved rows. | Not tested |
+
+Before merging, coordinate this broad formatting diff with teammates working on
+the same frontend files, as required by #24. No teammate notification has been sent
+as part of this implementation. Keep #23 guidance changes separate.
+
+Drafted with assistance from Codex (OpenAI), under the direction of the project author.
