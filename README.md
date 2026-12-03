@@ -18,6 +18,14 @@ selected items are saved to the tracker when you approve.
 
 AI proposes and you decide: nothing becomes a tracker record until you approve it. AI features send relevant request context to the configured AI provider. The app does not send messages.
 
+## Local feedback
+
+When you approve a review, the app records the original proposals, your edits,
+exclusions and manual additions locally. Topic questions offer optional **Useful**
+and **Not useful** ratings. Feedback does not change generation or approval.
+See [local feedback](docs/local-feedback.md) for storage details and the
+synthetic-only structural export command; original wording is never exported.
+
 ## Run locally
 
 From a clone of this repository, run the server with Python 3.12. The app uses the Python standard library and creates a local SQLite database with fictional examples on first launch.

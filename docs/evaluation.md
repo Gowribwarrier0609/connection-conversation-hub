@@ -478,3 +478,37 @@ assistance from Codex (OpenAI), under the direction of the project author.
 **Tip from the fresh-clone check:** the project folder was originally inside OneDrive, and git's automatic cleanup repeatedly asked "Deletion of directory ... failed. Should I try again?" because OneDrive locks files. Cloning outside OneDrive, or running `git config gc.auto 0` in the clone, avoids it. The README now says so.
 
 Earlier "SQLite ResourceWarnings remain (#13)" entries above are historical records of runs on Python 3.15 before this fix.
+
+
+## Issue #18: local review feedback and optional topic ratings
+
+December 3, 2026, working tree `feature/18-local-feedback`, based on main
+`445f561` (including #23 guidance and #20 date suggestions). Two additive tables
+store approval feedback and optional topic ratings. Approval feedback is atomic
+with tracker writes, distinguishes AI removals/unselected items and manual
+additions, and retains original/reviewed/approved values. Rating a question does
+not call AI or change the tracker. Feedback is not included in state responses.
+
+`export_feedback.py` exports synthetic structural replacements, not original
+wording: counts, allowed categories and field-change patterns remain for local
+analysis, while text, dates, identifiers and model names are replaced. This is
+not a semantic-quality dataset. See [local feedback](local-feedback.md) for exact
+storage, retention, compatibility limits, the command and browser checklist.
+No actual workspace database or user feedback was read for implementation/testing.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| Python suite | Pass: 114 tests | `python3 -m unittest discover -s tests -v`, Python 3.15.2; existing mocked HTTPError cleanup warnings occur on this interpreter |
+| New backend tests | Pass: 9 tests | Original/edited/excluded/removed/manual records; rollback and duplicate approval; save/discard; legacy payload; metadata mismatch rejection; additive migration preserving existing records; server-backed rating changes; export privacy and overwrite refusal |
+| UI contracts | Pass: 42 checks | Includes optional rating controls, rating failure recovery and full-review metadata alongside selected-only actions; mocked DOM, not browser rendering |
+| HTTP acceptance | Pass: 11 checks | Temporary synthetic DB and mocked AI; verifies persisted approval feedback and rating updates via real loopback HTTP |
+| Browser acceptance | Not tested | Follow the checklist in `docs/local-feedback.md`; no agent browser testing claimed |
+| Live inference | Not tested | No quota used; not needed for automated feedback verification |
+
+The browser check remains outstanding. Issue #31's completed-item filter is on a
+separate open PR; this branch does not incorporate or alter it. Reconcile any
+concurrent approval/schema changes before merge. Existing model-category semantics
+and suggested-date acceptance behavior are preserved.
+
+Codex implemented the code and tests and ran the automated checks. Drafted with
+assistance from Codex (OpenAI), under the direction of the project author.

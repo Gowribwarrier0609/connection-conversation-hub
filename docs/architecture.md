@@ -18,6 +18,18 @@ The app retrieves linked contact and company records and up to six recent conver
 
 The alert rules flag a priority-one company with no recorded conversation, a company with a deadline within the configured window and no conversation, or a company whose last recorded interaction exceeds the stale threshold. The defaults are 14 and 30 days, respectively. Each flag includes a reason. A manual task alone does not count as a conversation.
 
+## Local feedback
+
+`feedback.py` adds `review_feedback` and `topic_feedback` tables. Approval and review
+feedback commit atomically; normal state responses do not expose feedback records.
+The approval request includes full review rows for exclusions/removals alongside
+selected tracker items. Topic ratings use server-side question snapshots and an
+opaque id; only rated questions persist. `export_feedback.py` reads feedback
+read-only and exports synthetic field replacements for structural analysis.
+See [local feedback](local-feedback.md) for retention and export limits.
+
 ## Deferred infrastructure
 
 Shared hosting, authentication, and an external database were explored and deferred. This version keeps tracker data on the local machine. When using AI features, the app sends the material needed for the request to the configured provider. Keep keys and personal data out of commits and shared fixtures.
+
+Local-feedback documentation drafted with assistance from Codex (OpenAI), under the direction of the project author.
