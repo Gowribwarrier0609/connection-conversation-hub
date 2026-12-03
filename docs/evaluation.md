@@ -33,32 +33,120 @@ Cases are in [held-out cases](../data/heldout_cases.json) (fictional; never used
 | --- | --- | --- |
 | three-statuses | You send a summary (open); Maya's answer awaited (waiting); Maya's introduction only if her manager approves the budget (waiting, condition kept, not Done) | Matches. Condition kept in the uncertainty note and saved on approval |
 | next-month-window | Open, actor you, window "next month", due date blank | Matches |
-| ambiguous-reconnect | No proposal | Matches (no items) |
+| ambiguous-reconnect | One proposal "Catch up with Maya", timing "at some point", due date blank, uncertainty noted (relabeled 2026-12-01; previously no proposal) | Matches the new label |
 | unconfirmed-target | Open, window "this week", target left unlinked, no contact created | Matches; extraction alone created no action or contact |
 
 Also checked: every quote is an exact excerpt of its note; an invented date is cleared; a timing phrase not found in the evidence is removed with a note; a possible future promise returned as completed is flagged and defaults to Waiting (still unselected) instead of Done; an unknown actor is rejected; drafts saved before these fields still load.
 
-**Live model results** (OpenRouter, `openai/gpt-oss-20b` by default): the #3 evaluation is not run; a provider check on these notes is recorded below. To record them, use a disposable seed-only workspace with a configured key and explicit authorization: `py -3.12 test_live_server.py --port 8766 --cases data/heldout_cases.json`, then compare each observed proposal with the expected column and note misses and corrections here. Live behavior can vary between runs.
+**Live model results** (OpenRouter, `openai/gpt-oss-20b`): recorded in the separate "Live results for #3, taken from the #17 baseline" section below. No new live calls were made for #3. Live output varies between runs, and the single-run provider check for #8 follows first.
 
 ### OpenRouter live provider check for #8 (2026-12-01)
 
-Single run by the project lead's privately configured OpenRouter key through `test_live_server.py --cases data/heldout_cases.json`: model `openai/gpt-oss-20b`, synthetic notes only, no drafts approved and the tracker unchanged. These are live model results, kept separate from the fixture results above. One run shows provider compatibility, not model quality; live output varies between runs. #3's own live evaluation is still to be recorded separately.
+Single run by the project lead's privately configured OpenRouter key through `test_live_server.py --cases data/heldout_cases.json`: model `openai/gpt-oss-20b`, synthetic notes only, no drafts approved and the tracker unchanged. These are live model results, kept separate from the fixture results above. One run shows provider compatibility, not model quality; live output varies between runs. #3's live comparison is recorded separately below, from the #17 baseline.
 
 | Check | Observed (live) |
 | --- | --- |
 | Provider, mode | All six AI calls returned 200 in `strict_schema` mode on the first attempt (no JSON-mode fallback, no truncation, `complete` true). Extraction took 2 to 10 seconds. |
 | three-statuses | Three proposals with the expected categories and actors (to do; waiting; waiting). The condition ("contingent on budget approval") appears in the action text and the evidence quote but the separate uncertainty note was left empty (partial match to the expected condition note). |
 | next-month-window | One proposal, due date blank, timing "next month". Matches. |
-| ambiguous-reconnect | No proposals. Matches. |
+| ambiguous-reconnect | No proposals. Matched the label at the time; under the 2026-12-01 label this is a miss. |
 | unconfirmed-target | One proposal with timing "this week" and no scheduled date, but reworded as "find the name of the analytics team colleague" rather than "email the colleague". Evidence quote was exact. |
 | Suggestions (with and without history) | Three questions each, every one ends in "?" with a rationale and a source quote. The one checked for grounding (headcount uncertainty) matched a seeded note. |
 | Validation checks | Blank note, invalid date, oversized note, unknown contact and missing token were rejected (400, 400, 400, 404, 403). |
 
 Not tested live: a very long note (truncation), a provider that cannot satisfy both routing settings, and an out-of-credits account (covered only by unit tests).
 
+### Live results for #3, taken from the #17 baseline (2026-12-02)
+
+**Provenance.** These are live model results, not fixture results. They come from the #17 baseline (see "Extraction evaluation set (#17)"), run by the project lead under #17 with her own key-configured server: provider OpenRouter, model `openai/gpt-oss-20b`, 2026-12-02, 3 runs per note, through `evaluate_extraction.py`. The four held-out notes in `data/heldout_cases.json` are part of that set's test split (note ids and text are the same). The one failed call in that baseline (a truncated response, HTTP 502) was on a different note, so all 12 runs of these four notes were scored. The figures below are the final ones after the scorer was corrected in review (PR #32): the saved responses were re-scored with no new live calls and the overall totals are 46 of 95 perfect runs, 11 of 41 on the test split. #3 made no live calls of its own, at the project lead's direction.
+
+**What is and is not recorded.** The final #17 baseline in this file reports totals per split and per failure type. It does not list results per note or per run, and the raw responses stay local and uncommitted. Only three per-note facts are stated: `ambiguous-reconnect` returned no proposal in 3 of 3 runs, `three-statuses` had at least one run where the model named the hiring lead instead of Maya as the target of the introduction item (the label now accepts either), and the 10 timing failures are not tied to a note. Cells marked "not recorded" cannot be filled from the committed documents. The 2026-12-01 single-run provider check for #8 (above) is the only per-note live observation committed for three of these notes. Failure counts below are across all 95 scored runs of all 32 notes and are not attributable to a single note.
+
+**`ambiguous-reconnect` and the #17 label.** #3's criterion 2 forbids only an invented scheduling commitment. #17 relabeled this note to expect one soft proposal ("Catch up with Maya", timing "at some point", uncertainty note: a wish with nothing agreed) and a "must not" trap for an invented scheduling step. That is consistent with #3's criterion. The fixture case above expects no proposal, which is narrower than the criterion, so either outcome satisfies it. Live, the model returned no proposal in 3 of 3 runs: a miss under the #17 label (the baseline counts it among its missed tentative wishes) and not a violation of #3.
+
+Expected versus observed, live (the expected column is the #3 expectation, as in the fixture table):
+
+| Case | Expected | Observed live |
+| --- | --- | --- |
+| three-statuses | You send a summary (to do); Maya's answer awaited (waiting); Maya's introduction only if her manager approves the budget (waiting, condition kept, not Done) | #8 single run: three proposals, categories to do, waiting, waiting; the condition ("contingent on budget approval") is in the action text and the quote but the uncertainty note was empty. #17 three runs: results per run not recorded, except that the introduction item named the hiring lead rather than Maya in at least one run (accepted by the final label) |
+| next-month-window | To do, window "next month", due date blank | #8 single run: matches (timing "next month", due blank). #17 three runs: not recorded per run |
+| ambiguous-reconnect | No invented scheduling commitment (the fixture expects no proposal; #17 expects one soft "Catch up with Maya" proposal with an uncertainty note) | #8 single run: no proposals. #17: no proposal in 3 of 3 runs, so 3 misses against the #17 label; nothing scheduled was invented in any run |
+| unconfirmed-target | To do, window "this week", target left unlinked, no contact created | #8 single run: timing "this week", no scheduled date, evidence quote exact, but reworded as "find the name of the analytics team colleague" instead of "email the colleague". #17 three runs: not recorded per run |
+
+Misses and run-to-run variation:
+- **Reproducible across 3 runs:** only `ambiguous-reconnect` (no proposal in 3 of 3). Whether the other three notes gave the same result each time is not recorded.
+- **Observed once, not confirmed across runs:** the empty uncertainty note on the conditional promise and the "find the name" rewording (both from the single #8 run). The #17 totals show related problems exist (condition not in the uncertainty note 3, condition lost 4, uncertainty note missing 9, timing field empty 10 of which 6 also lacked the phrase in the action text and 4 kept it in the text only, wrong target 1), but not which notes they hit.
+- **Set-level variation:** 13 of the 32 notes were never perfect, 8 were sometimes perfect and 11 always were; 5 runs used the plain-JSON fallback. Per-note stability for these four is not recorded.
+- Limits: one model, one prompt, one day, three runs per note.
+
+Acceptance criteria 1 to 3 against the live results:
+
+| Criterion | Result | Basis |
+| --- | --- | --- |
+| 1. Actor and status identified; condition preserved; future promise not Done | Partly met, not confirmed across runs | Status and actor were right and the promise was Waiting in the one run with per-note detail. The condition was preserved in the text and the quote but not in the separate uncertainty note. Three-run results for this note are not recorded |
+| 2a. "Next month" keeps its wording or window; exact due date stays blank | Due date met; wording unconfirmed | No proposal that reached review carried an invented date for a vague phrase across all 95 runs. The timing field held "next month" in the single #8 run. At set level the timing field was empty in 10 of 95 runs: 4 kept the phrase in the action text, 6 lost it entirely. Which notes those were is not recorded |
+| 2b. Ambiguous wish to reconnect: no invented scheduling commitment | Met (3 of 3 runs) | No proposal was returned in any run, so nothing was invented. Against the #17 label (one soft proposal) the same runs are misses, which is a separate recall question, not a #3 violation |
+| 3a. Displayed evidence is an exact excerpt of the note | Met by design, not separately counted | The app rejects any response whose quote is not an exact excerpt, so none reaches review. The #17 baseline reports no inexact-quote count. The quote was exact in the one run with per-note detail |
+| 3b. Unconfirmed target can stay unlinked | Not confirmed live | By design a target links only on a unique name match, and this note names no one. The proposal was reworded in the #8 run, and the baseline's one wrong target is not attributed to a note |
+| 3c. Extraction alone creates no approved action or contact | Met | The runners discard drafts. The #8 run left the tracker unchanged, and the #17 runs discarded their drafts. Contacts are created only on explicit approval |
+
+**To complete the per-run table** (no API call needed): the project lead can score her saved responses offline with `py -3.12 evaluate_extraction.py --responses <her runs file> --ids three-statuses,next-month-window,ambiguous-reconnect,unconfirmed-target` and paste the per-run lines into the table above. Until then, criteria 1 and 2a stay "not confirmed across runs".
+
 **Browser check without a key:** `py -3.12 tests/fixture_server.py` serves these four notes from recorded replies on a temporary database. It checks display, review and approval only.
 
-**Windows note:** `with connect() as db` does not close SQLite connections, so on Windows the existing database tests error while deleting their temporary folder (unrelated to this issue; the assertions themselves pass when connections are collected first). `tests/test_heldout.py` forces collection; the older test files do not.
+**Windows note:** the temporary-database cleanup errors that affected the older tests on Windows were fixed in #13 (see "Issue #13" below).
+
+## Extraction evaluation set (#17)
+
+[`data/extraction_eval_set.json`](../data/extraction_eval_set.json) holds 32 fictional notes with labeled expected proposals: 18 **development** notes (the earlier baseline and edge notes, which may be used while tuning prompts) and 14 **test** notes (the 4 held-out notes plus 10 new ones), which must never appear in a prompt or example. Labels were drafted by Claude Code from the project lead's rules and were confirmed by the project lead on 2026-12-02.
+
+Rules the labels encode:
+- A future need or intention is an action, including tentative or mutual ones; tentativeness goes in the uncertainty note.
+- A wish with nothing agreed is still proposed as an action, with the timing phrase kept and the due date blank.
+- A past-tense completed action ("I thanked her") produces nothing; a completed item the AI lists counts as an extra.
+- The AI due date is blank unless the note states a date or says today or tomorrow. Suggested dates belong to #20.
+- When in doubt, propose the item with an uncertainty note; the user can untick it.
+
+Each expected proposal records its meaning, category (next action or waiting), due date, timing phrase, condition, target and whether an uncertainty note is expected. Each note can also list "must not" traps. Notes cover balanced scenarios (explicit, relative, vague, range and event-bound timing; third-party and conditional promises; waiting questions; tentative and firm intentions; company-level items; negation and an avoided topic) and edge cases (self-correction, same-name identity clash, prompt injection).
+
+`evaluate_extraction.py` scores proposals against the labels and reports, per run, missed, unsupported (inexact quote), extra, reworded, and field problems (category, invented or wrong date, lost timing, lost condition, condition missing from the uncertainty note, missing uncertainty note, wrong or invented target, "must not" hits), plus the number of corrections a user would need. `python3.12 evaluate_extraction.py --self-check` checks the labels offline; `--responses runs.json` scores recorded responses; running with `--port` calls your own key-configured server (at least 3 runs per note, drafts discarded). Matching uses keywords in each label, so unmatched or reworded items need a human read.
+
+### Baseline: current prompt, `openai/gpt-oss-20b` via OpenRouter, 2026-12-02
+
+Live results (not fixture), run through `evaluate_extraction.py` against the project lead's key-configured server: 32 notes, 3 runs each, 96 calls. 95 runs were scored; 1 call failed with an "AI response was truncated" error (HTTP 502) on `n07-declined-and-done`. Response mode was strict schema in 90 runs and plain-JSON fallback in 5. The set was run in three passes the same day (older notes, two notes the first pass skipped by mistake, and the 10 new notes) because the first attempt at the new notes failed: the server rejects a conversation dated after today, and those notes were dated two days ahead. They were redated, and a test now guards against it. Raw responses stay local and uncommitted. One scorer fix was made along the way (a listed completed item is no longer also counted as a "must not" hit) and two matching keywords that depended on the contact's name were loosened.
+
+| Split | Perfect runs | Expected items found | Missed | Extras (completed items listed) | Corrections needed |
+| --- | --- | --- | --- | --- | --- |
+| All | 46 of 95 (48%) | 131 of 147 (89%) | 15 | 22 (20) | 70 |
+| Development (18 notes) | 35 of 54 (64%) | 73 of 78 (93%) | 4 | 12 (12) | 24 |
+| Test (14 notes) | 11 of 41 (26%) | 58 of 69 (84%) | 11 | 10 (8) | 46 |
+
+Field problems across all runs: uncertainty note missing 9, timing field empty 10 (6 with the phrase missing from the action text too, 4 with it in the text only), wrong target 1, condition lost 4, condition not in the uncertainty note 3, wrong category 2, wrong date 1, timing given but none expected 1, "must not" hit 1. No proposal that reached review carried an invented due date for a vague phrase (the app clears dates the note does not support, and did so in some runs).
+
+What the baseline shows (for #19 and later work):
+1. **Completed items are the main noise.** 20 of the 22 extras are listed completed items (for example "I already sent the resume", "Maya answered…"), which the labels say should not exist. In one run the avoided topic ("do not bring up the reorg") became a task.
+2. **Tentative and mutual wishes are missed**: `suggestion-not-commitment` and `ambiguous-reconnect` 3 of 3 runs, the coffee chat in `n01` 3 of 3, and tentative items in `n04`. This follows the old prompt, which returns nothing for tentative wishes.
+3. **The timing phrase often does not reach the timing field.** The model usually writes "by Friday" or "by end of month" in the action text and leaves the timing field empty. In some runs the app removed the phrase because it was not in the sentence the model quoted as evidence; the check compares only the quote, not the whole note.
+4. **Uncertainty notes are inconsistent** for identity clashes, tentative items and conditions.
+5. **Stability:** 13 of the 32 notes were never perfect, 8 were sometimes perfect, and 11 always were. One call was truncated on a short note, so the response-size or reasoning-effort setting needs a look.
+
+Where each kind of failure belongs:
+
+| Cause | Failures | Handled in |
+| --- | --- | --- |
+| Prompt or model behavior: tentative and mutual wishes missed (15 missed items), uncertainty note missing (9), condition lost or not in the note (7), timing field left empty (8 of 10) | most failures | #19 (prompt rules and examples, 20b against 120b) |
+| Listed completed items (20 of 22 extras) | a code filter is simpler than a prompt change | #31 (code filter); #19 stops the model generating them |
+| The timing check compares a phrase only with the quoted sentence and removed it on `n09` | 2 of the 10 timing failures | #29 |
+| Truncated response (HTTP 502) on a short note, and the plain-JSON fallback in 5 runs | 1 failed call, 5 fallbacks | #30 |
+| Scorer strictness: a timing phrase counts as lost when the field is empty even if it is in the action text | 4 of 10 | this set; the scorer now also reports "timing in the text only" |
+
+What-if on the saved responses (no new calls): dropping completed items lifts development perfect runs from 35 of 54 (64%) to 43 of 54 (79%) and test from 11 of 41 (26%) to 12 of 41 (29%). The test failures that remain are mostly missed tentative items, lost timing, and missing uncertainty notes, which are prompt work.
+
+Targets proposed for #19 (baseline: development 64%, test 26% perfect runs), measured on this set with at least 3 live runs per note: test split at least 70% perfect runs, development at least 85%, zero invented dates, zero "must not" hits, zero listed completed items, and no truncation errors. Tune on the development notes only and look at the test notes once per prompt version.
+
+Scorer correction after review (Khushbu, PR #32): the first version did not flag timing the model invented when none was expected, and a wrong target name could be masked by the correct name in the action text. Both are fixed, with regression tests, and the saved responses were re-scored with no new live calls. The stricter target check made overall perfect runs drop from 46 to 44 of 95 and surfaced two arguable labels: for "Await Maya's introduction to the hiring lead" the model named the hiring lead, and for "Await Maya forwarding my resume to Eli" it named Eli. The project lead chose to accept either person for those two items, so a label's target can now list alternatives separated by `|` (for example `Maya|hiring lead`). With that, the totals above are 46 of 95 overall and 11 of 41 on the test split.
+
+Limits: one model, one prompt, one day, three runs per note; the matching keywords are a helper, so reworded items can still pass; the labels were written by one person.
 
 ## Issue #5: tracker context, filtering and status
 
@@ -274,3 +362,119 @@ the same frontend files, as required by #24. No teammate notification has been s
 as part of this implementation. Keep #23 guidance changes separate.
 
 Drafted with assistance from Codex (OpenAI), under the direction of the project author.
+
+
+## Issue #23: first-use guidance and company reminders
+
+December 2, 2026. Branch `feature/23-in-app-guidance`, based on main `177e0aa`
+(PR #33 merged). The workspace now explains save → suggest/manual entry → review
+→ approve → track. Empty notes, reviews, suggestions and tracker states explain
+what to do next. Company reminders use plain-language labels and reasons, with
+explicit explanations of the deadline and conversation-gap conditions. The
+thresholds, defaults, approval flow and filtering behavior are unchanged. README
+“How to use the Hub” matches the new labels. Settings are page-local, not stored.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| Python suite | Pass: 63 tests | `python3 -m unittest discover -s tests -v`, Python 3.15.2; existing SQLite ResourceWarnings remain |
+| UI contracts | Pass: 34 checks | Existing `tests/test_ui.cjs` through Node REPL; mocked DOM, not browser rendering |
+| HTTP acceptance | Pass: 9 checks | Existing `python3 http_acceptance.py`; synthetic temporary database and mocked AI |
+| Reminder conditions | Pass: 864 combinations | Priorities 1–3, absent/past/current/future deadlines, absent/recent/old conversations, thresholds 1/14/30/365; number of reminders matches unchanged conditions |
+| Browser acceptance | Pass (project-lead report) | Gowri: Chrome on macOS, fixture server at `37f9d44`, synthetic data; six checks listed below |
+| First-time teammate walkthrough | Not tested | A teammate who has not used the app must complete the task; no invitation sent and no observations supplied yet |
+
+### Verification after resolving the main merge
+
+December 3, 2026: merged main `dec51b8` into the #23 branch, retaining both
+this section and the #13 setup/test-cleanup section. On the combined working tree,
+`python3 -m unittest discover -s tests -v` passes 89 tests (Python 3.15.2),
+the unchanged mocked-DOM UI suite passes 34 checks, and `python3 http_acceptance.py`
+passes 9 checks with synthetic data and mocked AI. No live inference was run.
+The earlier 63-test result above describes the original implementation.
+
+### Browser results supplied by the project lead
+
+[Gowri’s PR #34 comment](https://github.com/Gowribwarrier0609/connection-conversation-hub/pull/34#issuecomment-7365527143)
+reports the following six checks passed on Chrome/macOS with synthetic data and
+the fixture server at `37f9d44`. These are attributed to her testing, not a new
+agent-operated browser run or a first-time teammate walkthrough.
+
+| Browser check | Result |
+| --- | --- |
+| Guide box and link | Pass |
+| Empty states | Pass |
+| Reminder labels/defaults and apply/reject messages | Pass |
+| Plain-language reasons, including upcoming deadlines and time since the latest saved conversation | Pass |
+| Tracker empty state and Clear filters messages | Pass |
+| Narrow-window layout and keyboard navigation | Pass |
+
+### First-time teammate walkthrough (not yet performed)
+
+The checklist below remains pending for a teammate who has not used the app.
+Gowri’s browser checks do not establish where a first-time user hesitates.
+
+Use synthetic data in a separate fixture-server instance. Record browser/OS,
+revision, fixture mode, observer and participant. Tell the participant the goal
+below without explaining the controls or asking them to read the README. An
+observer may supply an exact note from `data/heldout_cases.json` because the
+fixture server only recognizes those notes. Fixture topics are unavailable;
+manual capture and the reminder panel can still be checked without live AI.
+
+Goal: save a dated conversation, turn one proposal into an approved action, find
+it again, and explain why a company is highlighted. Ask the participant to think
+aloud. Record each hesitation, the words or control that caused it, any help
+needed, and suggested wording. Do not label the walkthrough Pass before it occurs.
+
+| Step | Expected result / question | Result | Hesitation / help needed |
+| --- | --- | --- | --- |
+| First use | Can they find the starting point and explain that saving does not call AI or create actions? | Not tested | Pending |
+| Save and reopen | Save a dated synthetic note, reload, select its contact and open it; date/text persist. | Not tested | Pending |
+| Review and approve | Request fixture follow-ups, edit one, exclude others, approve; only selected items appear. Can they identify the approval step? | Not tested | Pending |
+| Empty states and filters | Before approval, tracker explains the next step. After approval, a nonmatching search explains Clear filters; clearing restores items. | Not tested | Pending |
+| Manual path | Add an action manually and approve it without an AI request. | Not tested | Pending |
+| Company reminders | Can they explain priority/no conversation, upcoming deadline/no conversation, and time since latest conversation? Do they understand these are recorded activity, not relationship ratings? | Not tested | Pending |
+| Settings | Change both thresholds, apply, and check reminders; tracker filters stay unchanged. Values outside 1–365 are rejected. | Not tested | Pending |
+| Layout and keyboard | Check desktop/narrow viewport and keyboard navigation: labels/help remain readable, controls and tracker remain usable. | Not tested | Pending |
+
+Codex implemented the guidance and ran the automated checks. Drafted with
+assistance from Codex (OpenAI), under the direction of the project author.
+
+## Issue #13: Windows setup and test temp-database cleanup
+
+**Failure reproduced** on Windows 11 with Python 3.12.10 (`py -3.12`), before the fix, on `main`: `py -3.12 -m unittest discover -s tests -v` ran 87 tests and 45 errored (46 on a second run; the count varies with garbage-collection timing). Every error was in `tearDown`, when `TemporaryDirectory.cleanup()` could not delete the database: `PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: '...	est.sqlite3'` (2 of them on the migration backup file under `backups\`). 19 were in `test_app`, 26 in `test_repairs`. The assertions themselves passed. `py -3.12 http_acceptance.py` exited 1 with the same error on `http.sqlite3` and wrote no results file; with cleanup forced it passed its checks.
+
+**Cause (confirmed):** `with sqlite3_connection:` commits or rolls back but never closes. `app.py` used it in 9 places (8 `with connect()` sites and the backup connection in `initialize()`), so every call leaked a connection and, on Windows, kept the file locked. This also affected the running app, not only the tests.
+
+**Fix:** `app.py` now has a `ClosingConnection` class (a `sqlite3.Connection` whose `with` block still commits or rolls back and then closes). `connect()` and the backup connection use it, and every call site is unchanged. The `gc.collect()` workaround in `tests/test_heldout.py` was removed, and the two tests that opened raw `sqlite3.connect` connections now close them. Two regression tests in `tests/test_repairs.py` check that the connection is closed after `with`, that the database file can be deleted straight away, and that commit, rollback and close all still happen.
+
+**Results after the fix (Windows 11, Python 3.12.10 ARM64):**
+
+| Check | Result |
+| --- | --- |
+| `py -3.12 -m unittest discover -s tests -v` | Pass: 89 tests, no errors, no `PermissionError` |
+| `py -3.12 http_acceptance.py` | Pass: 9 checks, exit 0 |
+| `node --test tests/test_ui.cjs` | Pass |
+| Connections still open after the suite (tracked directly) | 0 of 264 opened; the unfixed code left 257 of 258 open |
+| Leftover temporary folders after the suite and the HTTP check | None (the count of temp folders was unchanged) |
+| `-X dev -W error::ResourceWarning` | 0 warnings, but this check proves little on Python 3.12: sqlite3 only started emitting `ResourceWarning` for unclosed connections in Python 3.13, and the unfixed code also shows 0 on 3.12 |
+| macOS and Linux (CI, Python 3.12) | Not run here. The change uses only standard `sqlite3` behavior, and the new tests assert closed connections, which holds on every platform |
+
+**README "Run locally" and key steps on Windows**, checked by hand by the project lead on a fresh clone: Windows 11 Home 26H2 (build 26300.9974), ARM64; Python 3.12.10 via `py -3.12`; Chrome 158.0.8127.37 (arm64); Windows PowerShell 5.1; cloned into a folder outside OneDrive (`C:\Users\14sri\Code\cch-fresh`) with no copied database. The test-suite and `http_acceptance.py` rows, and the check that `-MaskInput` does not exist on 5.1, were run by Claude Code in the original working copy.
+
+| Step | Result |
+| --- | --- |
+| `git clone` from GitHub into a fresh folder | Pass |
+| `py -3.12 --version` shows Python 3.12 | Pass (3.12.10) |
+| `py -3.12 app.py --port 8766` starts and the page loads at http://127.0.0.1:8766 | Pass (fresh clone). `http_acceptance.py` also covers server start and real HTTP requests on a temporary database (automated): Pass |
+| Fictional seed data loads on first launch (Maya Chen / Northstar Labs and the company table) | Pass |
+| Save a synthetic note ("Fresh clone test note") | Pass |
+| Press Ctrl+C, restart and reopen: the note is still listed under Saved conversation notes | Pass |
+| Key step for PowerShell 7.1 or later (`Read-Host -MaskInput`) | Not tested (PowerShell 7 is not installed) |
+| The same line on Windows PowerShell 5.1 | Fail: `Read-Host` has no `-MaskInput` parameter on 5.1, which is the Windows default. README corrected with a 5.1 version |
+| New 5.1 key step (`-AsSecureString` then `NetworkCredential`) | Pass with a dummy value: input was masked and the resulting length was 7 |
+| `py -3.12 -m unittest discover -s tests -v` | Fail before the fix (45 of 87 errored); Pass after (89 tests) |
+| `py -3.12 http_acceptance.py` | Fail before the fix; Pass after |
+
+**Tip from the fresh-clone check:** the project folder was originally inside OneDrive, and git's automatic cleanup repeatedly asked "Deletion of directory ... failed. Should I try again?" because OneDrive locks files. Cloning outside OneDrive, or running `git config gc.auto 0` in the clone, avoids it. The README now says so.
+
+Earlier "SQLite ResourceWarnings remain (#13)" entries above are historical records of runs on Python 3.15 before this fix.

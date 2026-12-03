@@ -38,8 +38,19 @@ class Problem(Exception):
         self.status = status
 
 
+class ClosingConnection(sqlite3.Connection):
+    """`with` commits or rolls back and then closes. A plain sqlite3 connection stays open after `with`,
+    which leaks it and keeps the database file locked on Windows."""
+
+    def __exit__(self, *exc_info):
+        try:
+            return super().__exit__(*exc_info)
+        finally:
+            self.close()
+
+
 def connect():
-    db = sqlite3.connect(DB)
+    db = sqlite3.connect(DB, factory=ClosingConnection)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     return db
@@ -55,7 +66,7 @@ def initialize():
                 backup_dir = DB.parent / "backups"
                 backup_dir.mkdir(exist_ok=True)
                 backup_path = backup_dir / ("before_tracker_v2_" + dt.datetime.now().strftime("%Y%m%dT%H%M%S%f") + ".sqlite3")
-                with sqlite3.connect(backup_path) as backup:
+                with sqlite3.connect(backup_path, factory=ClosingConnection) as backup:
                     existing.backup(backup)
     with connect() as db:
         db.executescript("""
@@ -141,13 +152,13 @@ def contact_context(db, contact_id, history=True):
 def attention(company, dates, today, deadline_days=14, stale_days=30):
     reasons = []
     if not dates and company["priority"] == 1:
-        reasons.append("Priority 1 · no recorded conversation")
+        reasons.append("Your priority is 1; no conversation saved yet")
     if company["deadline"]:
         delta = (dt.date.fromisoformat(company["deadline"]) - today).days
         if not dates and 0 <= delta <= deadline_days:
-            reasons.append(f"Deadline in {delta} days · no recorded conversation")
+            reasons.append(f"Application deadline in {delta} days; no conversation saved yet")
     if dates and (today - max(dt.date.fromisoformat(d) for d in dates)).days > stale_days:
-        reasons.append(f"No recorded interaction for more than {stale_days} days")
+        reasons.append(f"Latest saved conversation was more than {stale_days} days ago")
     return reasons
 
 
@@ -380,7 +391,7 @@ def bounded_int(value, default):
             raise ValueError()
         return n
     except (ValueError, TypeError):
-        raise Problem("Alert windows must be whole numbers between 1 and 365 days.")
+        raise Problem("Reminder settings must be whole numbers between 1 and 365 days.")
 
 
 def normalized(value):

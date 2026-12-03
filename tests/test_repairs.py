@@ -1,4 +1,5 @@
 """Repair regressions: isolated data/transport fixtures, not live AI ratings."""
+from contextlib import closing
 import datetime as dt
 import io
 import json
@@ -249,7 +250,7 @@ class RepairTests(unittest.TestCase):
     def test_legacy_migration_backs_up_and_preserves_approved_records(self):
         # Build an actual v1-shaped DB in a separate temporary path.
         app.DB=Path(self.temp.name)/'legacy.sqlite3'
-        with sqlite3.connect(app.DB) as db:
+        with closing(sqlite3.connect(app.DB)) as db:
             db.executescript("""CREATE TABLE companies(id TEXT PRIMARY KEY,name TEXT,priority INTEGER,context TEXT,deadline TEXT);
             CREATE TABLE contacts(id TEXT PRIMARY KEY,company_id TEXT,name TEXT,role TEXT,context TEXT);
             CREATE TABLE notes(id TEXT PRIMARY KEY,contact_id TEXT,date TEXT,text TEXT);
@@ -269,6 +270,25 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(len(list((app.DB.parent/'backups').glob('*.sqlite3'))),1)
         app.initialize()
         self.assertEqual(len(app.state()['actions']),1)
+
+    def test_connection_is_closed_after_with_block_so_the_file_is_not_locked(self):
+        with app.connect() as db:
+            db.execute("SELECT 1")
+        with self.assertRaises(sqlite3.ProgrammingError):
+            db.execute("SELECT 1")  # closed, not just committed
+        app.DB.unlink()  # Windows raises PermissionError here if a connection leaked
+
+    def test_with_block_commits_on_success_rolls_back_on_error_and_always_closes(self):
+        with app.connect() as db:
+            db.execute("UPDATE companies SET priority=3 WHERE id='northstar'")
+        with self.assertRaises(RuntimeError):
+            with app.connect() as failed:
+                failed.execute("UPDATE companies SET priority=1 WHERE id='northstar'")
+                raise RuntimeError("boom")
+        with self.assertRaises(sqlite3.ProgrammingError):
+            failed.execute("SELECT 1")
+        with app.connect() as db:
+            self.assertEqual(db.execute("SELECT priority FROM companies WHERE id='northstar'").fetchone()[0], 3)
 
     def test_tracker_across_companies_preserves_sources_targets_and_user_priorities(self):
         # Deliberately change seed priorities: status updates must not replace user choices.

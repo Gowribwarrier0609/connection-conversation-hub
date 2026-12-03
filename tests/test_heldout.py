@@ -4,7 +4,7 @@ These use hand-written FIXTURE responses (tests/fixture_server.py), not a live m
 validation, review, approval and storage pipeline keeps actor, status, conditions, timing and evidence.
 They say nothing about how well a real model extracts proposals; see docs/evaluation.md.
 """
-import gc
+from contextlib import closing
 from pathlib import Path
 import sqlite3
 import sys
@@ -28,7 +28,6 @@ class HeldOutTests(unittest.TestCase):
 
     def tearDown(self):
         app.DB = self.old
-        gc.collect()  # Windows keeps SQLite files locked until unclosed connections are collected.
         self.temp.cleanup()
 
     def extract(self, case_id):
@@ -85,9 +84,12 @@ class HeldOutTests(unittest.TestCase):
         self.assertIsNone(saved["due_date"])
         self.assertEqual(saved["time_window"], "next month")
 
-    def test_ambiguous_wish_to_reconnect_proposes_nothing(self):
+    def test_ambiguous_wish_to_reconnect_is_proposed_with_uncertainty_and_no_date(self):
         _, draft = self.extract("ambiguous-reconnect")
-        self.assertEqual((draft["result"]["items"], draft["review"]), ([], []))
+        self.assertEqual(len(draft["review"]), 1)
+        row = draft["review"][0]
+        self.assertEqual((row["due_date"], row["time_window"], row["status"]), (None, "at some point", "open"))
+        self.assertIn("Nothing was agreed", row["uncertainty"])
 
     def test_extraction_alone_creates_no_actions_or_contacts_and_target_stays_unlinked(self):
         before = self.counts()
@@ -177,7 +179,7 @@ class HeldOutTests(unittest.TestCase):
         self.assertEqual((restored["actor"], restored["time_window"]), ("user", "next month"))
 
     def test_new_columns_exist_after_initialize(self):
-        with sqlite3.connect(app.DB) as db:
+        with closing(sqlite3.connect(app.DB)) as db:
             columns = {r[1] for r in db.execute("PRAGMA table_info(actions)")}
         self.assertTrue({"actor", "time_window", "uncertainty"} <= columns)
 
