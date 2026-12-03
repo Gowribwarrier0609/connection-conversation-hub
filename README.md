@@ -59,7 +59,7 @@ Remove-Variable secure
 py -3.12 app.py --port 8766
 ```
 
-The default model is `openai/gpt-oss-20b`. Set `OPENROUTER_MODEL` to override it. [`.env.example`](.env.example) lists the variables. The app reads them from the process environment and does not load `.env` files. The key lasts only for that terminal session.
+The default model is `openai/gpt-oss-20b`. Set `OPENROUTER_MODEL` to override it. An optional `OPENROUTER_REASONING_EFFORT` (`low`, `medium` or `high`) is off by default; low effort was faster and cheaper but less accurate in testing (see `docs/evaluation.md`, issue #30). [`.env.example`](.env.example) lists the variables. The app reads them from the process environment and does not load `.env` files. The key lasts only for that terminal session.
 
 ## Develop and test
 
