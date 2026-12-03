@@ -402,3 +402,43 @@ Drafted with assistance from Codex (OpenAI), under the direction of the project 
 **Tip from the fresh-clone check:** the project folder was originally inside OneDrive, and git's automatic cleanup repeatedly asked "Deletion of directory ... failed. Should I try again?" because OneDrive locks files. Cloning outside OneDrive, or running `git config gc.auto 0` in the clone, avoids it. The README now says so.
 
 Earlier "SQLite ResourceWarnings remain (#13)" entries above are historical records of runs on Python 3.15 before this fix.
+
+## Issue #6: grounded conversation topics (part A: paired cases, grounding checks, visible context)
+
+**Scope of part A.** Paired fictional cases for Maya Chen ([suggestion cases](../data/suggestion_cases.json)), a prompt rule that a hiring preference is never a past hire, a cap of three questions (the prompt already asked for three; validation had allowed five), a review flag when a rationale claims a past hire or hiring result its source does not state, and a context display. The suggestion panel now labels each source (contact details, company details, conversation note with date), marks whether a question used it, and says "No conversation history is recorded for this contact. Using contact and company details only." or "History is off. Using contact and company details only." Open and waiting actions as sources, a conversation purpose, question variety and "do not raise" topics are separate parts.
+
+**What informs a contact with no history:** the contact's role and details and the company's details, nothing else. Other contacts' notes are never included, with history on or off. The UI now says so.
+
+**Results are fixture, not live.** The replies below are hand-written stand-ins (`tests/fixture_server.py`, `tests/test_suggestions.py`) passed through the app's real retrieval and validation. They show the pipeline keeps suggestions grounded, not how well a model writes them. Live provider results: **Not run** (needs a configured key and explicit authorization; `test_live_server.py` already requests suggestions with history on and off).
+
+Paired cases, expected versus observed (fixture):
+
+| Case | Expected context | Observed (fixture) |
+| --- | --- | --- |
+| with-history | Contact, company and Maya's two notes; no Eli or Samira note; a question may follow up on her recent note; at most three questions | Matches: sources are the contact, the company, `note:maya-2` and `note:maya-1`. All three questions cite `note:maya-2` with exact quotes: the adoption-versus-impact distinction, the undated one-page example, and the uncertain headcount (asked as process, not as an approved role) |
+| without-history | Contact and company details only; no note cited; the hiring preference stays a preference | Matches: sources are `contact:maya` and `company:northstar`. Questions cite the pilot-evaluation interest, the company's strategy roles and the stated interest in hiring people who turn interviews into measurable outcomes (rationale: "a stated interest, not a result") |
+
+Per-question check of the fixture replies (the author's reading of hand-written text, not an independent rating):
+
+| Question (short) | Relevant | Answerable | Unsupported assumption |
+| --- | --- | --- | --- |
+| Adoption metrics versus business impact in a real pilot (history) | Yes | Yes | None |
+| What to include in the one-page example (history) | Yes | Yes | None; the missing date is stated, not assumed |
+| Process for strategy roles once headcount is clearer (history) | Yes | Yes | None; does not assume an approved role |
+| Evidence-based pilot evaluation day to day (no history) | Yes | Yes | None |
+| Northstar's operations work and strategy roles (no history) | Yes | Yes | None |
+| What to look for in people who turn interviews into measurable outcomes (no history) | Yes | Yes | None; a preference, not a past hire |
+
+Automated checks (`tests/test_suggestions.py`, 14 tests): context for both cases, other contacts' notes excluded, every quote an exact excerpt of its own source, at most three questions, an unsupported past-hire claim is flagged (and is not flagged when the source states it), the prompt carries the preference rule and cap, and suggestions change nothing in the tracker. The flag is a conservative word check and only warns; it can also fire on a negation such as "not a past hire".
+
+| Criterion | Status after part A |
+| --- | --- |
+| 1. Paired cases for one contact | Pass (fixture). Browser: Not tested |
+| 2. Rationale and quote support each topic; unrelated notes excluded; preference not a past hire | Pass in fixture and automated checks (exact quotes, no cross-contact notes, flag for unsupported past-hire claims). Live model: Not run |
+| 3. Optional conversation purpose | Not started (part D) |
+| 4. Variety of question kinds | Not started (part E) |
+| 5. Open and waiting actions as cited sources | Not started (part B) |
+| 6. Record relevance, answerability, unsupported assumptions, fixture versus live | Fixture recorded above (author's reading). Live: Not run |
+| Lead's comment: a topic marked "do not raise" is never suggested and not turned into a task | Not started (part C) |
+
+**Browser check without a key (to do by hand):** run `py -3.12 tests/fixture_server.py`, open http://127.0.0.1:8767, select Maya Chen, tick "Include prior conversation history" and click "Suggest conversation topics": three questions that cite her notes, each source labelled, "Context used" marking the sources used. Untick the box and generate again: the message "History is off. Using contact and company details only." appears and no note is cited. Selecting another contact shows the "only has suggestions for Maya" message.

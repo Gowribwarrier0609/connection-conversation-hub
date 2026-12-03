@@ -28,6 +28,9 @@ ACTORS = ("user", "other", "unclear")
 # Optional on input so older saved drafts and provider responses without them still validate.
 OPTIONAL_EXTRACT_FIELDS = {"actor", "time_window"}
 # Wording that signals a future, tentative or conditional promise (used only to warn, never to decide).
+# Wording that claims a past hire or hiring result (used only to flag a suggestion whose source does not say it).
+PAST_HIRE_CLAIM = re.compile(r"\b(hired|successful(?:ly)? hir\w+|past hires?|previous hires?|new hires?|hiring success)\b", re.I)
+MAX_SUGGESTIONS = 3
 FUTURE_PROMISE = re.compile(r"\b(will|won't|shall|going to|promised|plans? to|would|might|may|if|once|unless)\b|'ll\b", re.I)
 
 
@@ -241,6 +244,9 @@ def call_llm(kind, sources, reference_date):
             "Do NOT return 'Maya is interested in evaluation' as a question. "
             "The supporting quote belongs to the source, not the generated question. "
             "With sparse context return fewer questions rather than inventing detail. "
+            "Return at most three questions. Only this contact's own details, their company's details and their own notes are available. "
+            "A source saying someone is interested in, prefers or hopes to hire a kind of person is a preference: never present it as a past hire, "
+            "a successful hire or a result. The rationale must follow from the quoted source and add no new facts. "
         )
     instruction += "Return only JSON matching this schema: " + json.dumps(schema_for(kind))
     messages = [{"role": "system", "content": instruction},
@@ -264,10 +270,7 @@ def call_llm(kind, sources, reference_date):
                 raise Problem("AI response was truncated. No review was created. Save the note and split it into smaller sections, or add missed items manually.", 502)
             result = json.loads(choice["message"]["content"])
             items = validate_output(kind, result, sources, reference_date)
-            warnings = list(result.get("warnings", []))
-            for item in items:
-                if item.pop("_date_cleared", False):
-                    warnings.append("An unsupported AI date was cleared; review timing before approving.")
+            warnings = list(result.get("warnings", [])) + item_warnings(items)
             if kind == "extract" and len(items) >= 40:
                 result["complete"] = False
                 warnings.append("Safety item limit reached; review for missing commitments.")
@@ -340,9 +343,20 @@ def date_supported(value, quote, reference_date):
     return False
 
 
+def item_warnings(items):
+    """Turn per-item validation flags into reviewer-facing warnings (and remove the internal flags)."""
+    warnings = []
+    for item in items:
+        if item.pop("_date_cleared", False):
+            warnings.append("An unsupported AI date was cleared; review timing before approving.")
+        if item.pop("_past_hire_claim", False):
+            warnings.append("Check this question: it mentions a past hire or hiring result that its source does not state. " + item["question"])
+    return warnings
+
+
 def validate_output(kind, result, sources, reference_date=None):
     expected_root = {"items", "complete", "warnings"} if kind == "extract" else {"items"}
-    if not isinstance(result, dict) or set(result) != expected_root or not isinstance(result["items"], list) or len(result["items"]) > (40 if kind == "extract" else 5):
+    if not isinstance(result, dict) or set(result) != expected_root or not isinstance(result["items"], list) or len(result["items"]) > (40 if kind == "extract" else MAX_SUGGESTIONS):
         raise Problem("AI result failed structural validation. No actions saved.", 502)
     if kind == "extract" and (type(result["complete"]) is not bool or not isinstance(result["warnings"], list) or any(not isinstance(w,str) for w in result["warnings"])):
         raise Problem("AI completeness metadata invalid.", 502)
@@ -380,6 +394,9 @@ def validate_output(kind, result, sources, reference_date=None):
             text_value(item["rationale"], 1200)
             if not question.endswith("?"):
                 raise Problem("AI returned a summary instead of a conversation question.", 502)
+            claim = PAST_HIRE_CLAIM.search(question + " " + item["rationale"])
+            if claim and not PAST_HIRE_CLAIM.search(source_map[source_id]):
+                item["_past_hire_claim"] = True  # flag for review; the question itself is not rejected
     return result["items"]
 
 

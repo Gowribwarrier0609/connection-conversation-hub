@@ -75,6 +75,14 @@ module.exports = async function runUIContracts() {
   get('contact').value='maya';await get('contact').fire('change');
   suggestionResolve({ok:true,json:async()=>({items:[{question:'Old Samira question?',rationale:'Old context',source_id:'contact:samira',quote:'Samira context'}],sources:[],model:'fixture',seconds:0,attempts:1})});
   await pending;assert.match(get('status').textContent,/Previous results were not displayed/);passed.push('stale async results suppressed');
+  const runSuggest=async(sources,items,warnings)=>{const click=get('suggest').fire('click');await new Promise(resolve=>setImmediate(resolve));suggestionResolve({ok:true,json:async()=>({items,warnings,sources,model:'fixture',seconds:0,attempts:1})});await click;return textOf(get('suggestions'));};
+  const detailSources=[{id:'contact:maya',text:'Maya; Lead; Maya context'},{id:'company:n',text:'Northstar; context'}];
+  const oneQuestion=[{question:'What does evidence-based pilot evaluation look like for your team?',rationale:'Her details list it as an interest.',source_id:'contact:maya',quote:'Maya context'}];
+  get('contact').value='maya';await get('contact').fire('change');
+  let shown=await runSuggest(detailSources,oneQuestion,['Check this question: it mentions a past hire.']);
+  assert.match(shown,/No conversation history is recorded for this contact\. Using contact and company details only\./);assert.match(shown,/Contact details/);assert.match(shown,/Company details/);assert.match(shown,/Contact details · used by a question/);assert.match(shown,/Company details · not cited/);assert.match(shown,/Check this question/);passed.push('suggestions label their context and say when there is no history');
+  get('use-history').checked=false;shown=await runSuggest(detailSources,oneQuestion,[]);assert.match(shown,/History is off\. Using contact and company details only\./);get('use-history').checked=true;passed.push('suggestions say when history is off');
+  shown=await runSuggest([...detailSources,{id:'note:maya-2',date:'2026-11-26',text:'Maya said headcount is uncertain.'}],[{question:'Once headcount is clearer, what would the process look like?',rationale:'Follows the note.',source_id:'note:maya-2',quote:'headcount is uncertain'}],[]);assert.doesNotMatch(shown,/No conversation history|History is off/);assert.match(shown,/Conversation note · 2026-11-26 · used by a question/);passed.push('suggestions with notes show the note as cited context');
   fixture.notes=[{id:'saved-note',contact_id:'maya',date:'2026-11-01',text:'Saved synthetic conversation.'}];
   const savedDraft={id:'review-maya',contact_id:'maya',input:{date:'2026-11-01',text:'Saved synthetic conversation.'},result:{items:[],model:'fixture'},review:[
     {index:null,text:'Edited proposal',selected:true,company_id:'c',target_contact_id:'samira',target_name:'Samira',status:'open',time_window:'next month',uncertainty:'Only if confirmed'},
