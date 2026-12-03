@@ -514,7 +514,7 @@ Reference, 2026-12-02 baseline: 46 of 95 perfect runs, 1 truncated call, 5 plain
 - **Truncation is a rare runaway, not a general problem.** Typical reasoning is about 500 tokens, far from the 6,000 limit. Once (`three-statuses` run 2, provider Darkbloom) the model reasoned past the limit and was cut off; the new retry recovered in the same request, so the user got a review instead of an error (the whole request took 75 seconds). Zero truncations reached the user in 192 calls. One recovery is evidence, not a rate.
 - **The baseline's 5 plain-JSON fallbacks did not reproduce** (0 in 96 on the current settings), so they were intermittent; the cause of the 5 is unknown because it was not recorded then. Both fallbacks seen with effort low were validation failures.
 - **Timeouts (not in this issue's scope).** Run A had 2 timeouts at the 35-second limit (latencies 75 s and 44 s, on `three-statuses` and `unconfirmed-target`), the same kind of slow, long-reasoning call as the truncation. A timeout is not retried. Tracked in a separate issue.
-- Cost per call is far lower than first estimated: about $0.0001 (the whole experiment, about 300 calls, cost under 3 cents).
+- Cost per call is far lower than first estimated: about $0.0001 (the whole experiment, 204 calls, cost about 1.5 cents).
 
 **Decision.** Keep the default settings. Adopt the diagnostics and the one-time truncation retry. Keep `OPENROUTER_REASONING_EFFORT` as an optional setting that is off by default.
 
