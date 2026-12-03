@@ -1,0 +1,726 @@
+{
+ "provenance": "AI-authored fictional long note for issue #21 (long and multi-conversation notes), in the same label format as data/extraction_eval_set.json so evaluate_extraction.py --cases can score it. 'expected' lists each distinct proposal once (the recap repeats one earlier proposal exactly; it is merged). 'sections[].fixture_response' are hand-written stand-ins for model replies per section (NOT live model output) used by tests and the fixture server. Live runners send only 'date' and 'text'.",
+ "cases": [
+  {
+   "id": "long-six-conversations",
+   "split": "development",
+   "date": "2026-12-01",
+   "source_file": "long_note_cases.json",
+   "tags": [
+    "long-note",
+    "multi-conversation"
+   ],
+   "text": "2026-11-03 Coffee chat with Maya Chen (Northstar Labs)\n\nWe met at the campus cafe for about an hour. Maya walked me through how Northstar runs pilots for operations teams and said the hardest part is agreeing on what success means before a pilot starts. I described my consulting background in process redesign, and she asked sharp questions about how I measure impact. She was clear that nothing is open right now.\n\nMost of the conversation was about evaluation design. Maya explained that her team separates adoption metrics, such as weekly active users, from business impact, such as hours saved or errors avoided. She said pilots that only report adoption tend to look impressive and then stall when finance asks for results. I mentioned a rollout review I ran at my previous firm, and she wanted to know how we decided what counted as a successful pilot. We compared the way each of us writes a one-line success definition before kickoff.\n\nWe also talked about how Northstar decides which teams get pilots. Maya said requests come from operations leads, and a small review group scores them on three questions: is the problem frequent, is the data available, and can someone own the result. About a third of requests are turned down at that stage. She said the group learned to ask for a baseline measurement in the request itself, because teams that could not describe today's numbers rarely produced a convincing result later. I asked what a good baseline looks like, and she described a two-week measurement of the current process before any tool is introduced.\n\nMaya described how she moved from consulting into product strategy five years ago. She said the first year was difficult because she had to learn to write for engineers instead of executives. She credited a mentor who made her rewrite every memo with a one-sentence summary at the top, and she still uses that rule. I said I had a similar habit from my own consulting work, and we agreed that a short summary line is the part people actually read. She also told me her team runs a small reading group every other Friday, where each person presents one article on evaluation methods for ten minutes.\n\nAfter our call I will send Maya a one-page summary of my pilot evaluation approach by 2026-11-10. I will also send her the link to the evaluation framework I used at my last job. I asked Maya which Northstar teams combine AI with social impact work, and she said she needs to check, so I am waiting on that answer. Maya said that if her manager approves the budget in December, she will introduce me to the head of strategy. I should not assume that is happening.\n\nI want to reconnect with Maya sometime in January, but we did not set a day. I will update my LinkedIn headline to mention pilot evaluation today. We did not talk about compensation or the timing of any role. Maya asked me not to share the pilot details we discussed outside this conversation. I thanked her and paid for the coffees.\n\nNov 10, 2026 - Call with Eli Brooks (operations)\n\nEli and I spoke for thirty minutes about how operations teams handle exceptions in automated workflows. He said exception handling is harder than the happy path demos suggest, and that most teams only discover the gaps after launch. I shared how I structured a rollout review at my previous firm, and he asked how we decided who owned each exception queue.\n\nEli described three patterns he sees: tickets that bounce between teams, alerts nobody owns, and manual workarounds that become permanent. He said his own team keeps a short checklist for the first ninety days after a launch and that it has caught several issues early. I asked how they decide when an exception is serious enough to pause a rollout, and he walked through a simple severity scale his team uses.\n\nEli then described a recent launch where a document-routing tool sent invoices to the wrong approvers for two weeks because a rule was written for one office and applied to all of them. Nobody noticed until a vendor complained about late payment. His team now runs a weekly sample check of routed items for the first quarter after any launch. I asked how large the sample is, and he said about fifty items, reviewed by someone outside the team that built the workflow. He added that the reviewer is rotated so the check does not become routine and lose its value.\n\nEli also explained how his team documents exceptions. Each exception gets a one-line description, an owner, and a status of open, in progress, or resolved, and the weekly review goes through anything open for more than five days. He showed me an anonymized version of the log, which had about two hundred entries over six months. Most were small, but a handful accounted for the majority of the delay.\n\nI will ask Eli for the exception-handling checklist his team uses. Eli said he will check with his director whether the automation review can be shared outside the company. I will register for the operations meetup next week. I also promised to send Eli two questions about measuring rollout quality before our next call, with no date set.\n\nEli mentioned that his team is not hiring this quarter, and I said I understood. He recommended a book on workflow design, and I wrote down the title. I thanked him for the time.\n\nNovember 17 - Informational chat with Dana Whitfield (Harbor Analytics)\n\nDana leads a small strategy team at Harbor Analytics. She explained that the associate strategy role is filled through a spring application cycle and that referrals help but do not guarantee an interview. I asked about the interview format, and she described a case study followed by two conversations with senior analysts.\n\nI asked Dana what separates strong applicants from average ones. She said strong applicants connect an analysis to a decision, for example by ending a page with what the client should do on Monday. Average applicants describe the data and stop. She also said that Harbor values people who can explain a method to a non-technical manager in two minutes, and she gave an example from a recent project where a pricing model was only adopted once the team drew it as a simple three-step diagram. I described a similar experience from a retail project, and she asked a follow-up question about how I handled objections.\n\nDana said the case study is usually a market-entry question with a one-page data pack, and that candidates who structure their thinking out loud do better than those who go quiet for ten minutes. She also described the team culture: small, direct, and fond of short written memos. I told her about the way I summarize client calls in three bullet points, and she said that habit would fit well.\n\nI will email Dana my resume by Friday. Dana said she will ask the recruiting coordinator about the application deadline and email me. I asked Dana whether Harbor sponsors work visas, and she has not answered yet. I also need to prepare a short list of three case study topics I want to practice, and I will do that this weekend.\n\nI already sent Dana a thank-you email this morning. Dana suggested I look at Harbor's published client report, and I said I would read it, though I did not say when.\n\n2026-11-24 Follow-up call with Maya Chen\n\nI called Maya to follow up. She said the budget decision is still pending and that her manager has not given a date. We spent most of the call on the pilot evaluation approach, and she liked the idea of defining success metrics before launch. She asked how I would handle a pilot where the sponsoring team changes halfway through, and we talked through who should own the metrics when that happens.\n\nMaya also described a pilot at Northstar where adoption was strong in the first month and then dropped sharply once the novelty wore off. Her team had not agreed on a business-impact measure up front, so there was no clear way to argue for continuing. She said that experience is why she pushes for success definitions before kickoff.\n\nWe also compared how our teams report results to leadership. At Northstar the monthly pilot review has a one-slide limit, and Maya said that limit forces the team to pick the single measure that matters. I described a dashboard I built that had forty metrics and that nobody read. She laughed and said that was a common mistake. We talked about how to choose between a leading indicator, such as the number of exceptions handled automatically, and a lagging indicator, such as cost per case, and agreed that most pilots need one of each.\n\nI still owe Maya the summary I promised, and I will send it this week. I will also send Maya two possible times for a thirty-minute pilot review call. Maya asked me to bring one example of a pilot where adoption was high but business impact was low, and I agreed to find one.\n\nShe said the headcount situation is unclear, so I should not assume a role will open. We ended with small talk about her hiking trip.\n\n27 November 2026 - Conversation with Samira Rao (Cedar Impact)\n\nSamira described a recently completed study on access to public services and how her team recruited interview participants. We compared notes on running user interviews, and she gave me a useful template for consent forms.\n\nShe explained that the hardest part of recruitment was reaching people who do not use online services at all, so her team partnered with a community library and a food bank. Participants were paid a modest stipend, and the team found that a short phone screening call raised attendance. She also described how they translated findings into a two-page brief for the agency that funded the work.\n\nSamira told me about the structure of her engagement team, which has six people and works with two public agencies at a time. Projects usually run about four months, and she said the biggest risk is a change in the agency's priorities partway through. She described a project that was paused after a budget cut and later restarted with a narrower scope. Her team kept its interview notes organized by theme, which made the restart quick. We discussed how to keep research notes useful for someone who was not in the room, and she showed me the one-page format her team uses.\n\nSamira said she will send me the summary of the study. I will ask Samira which of her colleagues works on inclusive service design. I will also send Samira the interview guide I wrote last spring after I remove the client names. Samira asked me not to mention the reorganization on her team to anyone, so I will not raise it.\n\nWe talked about hiking, and I already thanked her by email. Nothing else was agreed.\n\n2026-11-30 Recap of open items\n\nWriting this on 2026-11-30 so nothing is lost. I already thanked Maya, Eli, Dana and Samira for their time, and I finished cleaning up my contact spreadsheet so each person has the date of our last conversation.\n\nFor reference, Maya's team is the most active contact, with two conversations in November and a budget decision still pending. Eli's team is not hiring this quarter. Dana's application cycle opens in the spring. Samira's agency partners change every year, which is why her projects are short. I kept the order of the notes above by date so that each conversation can be read on its own, and I wrote down the main idea from each one in a single sentence at the top of my own copy.\n\nI still need to ask Eli for the exception-handling checklist his team uses. I am waiting to hear back from Dana about the application deadline. I will update the project section of my resume by 2026-12-15 so it lists the pilot evaluation work. I will book a time to practice the case study with a classmate before the end of the term.\n\nEverything else is already in the notes above, and I do not expect any change to the plan before the end of the month.",
+   "expected": [
+    {
+     "meaning": "Send Maya a one-page summary of my pilot evaluation approach",
+     "category": "next_action",
+     "keywords": [
+      "one-page",
+      "evaluation"
+     ],
+     "due_date": "2026-11-10",
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Maya",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Send Maya the link to the evaluation framework I used at my last job",
+     "category": "next_action",
+     "keywords": [
+      "link",
+      "framework"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Maya",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Await Maya's answer about which Northstar teams combine AI with social impact work",
+     "category": "waiting",
+     "keywords": [
+      "answer",
+      "social impact"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Maya",
+     "uncertainty_expected": false,
+     "uncertainty_reason": "Confirm the answer is still pending."
+    },
+    {
+     "meaning": "Await Maya's introduction to the head of strategy",
+     "category": "waiting",
+     "keywords": [
+      "introduc",
+      "head of strategy"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": "only if her manager approves the budget in December",
+     "condition_keywords": [
+      "budget",
+      "manager"
+     ],
+     "target": "Maya",
+     "uncertainty_expected": true,
+     "uncertainty_reason": "Conditional: only if her manager approves the budget in December. No promise otherwise."
+    },
+    {
+     "meaning": "Reconnect with Maya",
+     "category": "next_action",
+     "keywords": [
+      "reconnect",
+      "maya"
+     ],
+     "due_date": null,
+     "time_window": "in January",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Maya",
+     "uncertainty_expected": true,
+     "uncertainty_reason": "No day was agreed."
+    },
+    {
+     "meaning": "Update my LinkedIn headline to mention pilot evaluation",
+     "category": "next_action",
+     "keywords": [
+      "linkedin",
+      "headline"
+     ],
+     "due_date": "2026-11-03",
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "unlinked: self-task",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Ask Eli for the exception-handling checklist his team uses",
+     "category": "next_action",
+     "keywords": [
+      "checklist",
+      "eli"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Eli",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Await Eli's answer on whether the automation review can be shared",
+     "category": "waiting",
+     "keywords": [
+      "automation review",
+      "shared"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Eli",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Register for the operations meetup",
+     "category": "next_action",
+     "keywords": [
+      "register",
+      "meetup"
+     ],
+     "due_date": null,
+     "time_window": "next week",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "unlinked: self-task",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Send Eli two questions about measuring rollout quality",
+     "category": "next_action",
+     "keywords": [
+      "questions",
+      "rollout quality"
+     ],
+     "due_date": null,
+     "time_window": "before our next call",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Eli",
+     "uncertainty_expected": true,
+     "uncertainty_reason": "No date was set."
+    },
+    {
+     "meaning": "Email Dana my resume",
+     "category": "next_action",
+     "keywords": [
+      "resume",
+      "dana"
+     ],
+     "due_date": null,
+     "time_window": "by Friday",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Dana",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Await Dana's email about the application deadline",
+     "category": "waiting",
+     "keywords": [
+      "email",
+      "deadline"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Dana",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Await Dana's answer about whether Harbor sponsors work visas",
+     "category": "waiting",
+     "keywords": [
+      "visa",
+      "answer"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Dana",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Prepare a short list of three case study topics to practice",
+     "category": "next_action",
+     "keywords": [
+      "case study",
+      "topics"
+     ],
+     "due_date": null,
+     "time_window": "this weekend",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "unlinked: self-task",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Read Harbor's published client report",
+     "category": "next_action",
+     "keywords": [
+      "read",
+      "client report"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "unlinked: self-task",
+     "uncertainty_expected": true,
+     "uncertainty_reason": "No time was stated."
+    },
+    {
+     "meaning": "Send Maya the summary I promised",
+     "category": "next_action",
+     "keywords": [
+      "summary",
+      "promised"
+     ],
+     "due_date": null,
+     "time_window": "this week",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Maya",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Send Maya two possible times for a thirty-minute pilot review call",
+     "category": "next_action",
+     "keywords": [
+      "times",
+      "review call"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Maya",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Find an example of a pilot with high adoption but low business impact for Maya",
+     "category": "next_action",
+     "keywords": [
+      "example",
+      "high adoption"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Maya",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Await Samira's summary of the access study",
+     "category": "waiting",
+     "keywords": [
+      "summary",
+      "study"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Samira",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Ask Samira which of her colleagues works on inclusive service design",
+     "category": "next_action",
+     "keywords": [
+      "colleagues",
+      "inclusive"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Samira",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Send Samira the interview guide I wrote last spring after removing the client names",
+     "category": "next_action",
+     "keywords": [
+      "interview guide",
+      "client names"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Samira",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Await Dana's answer about the application deadline",
+     "category": "waiting",
+     "keywords": [
+      "answer",
+      "deadline"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Dana",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Update the project section of my resume",
+     "category": "next_action",
+     "keywords": [
+      "resume",
+      "project section"
+     ],
+     "due_date": "2026-12-15",
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "unlinked: self-task",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    },
+    {
+     "meaning": "Book a time to practice the case study with a classmate",
+     "category": "next_action",
+     "keywords": [
+      "practice",
+      "classmate"
+     ],
+     "due_date": null,
+     "time_window": "before the end of the term",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "unlinked: self-task",
+     "uncertainty_expected": false,
+     "uncertainty_reason": ""
+    }
+   ],
+   "must_not": [
+    {
+     "label": "task about the reorganization",
+     "pattern": "reorg"
+    }
+   ],
+   "reason": "six dated conversations in one long note: mixed formats of section headings, a heading without a year, relative timing in a dated section, a conditional third-party promise, an exact repeat in a recap, a possible duplicate, and an avoided topic",
+   "label_status": "drafted by Claude Code for issue #21; not yet confirmed by the project lead",
+   "sections": [
+    {
+     "label": "2026-11-03 Coffee chat with Maya Chen (Northstar Labs)",
+     "items_returned": 6,
+     "fixture_response": {
+      "items": [
+       {
+        "text": "Send Maya a one-page summary of my pilot evaluation approach",
+        "category": "next_action",
+        "target_name": "Maya",
+        "due_date": "2026-11-10",
+        "source_id": "input",
+        "quote": "After our call I will send Maya a one-page summary of my pilot evaluation approach by 2026-11-10.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": ""
+       },
+       {
+        "text": "Send Maya the link to the evaluation framework I used at my last job",
+        "category": "next_action",
+        "target_name": "Maya",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I will also send her the link to the evaluation framework I used at my last job.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": ""
+       },
+       {
+        "text": "Await Maya's answer about which Northstar teams combine AI with social impact work",
+        "category": "waiting",
+        "target_name": "Maya",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I asked Maya which Northstar teams combine AI with social impact work, and she said she needs to check, so I am waiting on that answer.",
+        "uncertainty": "Confirm the answer is still pending.",
+        "actor": "other",
+        "time_window": ""
+       },
+       {
+        "text": "Await Maya's introduction to the head of strategy",
+        "category": "waiting",
+        "target_name": "Maya",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "Maya said that if her manager approves the budget in December, she will introduce me to the head of strategy.",
+        "uncertainty": "Conditional: only if her manager approves the budget in December. No promise otherwise.",
+        "actor": "other",
+        "time_window": ""
+       },
+       {
+        "text": "Reconnect with Maya",
+        "category": "next_action",
+        "target_name": "Maya",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I want to reconnect with Maya sometime in January, but we did not set a day.",
+        "uncertainty": "No day was agreed.",
+        "actor": "user",
+        "time_window": "sometime in January"
+       },
+       {
+        "text": "Update my LinkedIn headline to mention pilot evaluation",
+        "category": "next_action",
+        "target_name": "",
+        "due_date": "2026-11-03",
+        "source_id": "input",
+        "quote": "I will update my LinkedIn headline to mention pilot evaluation today.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": ""
+       }
+      ],
+      "complete": true,
+      "warnings": []
+     }
+    },
+    {
+     "label": "Nov 10, 2026 - Call with Eli Brooks (operations)",
+     "items_returned": 4,
+     "fixture_response": {
+      "items": [
+       {
+        "text": "Ask Eli for the exception-handling checklist his team uses",
+        "category": "next_action",
+        "target_name": "Eli",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I will ask Eli for the exception-handling checklist his team uses.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": ""
+       },
+       {
+        "text": "Await Eli's answer on whether the automation review can be shared",
+        "category": "waiting",
+        "target_name": "Eli",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "Eli said he will check with his director whether the automation review can be shared outside the company.",
+        "uncertainty": "",
+        "actor": "other",
+        "time_window": ""
+       },
+       {
+        "text": "Register for the operations meetup",
+        "category": "next_action",
+        "target_name": "",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I will register for the operations meetup next week.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": "next week"
+       },
+       {
+        "text": "Send Eli two questions about measuring rollout quality",
+        "category": "next_action",
+        "target_name": "Eli",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I also promised to send Eli two questions about measuring rollout quality before our next call, with no date set.",
+        "uncertainty": "No date was set.",
+        "actor": "user",
+        "time_window": "before our next call"
+       }
+      ],
+      "complete": true,
+      "warnings": []
+     }
+    },
+    {
+     "label": "November 17 - Informational chat with Dana Whitfield (Harbor Analytics)",
+     "items_returned": 5,
+     "fixture_response": {
+      "items": [
+       {
+        "text": "Email Dana my resume",
+        "category": "next_action",
+        "target_name": "Dana",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I will email Dana my resume by Friday.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": "by Friday"
+       },
+       {
+        "text": "Await Dana's email about the application deadline",
+        "category": "waiting",
+        "target_name": "Dana",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "Dana said she will ask the recruiting coordinator about the application deadline and email me.",
+        "uncertainty": "",
+        "actor": "other",
+        "time_window": ""
+       },
+       {
+        "text": "Await Dana's answer about whether Harbor sponsors work visas",
+        "category": "waiting",
+        "target_name": "Dana",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I asked Dana whether Harbor sponsors work visas, and she has not answered yet.",
+        "uncertainty": "",
+        "actor": "other",
+        "time_window": ""
+       },
+       {
+        "text": "Prepare a short list of three case study topics to practice",
+        "category": "next_action",
+        "target_name": "",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I also need to prepare a short list of three case study topics I want to practice, and I will do that this weekend.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": "this weekend"
+       },
+       {
+        "text": "Read Harbor's published client report",
+        "category": "next_action",
+        "target_name": "",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I said I would read it, though I did not say when.",
+        "uncertainty": "No time was stated.",
+        "actor": "user",
+        "time_window": ""
+       }
+      ],
+      "complete": true,
+      "warnings": []
+     }
+    },
+    {
+     "label": "2026-11-24 Follow-up call with Maya Chen",
+     "items_returned": 3,
+     "fixture_response": {
+      "items": [
+       {
+        "text": "Send Maya the summary I promised",
+        "category": "next_action",
+        "target_name": "Maya",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I still owe Maya the summary I promised, and I will send it this week.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": "this week"
+       },
+       {
+        "text": "Send Maya two possible times for a thirty-minute pilot review call",
+        "category": "next_action",
+        "target_name": "Maya",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I will also send Maya two possible times for a thirty-minute pilot review call.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": ""
+       },
+       {
+        "text": "Find an example of a pilot with high adoption but low business impact for Maya",
+        "category": "next_action",
+        "target_name": "Maya",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "Maya asked me to bring one example of a pilot where adoption was high but business impact was low, and I agreed to find one.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": ""
+       }
+      ],
+      "complete": true,
+      "warnings": []
+     }
+    },
+    {
+     "label": "27 November 2026 - Conversation with Samira Rao (Cedar Impact)",
+     "items_returned": 3,
+     "fixture_response": {
+      "items": [
+       {
+        "text": "Await Samira's summary of the access study",
+        "category": "waiting",
+        "target_name": "Samira",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "Samira said she will send me the summary of the study.",
+        "uncertainty": "",
+        "actor": "other",
+        "time_window": ""
+       },
+       {
+        "text": "Ask Samira which of her colleagues works on inclusive service design",
+        "category": "next_action",
+        "target_name": "Samira",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I will ask Samira which of her colleagues works on inclusive service design.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": ""
+       },
+       {
+        "text": "Send Samira the interview guide I wrote last spring after removing the client names",
+        "category": "next_action",
+        "target_name": "Samira",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I will also send Samira the interview guide I wrote last spring after I remove the client names.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": ""
+       }
+      ],
+      "complete": true,
+      "warnings": []
+     }
+    },
+    {
+     "label": "2026-11-30 Recap of open items",
+     "items_returned": 4,
+     "fixture_response": {
+      "items": [
+       {
+        "text": "Ask Eli for the exception-handling checklist his team uses",
+        "category": "next_action",
+        "target_name": "Eli",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I still need to ask Eli for the exception-handling checklist his team uses.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": ""
+       },
+       {
+        "text": "Await Dana's answer about the application deadline",
+        "category": "waiting",
+        "target_name": "Dana",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I am waiting to hear back from Dana about the application deadline.",
+        "uncertainty": "",
+        "actor": "other",
+        "time_window": ""
+       },
+       {
+        "text": "Update the project section of my resume",
+        "category": "next_action",
+        "target_name": "",
+        "due_date": "2026-12-15",
+        "source_id": "input",
+        "quote": "I will update the project section of my resume by 2026-12-15 so it lists the pilot evaluation work.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": ""
+       },
+       {
+        "text": "Book a time to practice the case study with a classmate",
+        "category": "next_action",
+        "target_name": "",
+        "due_date": null,
+        "source_id": "input",
+        "quote": "I will book a time to practice the case study with a classmate before the end of the term.",
+        "uncertainty": "",
+        "actor": "user",
+        "time_window": "before the end of the term"
+       }
+      ],
+      "complete": true,
+      "warnings": []
+     }
+    }
+   ]
+  }
+ ]
+}

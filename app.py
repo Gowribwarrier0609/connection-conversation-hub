@@ -314,6 +314,322 @@ def call_llm(kind, sources, reference_date):
     raise last_error or Problem("AI result could not be validated. No actions saved.", 502)
 
 
+# ---------------------------------------------------------------------------
+# Long and multi-conversation notes (issue #21, part 1). Nothing in this block is called from mutate() yet:
+# it is built and tested on its own first. A long note is split into sections by its own structure, each
+# section is extracted with call_llm() unchanged, and the proposals are merged into one list.
+# ---------------------------------------------------------------------------
+LONG_NOTE_CHARS = 4000    # a longer note is extracted section by section
+SECTION_CHARS = 3500      # the largest section sent in one request
+MIN_SECTION_CHARS = 600   # a smaller section is joined to its neighbour
+MAX_MERGED_ITEMS = 100    # same as the review and approval limit
+SIMILAR_PROPOSAL = 0.6    # word overlap above which two proposals are reported as possible duplicates
+_MONTH = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+_MONTH_NUMBER = {name: number for number, name in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+_HEADING_MARK = r"^\s*(?:#{1,6}\s*|[-*=]{3,}\s*)?"
+_DATE_HEADING = re.compile(_HEADING_MARK + r"(?:\d{4}-\d{2}-\d{2}|" + _MONTH + r"\.?\s+\d{1,2}(?:st|nd|rd|th)?\b|\d{1,2}(?:st|nd|rd|th)?\s+" + _MONTH + r"\b)", re.I)
+_LABEL_HEADING = re.compile(_HEADING_MARK + r"(?:conversation|call|meeting|chat|coffee chat|informational chat|follow-up call|interview|session)\s*(?:#?\d+\b|[:–—-]|with\b|at\b|about\b)", re.I)
+_FULL_DATES = (
+    (re.compile(r"(\d{4})-(\d{2})-(\d{2})"), "ymd"),
+    (re.compile(r"(" + _MONTH + r")\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})", re.I), "mdy"),
+    (re.compile(r"(\d{1,2})(?:st|nd|rd|th)?\s+(" + _MONTH + r")\.?,?\s+(\d{4})", re.I), "dmy"),
+)
+_FILLER = frozenset(("a", "an", "the", "of", "to", "my", "me", "i", "for", "and", "in", "on", "about", "with", "is", "her", "his", "their", "our"))
+
+
+def needs_sections(text):
+    return len(text) > LONG_NOTE_CHARS
+
+
+def heading_date(line):
+    """The complete date (day, month and year) a heading starts with, or None. 'Nov 3' alone is not complete."""
+    line = re.sub(_HEADING_MARK, "", line, count=1)
+    for pattern, order in _FULL_DATES:
+        found = pattern.match(line)
+        if not found:
+            continue
+        try:
+            if order == "ymd":
+                return dt.date(int(found[1]), int(found[2]), int(found[3]))
+            if order == "mdy":
+                return dt.date(int(found[3]), _MONTH_NUMBER[found[1][:3].lower()], int(found[2]))
+            return dt.date(int(found[3]), _MONTH_NUMBER[found[2][:3].lower()], int(found[1]))
+        except ValueError:
+            return None
+    return None
+
+
+def _is_divider(line):
+    return re.fullmatch(r"\s*[-*=_]{3,}\s*", line) is not None
+
+
+def _heading_starts(text):
+    """Offsets where a conversation section starts: a dated or labelled heading, or the first line after a divider."""
+    starts, position, previous, after_divider = [], 0, None, False
+    for raw in text.split("\n"):
+        line = raw.rstrip("\r")
+        stripped = line.strip()
+        if _is_divider(line):
+            after_divider = True
+        elif stripped:
+            after_gap = previous is None or not previous.strip() or _is_divider(previous)
+            if after_divider:
+                starts.append(position)
+            elif _DATE_HEADING.match(line) and (after_gap or len(stripped) <= 60):
+                starts.append(position)
+            elif _LABEL_HEADING.match(line) and after_gap and len(stripped) <= 80 and stripped[-1] not in ".!?":
+                starts.append(position)
+            after_divider = False
+        previous = line
+        position += len(raw) + 1
+    return starts
+
+
+def _trimmed(text, start, end):
+    chunk = text[start:end]
+    return start + len(chunk) - len(chunk.lstrip()), end - (len(chunk) - len(chunk.rstrip()))
+
+
+def _split_long(text, start, end, budget):
+    """Cut text[start:end] into pieces of at most `budget` characters, preferring blank lines, then sentence ends, then spaces."""
+    pieces = []
+    while end - start > budget:
+        window = text[start:start + budget]
+        cut = None
+        for pattern in ("\n\n", "\n", ". ", "? ", "! ", " "):
+            found = window.rfind(pattern, budget // 2)
+            if found != -1:
+                cut = start + found + len(pattern)
+                break
+        if cut is None:
+            cut = start + budget
+        pieces.append(_trimmed(text, start, cut))
+        start = cut
+    pieces.append(_trimmed(text, start, end))
+    return [(a, b) for a, b in pieces if b > a]
+
+
+def _heading_label(text, start):
+    line = re.sub(_HEADING_MARK, "", text[start:].split("\n", 1)[0].strip(), count=1).strip()
+    return line if len(line) <= 80 else line[:77].rstrip() + "..."
+
+
+def split_note(text, budget=SECTION_CHARS):
+    """Split a note into sections by its own structure (dated or labelled headings, dividers), else by blank-line
+    paragraphs packed up to `budget` characters. Each section is {label, text, start, end, date}; text is exactly
+    text[start:end], so a quote from a section is also an exact quote from the whole note. `date` is the section's
+    own complete date when its heading has one, else None. Every non-blank character falls in exactly one section."""
+    starts = _heading_starts(text)
+    raw = []  # (start, end, label, date)
+    if starts:
+        if text[:starts[0]].strip():
+            raw.append((0, starts[0], "Start of note", None))
+        for a, b in zip(starts, starts[1:] + [len(text)]):
+            raw.append((a, b, _heading_label(text, a), heading_date(text[a:].split("\n", 1)[0])))
+    else:
+        paragraphs = [m.span() for m in re.finditer(r"(?:[^\n]|\n(?!\s*\n))+", text) if m.group().strip()]
+        chunk_start = chunk_end = None
+        chunks = []
+        for a, b in paragraphs:
+            a, b = _trimmed(text, a, b)
+            for a, b in _split_long(text, a, b, budget):
+                if chunk_start is not None and b - chunk_start > budget:
+                    chunks.append((chunk_start, chunk_end))
+                    chunk_start = None
+                chunk_start = a if chunk_start is None else chunk_start
+                chunk_end = b
+        if chunk_start is not None:
+            chunks.append((chunk_start, chunk_end))
+        raw = [(a, b, f"Part {n} of {len(chunks)}", None) for n, (a, b) in enumerate(chunks, 1)]
+    sections = []
+    for a, b, label, date in raw:
+        a, b = _trimmed(text, a, b)
+        if b <= a:
+            continue
+        pieces = _split_long(text, a, b, budget) if b - a > budget else [(a, b)]
+        for number, (pa, pb) in enumerate(pieces, 1):
+            sections.append({"label": label if len(pieces) == 1 else f"{label} (part {number} of {len(pieces)})",
+                             "text": text[pa:pb], "start": pa, "end": pb, "date": date})
+    # Join a very small section to its neighbour when they still fit in one request.
+    joined, carry = [], None
+    for section in sections:
+        if carry is not None:
+            if section["end"] - carry["start"] <= budget:
+                section = {**section, "label": (carry["label"] + " + " + section["label"])[:100], "start": carry["start"],
+                           "date": carry["date"], "text": text[carry["start"]:section["end"]]}
+            else:
+                joined.append(carry)
+            carry = None
+        if len(section["text"]) < MIN_SECTION_CHARS:
+            if joined and section["end"] - joined[-1]["start"] <= budget:
+                last = joined.pop()
+                section = {**last, "label": (last["label"] + " + " + section["label"])[:100], "end": section["end"],
+                           "text": text[last["start"]:section["end"]]}
+            else:
+                carry = section
+                continue
+        joined.append(section)
+    if carry is not None:
+        joined.append(carry)
+    return joined
+
+
+def halve_section(section, minimum=2 * MIN_SECTION_CHARS):
+    """Two halves of a section, cut near the middle at a blank line, sentence end or space; None if it is too small."""
+    text = section["text"]
+    if len(text) < minimum:
+        return None
+    middle, cut = len(text) // 2, None
+    for pattern in ("\n\n", "\n", ". ", "? ", "! ", " "):
+        near = [c for c in (text.rfind(pattern, 0, middle + 1), text.find(pattern, middle)) if c != -1 and abs(c - middle) <= len(text) // 4]  # middle half only: a half is never just a heading
+        if near:
+            cut = min(near, key=lambda c: abs(c - middle)) + len(pattern)
+            break
+    if cut is None or not text[:cut].strip() or not text[cut:].strip():
+        return None
+    halves = []
+    for suffix, a, b in (("first half", 0, cut), ("second half", cut, len(text))):
+        a, b = _trimmed(text, a, b)
+        halves.append({"label": f"{section['label']} ({suffix})", "text": text[a:b], "start": section["start"] + a,
+                       "end": section["start"] + b, "date": section["date"]})
+    return halves
+
+
+def section_reference(section, note_date):
+    """(reference date, where it came from): the section's own complete date unless it is after the note date."""
+    own = section.get("date")
+    if own is None:
+        return note_date, "note"
+    if own.isoformat() <= note_date:
+        return own.isoformat(), "own"
+    return note_date, "after_note"
+
+
+def _similarity(first, second):
+    a = {w for w in re.findall(r"[a-z0-9'-]+", first.casefold()) if w not in _FILLER}
+    b = {w for w in re.findall(r"[a-z0-9'-]+", second.casefold()) if w not in _FILLER}
+    return len(a & b) / len(a | b) if a | b else 0.0
+
+
+def merge_section_items(tagged):
+    """Merge proposals from several sections. `tagged` is [(section label, item), ...] in note order. An exact repeat
+    (same text, target, category, due date and timing) is kept once and credited to every section it came from.
+    Similar proposals from different sections are both kept and reported as possible duplicates. Each kept item gets a
+    'section' label. Returns {items, warnings, capped}."""
+    kept, seen, warnings = [], {}, []
+    for label, original in tagged:
+        item = dict(original)
+        key = (normalized(item["text"]), normalized(item.get("target_name", "")), item.get("category"),
+               item.get("due_date"), normalized(item.get("time_window", "")))
+        if key in seen:
+            if label not in seen[key]["_labels"]:
+                seen[key]["_labels"].append(label)
+            continue
+        item["_labels"] = [label]
+        seen[key] = item
+        kept.append(item)
+    for number, first in enumerate(kept):
+        for second in kept[number + 1:]:
+            if set(first["_labels"]) & set(second["_labels"]):
+                continue
+            if normalized(first.get("target_name", "")) == normalized(second.get("target_name", "")) \
+                    and _similarity(first["text"], second["text"]) >= SIMILAR_PROPOSAL:
+                warnings.append(f"Possible duplicate across sections: \"{first['text']}\" ({first['_labels'][0]}) and "
+                                f"\"{second['text']}\" ({second['_labels'][0]}). Both are kept; untick one if they are the same task.")
+    for item in kept:
+        labels = item.pop("_labels")
+        item["section"] = labels[0] + (f" (also in: {', '.join(labels[1:])})" if len(labels) > 1 else "")
+    capped = len(kept) > MAX_MERGED_ITEMS
+    return {"items": kept[:MAX_MERGED_ITEMS], "warnings": warnings, "capped": capped}
+
+
+def _label_list(labels, shown=3):
+    labels = list(labels)
+    return ", ".join(labels[:shown]) + (f" and {len(labels) - shown} more" if len(labels) > shown else "")
+
+
+def _reason(problem):
+    text = str(problem)
+    if "truncated" in text:
+        return "the response was cut off"
+    return text.split(". ")[0].rstrip(".")
+
+
+def _extract_piece(piece, reference, extra_sources, llm):
+    sources = [{"id": "input", "text": piece["text"], "date": reference}, *extra_sources]
+    try:
+        return llm("extract", sources, reference), None
+    except Problem as exc:
+        return None, exc
+
+
+def extract_in_sections(note, extra_sources=(), llm=None):
+    """Extract a long or multi-conversation note section by section and merge the proposals into one result shaped
+    like call_llm()'s, plus 'sections' (what happened to each request). `note` is {id, text, date}. A truncated
+    section is halved once; a section that still fails is reported and the others are kept. A quota or key error
+    stops the remaining sections. If no section succeeds, the first error is raised. Nothing is saved here."""
+    llm = llm or call_llm
+    sections = split_note(note["text"])
+    started = time.monotonic()
+    tagged, records, warnings, successes = [], [], [], []
+    complete, stop, first_problem = True, False, None
+    undated, after_note = [], []
+    for section in sections:
+        reference, source = section_reference(section, note["date"])
+        if source == "note":
+            undated.append(section["label"])
+        elif source == "after_note":
+            after_note.append(section["label"])
+        if stop:
+            records.append({"label": section["label"], "chars": len(section["text"]), "reference_date": reference,
+                            "date_source": source, "status": "not run", "items": 0})
+            complete = False
+            continue
+        result, problem = _extract_piece(section, reference, extra_sources, llm)
+        pieces = [(section, result, problem)]
+        if problem is not None and "truncated" in str(problem):
+            halves = halve_section(section)
+            if halves:
+                pieces = [(half, *_extract_piece(half, reference, extra_sources, llm)) for half in halves]
+        for piece, result, problem in pieces:
+            record = {"label": piece["label"], "chars": len(piece["text"]), "reference_date": reference,
+                      "date_source": source, "status": "ok", "items": 0}
+            if len(pieces) == 2:
+                record["note"] = "Split in half after a truncated response."
+            if result is not None:
+                successes.append(result)
+                tagged.extend((piece["label"], item) for item in result["items"])
+                record["items"] = len(result["items"])
+                warnings.extend(f"{piece['label']}: {w}" for w in result.get("warnings", []))
+                if result.get("complete", True) is False:
+                    complete = False
+                    warnings.append(f"{piece['label']}: the AI reported this section as incomplete; check for missed items.")
+            else:
+                first_problem = first_problem or problem
+                complete = False
+                record.update(status="failed", message=str(problem))
+                warnings.append(f"{piece['label']}: could not be extracted ({_reason(problem)}). Its proposals are missing; add them manually or try again.")
+                if problem.status in (401, 402, 403, 429):
+                    stop = True
+                    warnings.append(f"Stopped after {piece['label']}: {_reason(problem)}. Later sections were not extracted.")
+            records.append(record)
+    if not successes:
+        raise first_problem or Problem("The note produced no sections to extract.", 400)
+    if undated:
+        warnings.insert(0, f"Relative timing (for example 'tomorrow') in sections without their own full date ({_label_list(undated)}) is read against the note date {note['date']}.")
+    if after_note:
+        warnings.insert(0, f"Sections dated after the note date ({_label_list(after_note)}) were read against the note date {note['date']}.")
+    merged = merge_section_items(tagged)
+    warnings.extend(merged["warnings"])
+    if merged["capped"]:
+        complete = False
+        warnings.append(f"More than {MAX_MERGED_ITEMS} proposals were found; only the first {MAX_MERGED_ITEMS} are shown. Check for missed items.")
+    return {"items": merged["items"], "complete": complete, "warnings": warnings,
+            "model": successes[0].get("model", MODEL), "mode": successes[0].get("mode", "live"),
+            "seconds": round(time.monotonic() - started, 2), "attempts": sum(r.get("attempts", 1) for r in successes),
+            "response_mode": "sectioned", "sections": records}
+
+
 def date_supported(value, quote, reference_date):
     if value is None:
         return True
