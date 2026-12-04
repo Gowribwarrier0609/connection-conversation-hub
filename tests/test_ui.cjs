@@ -91,6 +91,10 @@ module.exports = async function runUIContracts() {
   for(const expected of ['No conversation notes are recorded for this contact. Using contact and company details and your tracker actions.','Including 2 open or waiting actions from your tracker.','Waiting for response · tracker action · from note 2026-11-11 · used by a question','To do · tracker action · not cited'])assert.ok(shown.includes(expected),expected);
   assert.ok(!shown.includes('Using contact and company details only.'));passed.push('suggestions label tracker actions by status and say how many were used');
   shown=await runSuggest([...detailSources,actionSources[2]],oneQuestion,[]);assert.ok(shown.includes('Including 1 open or waiting action from your tracker.'));passed.push('a single action is counted in the singular');
+  const olderSources=[...detailSources,{id:'note:p-9',date:'2026-11-24',text:'Priya said the vendor decision moved to next quarter.'},{id:'note:p-2',date:'2026-07-27',text:'Priya said she would introduce me to her analytics lead after the summer.',reason:'Source of your waiting action: "Wait for Priya to introduce me to her analytics lead"'}];
+  shown=await runSuggest(olderSources,[{question:'Would now be a good time for the introduction?',rationale:'An older note records the offer.',source_id:'note:p-2',quote:'she would introduce me to her analytics lead after the summer'}],[]);
+  assert.ok(shown.includes('Why this older note was included: Source of your waiting action: "Wait for Priya to introduce me to her analytics lead"'));
+  assert.equal(shown.split('Why this older note was included').length-1,1);passed.push('an older note shows why it was included and recent notes show no reason');
   assert.ok(fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8').includes('Include prior conversation history and open actions'));passed.push('the history checkbox mentions open actions');
   fixture.notes=[{id:'saved-note',contact_id:'maya',date:'2026-11-01',text:'Saved synthetic conversation.'}];
   const savedDraft={id:'review-maya',contact_id:'maya',input:{date:'2026-11-01',text:'Saved synthetic conversation.'},result:{items:[],model:'fixture'},review:[

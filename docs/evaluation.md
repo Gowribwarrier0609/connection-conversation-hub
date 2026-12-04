@@ -636,3 +636,45 @@ Automated checks (`tests/test_suggestion_actions.py`, 25 tests): the included an
 | Browser check | Pass (checked by hand by the project lead on 2026-12-04 with `py -3.12 tests/fixture_server.py --with-actions`; Windows 11, Python 3.12.10, Chrome 158; fixture replies, not a live model). The tracker showed the 8 seeded actions. Maya with history: "Including 4 open or waiting actions from your tracker."; three questions cite tracker actions with exact quotes; the outline question does not claim it was sent and the headcount question does not assume a role. "Context used" lists exactly the two waiting actions, the manual thank-you ("added manually") and the to-do example, each marked used or not cited. The done action, Eli's actions and "Email Dana my resume" are absent. |
 
 Limits: the model could still word a question beyond an action's quote; the check is the quote plus the prompt rule, and the live runs are where this would show. A typed target name that is a nickname of the contact is treated as someone else. The earlier part A browser record quotes the old checkbox text "Include prior conversation history", which was correct when it was recorded.
+
+## Issue #22: relevant older notes beyond the newest six
+
+**Retrieval rule.** `contact_context()` still starts with the contact's details and the company's details, then the six newest conversation notes, then the contact's open and waiting actions (#6 part B). New: when the contact has more than six conversation notes, up to three older notes are added, in this order, while the note text stays within 12,000 characters in total (the newest six are always kept):
+
+1. **Rule A, the source of an open or waiting action.** Waiting threads first. Shown as: Source of your waiting action: "...".
+2. **Rule B, shared words.** An older note that shares at least three distinctive words (four or more letters, not common words, not the contact's own name) with the newest two notes or the open and waiting actions. Highest overlap first, newest first on a tie. Shown as: Shares the words ... with your recent notes or open actions.
+
+With six or fewer notes nothing changes (checked for Priya with exactly six notes and for every seeded contact). The source-id and exact-quote rules are untouched: an older note is just another source with its own `note:<id>`. Each added note has a `reason` that the browser shows under "Context used" ("Why this older note was included: ..."); it is removed from the sources before they are sent to the model, and a test checks that the request contains neither the field nor its wording. No embeddings, vector search or training.
+
+**Privacy decision.** Other contacts at the same company are **excluded**, as before: no note or action of a colleague is used, even if its words match. A colleague option, with its own consent and design, is a possible follow-up and is not part of this change.
+
+**Paired fictional case.** The fictional contact Priya Nair (Northstar, the same company as Maya, so Maya's notes are there to prove isolation) has nine notes and one waiting action. She exists only in `tests/fixture_server.py` (flag `--with-long-history`) and in the tests, never in `data/synthetic_seed.json`. The three older notes are: an offer of an introduction to her analytics lead, with no date agreed (the waiting action came from it); a promise to share a pilot report template, with no date set and no tracker action; and an unrelated note about conference travel. The cases are `long-history-baseline` (newest six notes only) and `long-history-retrieval` (new rule) in [suggestion cases](../data/suggestion_cases.json).
+
+**Fixture results** (hand-written stand-in replies, not a live model; the relevance judgement is the author's reading):
+
+| Measure | Baseline (newest six notes + actions) | New rule |
+| --- | --- | --- |
+| Sources sent (notes / all) | 6 / 9 | 8 / 11 |
+| Note text sent (characters) | 557 | 799 |
+| Older note behind the waiting action shown | No: only its short quote, through the action | Yes, with the reason |
+| Older promise with no tracker action (template) surfaced | No | Yes, with the shared words |
+| Unrelated old note (conference travel) included | No | No |
+| Colleague (Maya, Eli) notes included | No | No |
+| Questions about an old promise | 1 (via the action only) | 2 |
+| Every quote an exact excerpt of its cited source | Yes (3 of 3) | Yes (3 of 3) |
+| Warnings raised | 0 | 0 |
+| Questions that claim an offer was carried out | 0 | 0 |
+| Relevance (author's reading) | The vendor and report questions are relevant; the introduction question rests on the action alone | The two old promises are asked about with their date gaps ("no date agreed", "no date set"); the third question is recent and relevant |
+
+**Live results: Not run.** No provider key has been used for #22, so nothing here says how a real model uses the added notes, whether it asks about them well, or what they add to token use or cost (the character counts above are the only size evidence).
+
+| Criterion | Status |
+| --- | --- |
+| 1. A retrieval rule that keeps the source-id and exact-quote rules, with a "context used" list | Pass (automated and fixture: `tests/test_older_notes.py`, `tests/test_ui.cjs`); the list shows the reason for each older note |
+| 2. Compared with the latest-six baseline on paired fictional cases, fixture and live separate | Fixture: recorded above. Live: Not run |
+| 3. Unrelated contacts' content stays out and privacy rules are unchanged | Pass (automated: a matching note of a colleague is never retrieved; the reason is never sent to the model) |
+| Browser check | Not yet run on this branch |
+
+**Limits.** The word match is crude: it has no stemming ("report" and "reporting" differ), so related notes can be missed and an unrelated note that shares three words can be added. The rule that an action's source note is used only helps when the user approved that action. Three older notes and 12,000 characters are first guesses, not tuned values. A long note budget is counted in characters, not tokens. The reason wording is templated and states only what the rule did, not that the note is relevant. Possible overlap on merge: #43 (rating buttons on the same suggestion cards) and #52 (this branch is stacked on #6 part B).
+
+Drafted with assistance from Claude (Anthropic), under the direction of the project author. The relevance reading above is the drafter's, not an independent rating.
