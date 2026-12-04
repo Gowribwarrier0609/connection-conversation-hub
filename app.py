@@ -29,10 +29,12 @@ ACTORS = ("user", "other", "unclear")
 # Optional on input so older saved drafts and provider responses without them still validate.
 OPTIONAL_EXTRACT_FIELDS = {"actor", "time_window"}
 # Wording that signals a future, tentative or conditional promise (used only to warn, never to decide).
+FUTURE_PROMISE = re.compile(r"\b(will|won't|shall|going to|promised|plans? to|would|might|may|if|once|unless)\b|'ll\b", re.I)
 # Wording that claims a past hire or hiring result (used only to flag a suggestion whose source does not say it).
 PAST_HIRE_CLAIM = re.compile(r"\b(hired|successful(?:ly)? hir\w+|past hires?|previous hires?|new hires?|hiring success)\b", re.I)
+# Suggestions shown per request, and the most a reply may contain before it is rejected as runaway output.
 MAX_SUGGESTIONS = 3
-FUTURE_PROMISE = re.compile(r"\b(will|won't|shall|going to|promised|plans? to|would|might|may|if|once|unless)\b|'ll\b", re.I)
+MAX_SUGGESTION_REPLY = 5
 
 
 class Problem(Exception):
@@ -357,14 +359,16 @@ def item_warnings(items):
 
 def validate_output(kind, result, sources, reference_date=None):
     expected_root = {"items", "complete", "warnings"} if kind == "extract" else {"items"}
-    if not isinstance(result, dict) or set(result) != expected_root or not isinstance(result["items"], list) or len(result["items"]) > (40 if kind == "extract" else MAX_SUGGESTIONS):
+    if not isinstance(result, dict) or set(result) != expected_root or not isinstance(result["items"], list) or len(result["items"]) > (40 if kind == "extract" else MAX_SUGGESTION_REPLY):
         raise Problem("AI result failed structural validation. No actions saved.", 502)
     if kind == "extract" and (type(result["complete"]) is not bool or not isinstance(result["warnings"], list) or any(not isinstance(w,str) for w in result["warnings"])):
         raise Problem("AI completeness metadata invalid.", 502)
     source_map = {s["id"]: s["text"] for s in sources}
     expected = set(schema_for(kind)["properties"]["items"]["items"]["properties"])
     optional = OPTIONAL_EXTRACT_FIELDS if kind == "extract" else set()
-    for item in result["items"]:
+    # A suggestion reply may overshoot the three asked for: keep the first three and drop the rest without examining them.
+    items = result["items"][:MAX_SUGGESTIONS] if kind == "suggest" else result["items"]
+    for item in items:
         if not isinstance(item, dict) or not (expected - optional) <= set(item) <= expected:
             raise Problem("AI item failed structural validation. No actions saved.", 502)
         source_id, quote = item["source_id"], item["quote"]
@@ -398,7 +402,7 @@ def validate_output(kind, result, sources, reference_date=None):
             claim = PAST_HIRE_CLAIM.search(question + " " + item["rationale"])
             if claim and not PAST_HIRE_CLAIM.search(source_map[source_id]):
                 item["_past_hire_claim"] = True  # flag for review; the question itself is not rejected
-    return result["items"]
+    return items
 
 
 def bounded_int(value, default):

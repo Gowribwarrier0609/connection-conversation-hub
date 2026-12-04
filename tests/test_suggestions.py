@@ -120,11 +120,47 @@ class SuggestionTests(unittest.TestCase):
         with self.assertRaises(app.Problem):
             self.check([wrong])
 
-    def test_more_than_three_questions_is_rejected(self):
-        items = [self.question(f"Question {i}?", "Reason.") for i in range(4)]
+    def test_four_or_five_valid_suggestions_return_the_first_three(self):
+        for count in (4, 5):
+            items = [self.question(f"Question {i}?", "Reason.") for i in range(count)]
+            kept = self.check(items)
+            self.assertEqual([k["question"] for k in kept], ["Question 0?", "Question 1?", "Question 2?"], count)
+
+    def test_suggestions_beyond_the_third_are_dropped_without_being_examined(self):
+        items = [self.question(f"Question {i}?", "Reason.") for i in range(3)]
+        items.append(self.question("Fourth?", "Reason.", source_id="note:missing", quote="not in any source"))
+        items.append({"question": "Not even an object"})
+        self.assertEqual(len(self.check(items)), 3)
+
+    def test_a_problem_inside_the_first_three_is_still_rejected(self):
+        items = [self.question("One?", "Reason."), self.question("Two?", "Reason.", quote="not in the source"), self.question("Three?", "Reason.")]
         with self.assertRaises(app.Problem):
             self.check(items)
-        self.assertEqual(len(self.check(items[:3])), 3)
+
+    def test_runaway_output_is_still_rejected(self):
+        self.assertEqual(app.MAX_SUGGESTION_REPLY, 5)
+        items = [self.question(f"Question {i}?", "Reason.") for i in range(app.MAX_SUGGESTION_REPLY + 1)]
+        with self.assertRaises(app.Problem):
+            self.check(items)
+        self.assertEqual(len(self.check(items[:app.MAX_SUGGESTION_REPLY])), app.MAX_SUGGESTIONS)
+
+    def test_an_overshooting_reply_is_not_retried_and_the_user_gets_three_questions(self):
+        import io
+        import json
+        replies = [self.question(f"Question {i}?", "Reason.") for i in range(5)]
+        envelope = {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps({"items": replies})}}]}
+        calls = []
+
+        def fake_urlopen(request, timeout=None):
+            calls.append(request)
+            return io.BytesIO(json.dumps(envelope).encode())
+
+        with patch.dict(app.os.environ, {"OPENROUTER_API_KEY": "test-only"}), patch.object(app.urllib.request, "urlopen", fake_urlopen):
+            result = app.call_llm("suggest", self.sources(history=False), "2026-12-01")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(result["attempts"], 1)
+        self.assertEqual(len(result["items"]), 3)
+        self.assertEqual(result["warnings"], [])
 
     def test_prompt_states_the_preference_rule_and_the_cap(self):
         envelope = {"choices": [{"finish_reason": "stop", "message": {"content": '{"items": []}'}}]}
