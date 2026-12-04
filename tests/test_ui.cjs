@@ -24,7 +24,9 @@ module.exports = async function runUIContracts() {
       {id:2,text:'Await query response',company_id:'c',company_name:'Cedar',target_contact_id:'samira',target_name:'Samira',source_contact_name:'Samira',status:'waiting',due_date:null,evidence:'Asked',source_note:'Asked',source_date:'2026-11-02'}]};
   let suggestionResolve, failStatus=false, confirmResult=true, failExtraction=false, failSave=false;
   const captureRequests=[];
+  const timers=[];let suggestDateReply=async()=>({suggestion:null});
   const fetch=async(url,options)=>{
+    if(url==='/api/suggest-date')return {ok:true,json:async()=>await suggestDateReply(JSON.parse(options.body))};
     if(url.startsWith('/api/state'))return {ok:true,json:async()=>structuredClone(fixture)};
     if(url==='/api/suggest')return await new Promise(resolve=>suggestionResolve=resolve);
     if(url==='/api/action-status'){
@@ -56,7 +58,7 @@ module.exports = async function runUIContracts() {
     }
     throw Error('Unexpected mocked request '+url);
   };
-  const makeContext=()=>vm.createContext({document:{getElementById:get,createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})},window:{addEventListener(){}},fetch,structuredClone,confirm:()=>confirmResult,console});
+  const makeContext=()=>vm.createContext({document:{getElementById:get,createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})},window:{addEventListener(){}},setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout:id=>{if(id)timers[id-1]=null;},fetch,structuredClone,confirm:()=>confirmResult,console});
   const context=makeContext();
   new vm.Script(fs.readFileSync(path.join(__dirname,'../static/app.js'),'utf8')).runInContext(context);
   await new Promise(resolve=>setImmediate(resolve));
@@ -275,6 +277,46 @@ module.exports = async function runUIContracts() {
   assert.match(html,/>Add an action manually<\/button>/);assert.match(html,/id="load-example"[^>]*>Try an example/);
   assert.doesNotMatch(html,/Extract follow-up actions|Load synthetic example|Save note without AI/);
   passed.push('real HTML has agreed capture labels and no overlapping legacy labels');
+  {
+  // Issue #20, PR #37 review: a date suggestion about an earlier timing phrase can never be accepted.
+  const suggestion=(date,phrase)=>({date,rule:'next_month',phrase,explanation:'next month = one month after the conversation date (2026-11-02)'});
+  context.suggestionDraft={id:'suggestion-review',contact_id:'maya',input:{date:'2026-11-02',text:'I will send it next month.'},result:{items:[],complete:true,mode:'fixture'},review:[
+    {index:null,text:'Send outline',selected:true,company_id:'n',target_contact_id:'maya',target_name:'Maya',status:'open',due_date:null,time_window:'next month',suggestion:suggestion('2026-12-02','next month')}]};
+  vm.runInContext('showReview(suggestionDraft)',context);
+  const suggestCard=()=>get('review').children.find(el=>el.className==='item');
+  const field=label=>suggestCard().children.find(el=>el.textContent===label).children[0];
+  const timingField=()=>field('Timing as written (optional; keep the date blank if no exact day was agreed)');
+  const dueField=()=>field('Due / follow-up date (optional, user reviewed)');
+  const suggestionBox=()=>suggestCard().children.find(el=>el.className==='suggestion small');
+  const useButton=()=>(suggestionBox().children||[]).find(el=>el.textContent==='Use this date');
+  const editTiming=async text=>{timingField().value=text;await timingField().fire('input');};
+  const dueDate=()=>vm.runInContext('reviewRows[0].due_date',context);
+  assert.equal(suggestionBox().hidden,false);assert.match(textOf(suggestionBox()),/2026-12-02/);assert.ok(useButton());assert.equal(dueDate(),null);
+  passed.push('date suggestion is shown but the due date stays empty until accepted');
+  const oldButton=useButton();
+  await editTiming('sometime');
+  assert.equal(suggestionBox().hidden,true);assert.equal(useButton(),undefined);
+  await oldButton.fire('click');
+  assert.equal(dueDate(),null);assert.equal(dueField().value,'');
+  passed.push('editing the timing withdraws the old suggestion at once and a stale button does nothing');
+  await timers.filter(Boolean).at(-1)();
+  assert.equal(suggestionBox().hidden,true);assert.equal(dueDate(),null);
+  passed.push('a no-rule phrase leaves no suggestion and no date after recalculation');
+  let release;
+  suggestDateReply=body=>body.time_window==='in two weeks'
+    ?new Promise(resolve=>{release=()=>resolve({suggestion:suggestion('2026-11-16','in two weeks')});})
+    :Promise.resolve({suggestion:suggestion('2026-12-23','before Christmas')});
+  await editTiming('in two weeks');const firstRequest=timers.filter(Boolean).at(-1)();
+  await editTiming('before Christmas');await timers.filter(Boolean).at(-1)();
+  release();await firstRequest;
+  assert.match(textOf(suggestionBox()),/2026-12-23/);assert.doesNotMatch(textOf(suggestionBox()),/2026-11-16/);
+  passed.push('a late response for an older timing phrase is ignored');
+  await useButton().fire('click');
+  assert.equal(dueDate(),'2026-12-23');assert.equal(dueField().value,'2026-12-23');
+  await editTiming('sometime');
+  assert.equal(dueDate(),'2026-12-23');assert.equal(dueField().value,'2026-12-23');assert.equal(suggestionBox().hidden,true);
+  passed.push('a date the user already accepted is kept when the timing text is edited');
+  }
   return {passed:passed.length,checks:passed,scope:'Isolated mocked DOM contracts, not browser rendering or live inference.'};
 };
 
