@@ -136,6 +136,46 @@ def optional_text(value, limit, label):
     return value.strip()
 
 
+def priority_value(value):
+    if type(value) is not int or value not in (1, 2, 3):
+        raise Problem("Priority must be 1, 2 or 3 (1 is your highest).")
+    return value
+
+
+def deadline_value(value):
+    return None if value in (None, "") else date_value(value)
+
+
+def contact_form(body):
+    """Validated contact fields from a form (issue #38)."""
+    return (text_value(body.get("name"), 200), optional_text(body.get("role"), 200, "Role"),
+            optional_text(body.get("context"), 2000, "Context"))
+
+
+def company_form(body):
+    return (text_value(body.get("name"), 200), priority_value(body.get("priority")),
+            deadline_value(body.get("deadline")), optional_text(body.get("context"), 2000, "Context"))
+
+
+def same_name(db, table, name, exclude_id=None):
+    """Rows whose name matches exactly, ignoring case and extra spaces, in any company."""
+    return [dict(r) for r in db.execute(f"SELECT * FROM {table}") if r["id"] != exclude_id and normalized(r["name"]) == normalized(name)]
+
+
+def duplicate_prompt(db, table, name, body, label):
+    """None if the name is free or the user has said it is a different entry; otherwise what the user must decide."""
+    found = same_name(db, table, name)
+    if not found:
+        return None
+    if body.get("confirm_new") is True:
+        raise Problem(f"A {label} named exactly \"{name}\" already exists. Add a detail to the name so they can be told apart, "
+                      f"for example \"{name} (Cedar Impact)\".", 409)
+    names = {c["id"]: c["name"] for c in db.execute("SELECT id,name FROM companies")}
+    return {"created": False, "needs_decision": "duplicate_name", "kind": label, "existing": [
+        {"id": r["id"], "name": r["name"], "role": r.get("role"), "company_id": r.get("company_id"),
+         "company_name": names.get(r.get("company_id"))} for r in found]}
+
+
 def contact_context(db, contact_id, history=True):
     c = db.execute("SELECT * FROM contacts WHERE id=?", (contact_id,)).fetchone()
     if not c:
@@ -482,6 +522,47 @@ def state(deadline_days=14, stale_days=30):
                 "ai_ready": bool(os.environ.get("OPENROUTER_API_KEY")), "model": MODEL, "today": dt.date.today().isoformat(), "token": TOKEN}
 
 
+def manage_people(path, body):
+    """Add or edit a contact or company (issue #38). Only on an explicit request; never touches notes, drafts or actions."""
+    with connect() as db:
+        if path == "/api/contact/create":
+            name, role, context = contact_form(body)
+            company_id = body.get("company_id")
+            if not isinstance(company_id, str) or not db.execute("SELECT 1 FROM companies WHERE id=?", (company_id,)).fetchone():
+                raise Problem("Choose an existing company for the contact.")
+            prompt = duplicate_prompt(db, "contacts", name, body, "contact")
+            if prompt:
+                return prompt
+            contact_id = "user-" + secrets.token_urlsafe(12)
+            db.execute("INSERT INTO contacts VALUES(?,?,?,?,?)", (contact_id, company_id, name, role, context))
+            return {"created": True, "contact": dict(db.execute("SELECT * FROM contacts WHERE id=?", (contact_id,)).fetchone())}
+        if path == "/api/contact/update":
+            contact = source_contact(db, body.get("contact_id"))
+            name, role, context = contact_form(body)
+            if "company_id" in body and body["company_id"] != contact["company_id"]:
+                raise Problem("Moving a contact to another company is not available yet.")
+            if same_name(db, "contacts", name, contact["id"]):
+                raise Problem(f"Another contact is already named exactly \"{name}\". Add a detail so they can be told apart.", 409)
+            db.execute("UPDATE contacts SET name=?, role=?, context=? WHERE id=?", (name, role, context, contact["id"]))
+            return {"updated": True, "contact": dict(db.execute("SELECT * FROM contacts WHERE id=?", (contact["id"],)).fetchone())}
+        if path == "/api/company/create":
+            name, priority, deadline, context = company_form(body)
+            prompt = duplicate_prompt(db, "companies", name, body, "company")
+            if prompt:
+                return prompt
+            company_id = "user-" + secrets.token_urlsafe(12)
+            db.execute("INSERT INTO companies VALUES(?,?,?,?,?)", (company_id, name, priority, context, deadline))
+            return {"created": True, "company": dict(db.execute("SELECT * FROM companies WHERE id=?", (company_id,)).fetchone())}
+        company = db.execute("SELECT * FROM companies WHERE id=?", (body.get("company_id"),)).fetchone()
+        if not company:
+            raise Problem("Company not found.", 404)
+        name, priority, deadline, context = company_form(body)
+        if same_name(db, "companies", name, company["id"]):
+            raise Problem(f"Another company is already named exactly \"{name}\". Add a detail so they can be told apart.", 409)
+        db.execute("UPDATE companies SET name=?, priority=?, context=?, deadline=? WHERE id=?", (name, priority, context, deadline, company["id"]))
+        return {"updated": True, "company": dict(db.execute("SELECT * FROM companies WHERE id=?", (company["id"],)).fetchone())}
+
+
 def mutate(path, body):
     contact_id = body.get("contact_id")
     if path in ("/api/extract", "/api/save-note", "/api/manual-draft"):
@@ -502,6 +583,8 @@ def mutate(path, body):
                        "manual_only": path == "/api/manual-draft" and note["text"] == "Manual action entry (user created)."}
             db.execute("INSERT INTO drafts VALUES(?,?,?,?)", (draft_id, contact_id, json.dumps(payload), "pending"))
             return {**result, "draft_id": draft_id, "draft": draft_view(db, db.execute("SELECT * FROM drafts WHERE id=?", (draft_id,)).fetchone())}
+    if path in ("/api/contact/create", "/api/contact/update", "/api/company/create", "/api/company/update"):
+        return manage_people(path, body)
     if path == "/api/suggest-date":
         # Live recompute while the user edits the timing text; nothing is saved.
         return {"suggestion": suggest_due_date(body.get("time_window"), date_value(body.get("date"), nullable=False))}
