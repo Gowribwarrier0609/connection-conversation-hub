@@ -224,8 +224,8 @@ class SeedDateTests(unittest.TestCase):
             with self.subTest(day=day.isoformat()):
                 self.launch(day, name=day.isoformat())
                 flags = self.flags(day)
-                self.assertIn("Deadline in 7 days · no recorded conversation", flags["harbor"])
-                self.assertIn("Deadline in 4 days · no recorded conversation", flags["orbit"])
+                self.assertIn("Application deadline in 7 days; no conversation saved yet", flags["harbor"])
+                self.assertIn("Application deadline in 4 days; no conversation saved yet", flags["orbit"])
 
     def test_existing_database_is_not_rewritten_on_a_later_launch(self):
         self.launch(dt.date(2026, 11, 29))
