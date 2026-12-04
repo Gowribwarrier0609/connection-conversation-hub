@@ -13,6 +13,7 @@ import ssl
 import time
 import urllib.error
 import urllib.request
+from due_suggestions import suggest_due_date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = Path(__file__).resolve().parent
@@ -152,13 +153,13 @@ def contact_context(db, contact_id, history=True):
 def attention(company, dates, today, deadline_days=14, stale_days=30):
     reasons = []
     if not dates and company["priority"] == 1:
-        reasons.append("Priority 1 · no recorded conversation")
+        reasons.append("Your priority is 1; no conversation saved yet")
     if company["deadline"]:
         delta = (dt.date.fromisoformat(company["deadline"]) - today).days
         if not dates and 0 <= delta <= deadline_days:
-            reasons.append(f"Deadline in {delta} days · no recorded conversation")
+            reasons.append(f"Application deadline in {delta} days; no conversation saved yet")
     if dates and (today - max(dt.date.fromisoformat(d) for d in dates)).days > stale_days:
-        reasons.append(f"No recorded interaction for more than {stale_days} days")
+        reasons.append(f"Latest saved conversation was more than {stale_days} days ago")
     return reasons
 
 
@@ -391,7 +392,7 @@ def bounded_int(value, default):
             raise ValueError()
         return n
     except (ValueError, TypeError):
-        raise Problem("Alert windows must be whole numbers between 1 and 365 days.")
+        raise Problem("Reminder settings must be whole numbers between 1 and 365 days.")
 
 
 def normalized(value):
@@ -458,6 +459,8 @@ def draft_view(db, draft):
         if type(index) is int and 0 <= index < len(payload["result"]["items"]):
             for key, value in review_extras(payload["result"]["items"][index]).items():
                 row.setdefault(key, value)
+        # Issue #20: a proposal only. Recomputed from the timing text and note date, never stored or saved as a due date.
+        row["suggestion"] = suggest_due_date(row.get("time_window", ""), payload["input"].get("date"))
     return {"id": draft["id"], "contact_id": draft["contact_id"], "input": payload["input"],
             "result": payload["result"], "review": review}
 
@@ -500,6 +503,9 @@ def mutate(path, body):
                        "manual_only": path == "/api/manual-draft" and note["text"] == "Manual action entry (user created)."}
             db.execute("INSERT INTO drafts VALUES(?,?,?,?)", (draft_id, contact_id, json.dumps(payload), "pending"))
             return {**result, "draft_id": draft_id, "draft": draft_view(db, db.execute("SELECT * FROM drafts WHERE id=?", (draft_id,)).fetchone())}
+    if path == "/api/suggest-date":
+        # Live recompute while the user edits the timing text; nothing is saved.
+        return {"suggestion": suggest_due_date(body.get("time_window"), date_value(body.get("date"), nullable=False))}
     if path == "/api/suggest":
         with connect() as db:
             sources = contact_context(db, contact_id, body.get("history", True) is not False)
@@ -527,7 +533,7 @@ def mutate(path, body):
             if not isinstance(items, list) or len(items) > 100 or any(not isinstance(i, dict) for i in items):
                 raise Problem("Invalid review items; maximum 100 per review.")
             if path == "/api/draft/save":
-                payload["review"] = items
+                payload["review"] = [{k: v for k, v in i.items() if k != "suggestion"} for i in items]
                 db.execute("UPDATE drafts SET payload=? WHERE id=?", (json.dumps(payload), draft["id"]))
                 return {"saved": True}
             source = source_contact(db, draft["contact_id"])
