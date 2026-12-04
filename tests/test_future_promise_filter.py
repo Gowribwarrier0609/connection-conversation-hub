@@ -50,6 +50,13 @@ class FutureWordingFilterTests(unittest.TestCase):
                 self.assertIn("future or conditional promise", row["uncertainty"])
                 self.assertEqual(out["filtered_completed"], 0)
 
+    def test_past_regret_with_should_have_is_not_kept(self):
+        for quote in ["I probably should have emailed Maya sooner.", "She could have replied earlier."]:
+            with self.subTest(quote=quote):
+                out = self.extract(quote, [completed(quote)])
+                self.assertEqual(out["draft"]["review"], [])
+                self.assertEqual(out["filtered_completed"], 1)
+
     def test_plain_completed_items_are_still_removed_and_counted(self):
         text = "I thanked Maya. Maya answered my question about the AI team. Maya sent the deck yesterday."
         items = [completed("I thanked Maya."), completed("Maya answered my question about the AI team."),

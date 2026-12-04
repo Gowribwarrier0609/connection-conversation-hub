@@ -33,7 +33,7 @@ OPTIONAL_EXTRACT_FIELDS = {"actor", "time_window"}
 # a kept item is shown unselected for the user to reject, while a dropped one is lost without a trace (#50).
 FUTURE_PROMISE = re.compile(
     r"\b(will|won't|shall|going to|gonna|promised|plans?|planning|intends?|intending|hopes?|hoping|expects?|expecting"
-    r"|wants? to|would|could|should|might|may|if|once|unless)\b|'(?:ll|d)\b", re.I)
+    r"|wants? to|would|might|may|if|once|unless)\b|\b(?:could|should)\b(?! have)|'(?:ll|d)\b", re.I)
 # Wording that claims a past hire or hiring result (used only to flag a suggestion whose source does not say it).
 PAST_HIRE_CLAIM = re.compile(r"\b(hired|successful(?:ly)? hir\w+|past hires?|previous hires?|new hires?|hiring success)\b", re.I)
 # Suggestions shown per request, and the most a reply may contain before it is rejected as runaway output.

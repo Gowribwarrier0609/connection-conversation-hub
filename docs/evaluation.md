@@ -611,7 +611,7 @@ December 4, 2026. #41's filter keeps a `completed_context` item only when the fu
 
 The two extra misses under the merged filter are `n08-identity-clash` runs 2 and 3. The broader wording recovers both and removes none of the others.
 
-**Change.** The wording now also covers `'d`, intend(s), hope(s)/hoping, gonna, expect(s), want(s) to, could and should. It errs towards keeping: a kept item shows unselected with the existing warning, while a dropped item is lost silently. The count of removed items is returned as `filtered_completed` (a number only, never content) with the draft, and `evaluate_extraction.py` records it per run and prints the total.
+**Change.** The wording now also covers `'d`, intend(s), hope(s)/hoping, gonna, expect(s), want(s) to, could and should (but not "should have" or "could have", which are past regrets; a static check of every evaluation and guard note sentence found this the only false keep). It errs towards keeping: a kept item shows unselected with the existing warning, while a dropped item is lost silently. The count of removed items is returned as `filtered_completed` (a number only, never content) with the draft, and `evaluate_extraction.py` records it per run and prints the total.
 
 **Cost of the broader wording.** In the saved runs, the only completed items it newly keeps are those two `n08` quotes; no other completed item was kept. That is one set of 96 responses from one model, not a bound on live behaviour.
 
