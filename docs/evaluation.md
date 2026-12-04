@@ -363,6 +363,82 @@ as part of this implementation. Keep #23 guidance changes separate.
 
 Drafted with assistance from Codex (OpenAI), under the direction of the project author.
 
+
+## Issue #23: first-use guidance and company reminders
+
+December 2, 2026. Branch `feature/23-in-app-guidance`, based on main `177e0aa`
+(PR #33 merged). The workspace now explains save → suggest/manual entry → review
+→ approve → track. Empty notes, reviews, suggestions and tracker states explain
+what to do next. Company reminders use plain-language labels and reasons, with
+explicit explanations of the deadline and conversation-gap conditions. The
+thresholds, defaults, approval flow and filtering behavior are unchanged. README
+“How to use the Hub” matches the new labels. Settings are page-local, not stored.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| Python suite | Pass: 63 tests | `python3 -m unittest discover -s tests -v`, Python 3.15.2; existing SQLite ResourceWarnings remain |
+| UI contracts | Pass: 34 checks | Existing `tests/test_ui.cjs` through Node REPL; mocked DOM, not browser rendering |
+| HTTP acceptance | Pass: 9 checks | Existing `python3 http_acceptance.py`; synthetic temporary database and mocked AI |
+| Reminder conditions | Pass: 864 combinations | Priorities 1–3, absent/past/current/future deadlines, absent/recent/old conversations, thresholds 1/14/30/365; number of reminders matches unchanged conditions |
+| Browser acceptance | Pass (project-lead report) | Gowri: Chrome on macOS, fixture server at `37f9d44`, synthetic data; six checks listed below |
+| First-time teammate walkthrough | Not tested | A teammate who has not used the app must complete the task; no invitation sent and no observations supplied yet |
+
+### Verification after resolving the main merge
+
+December 3, 2026: merged main `dec51b8` into the #23 branch, retaining both
+this section and the #13 setup/test-cleanup section. On the combined working tree,
+`python3 -m unittest discover -s tests -v` passes 89 tests (Python 3.15.2),
+the unchanged mocked-DOM UI suite passes 34 checks, and `python3 http_acceptance.py`
+passes 9 checks with synthetic data and mocked AI. No live inference was run.
+The earlier 63-test result above describes the original implementation.
+
+### Browser results supplied by the project lead
+
+[Gowri’s PR #34 comment](https://github.com/Gowribwarrier0609/connection-conversation-hub/pull/34#issuecomment-7365527143)
+reports the following six checks passed on Chrome/macOS with synthetic data and
+the fixture server at `37f9d44`. These are attributed to her testing, not a new
+agent-operated browser run or a first-time teammate walkthrough.
+
+| Browser check | Result |
+| --- | --- |
+| Guide box and link | Pass |
+| Empty states | Pass |
+| Reminder labels/defaults and apply/reject messages | Pass |
+| Plain-language reasons, including upcoming deadlines and time since the latest saved conversation | Pass |
+| Tracker empty state and Clear filters messages | Pass |
+| Narrow-window layout and keyboard navigation | Pass |
+
+### First-time teammate walkthrough (not yet performed)
+
+The checklist below remains pending for a teammate who has not used the app.
+Gowri’s browser checks do not establish where a first-time user hesitates.
+
+Use synthetic data in a separate fixture-server instance. Record browser/OS,
+revision, fixture mode, observer and participant. Tell the participant the goal
+below without explaining the controls or asking them to read the README. An
+observer may supply an exact note from `data/heldout_cases.json` because the
+fixture server only recognizes those notes. Fixture topics are unavailable;
+manual capture and the reminder panel can still be checked without live AI.
+
+Goal: save a dated conversation, turn one proposal into an approved action, find
+it again, and explain why a company is highlighted. Ask the participant to think
+aloud. Record each hesitation, the words or control that caused it, any help
+needed, and suggested wording. Do not label the walkthrough Pass before it occurs.
+
+| Step | Expected result / question | Result | Hesitation / help needed |
+| --- | --- | --- | --- |
+| First use | Can they find the starting point and explain that saving does not call AI or create actions? | Not tested | Pending |
+| Save and reopen | Save a dated synthetic note, reload, select its contact and open it; date/text persist. | Not tested | Pending |
+| Review and approve | Request fixture follow-ups, edit one, exclude others, approve; only selected items appear. Can they identify the approval step? | Not tested | Pending |
+| Empty states and filters | Before approval, tracker explains the next step. After approval, a nonmatching search explains Clear filters; clearing restores items. | Not tested | Pending |
+| Manual path | Add an action manually and approve it without an AI request. | Not tested | Pending |
+| Company reminders | Can they explain priority/no conversation, upcoming deadline/no conversation, and time since latest conversation? Do they understand these are recorded activity, not relationship ratings? | Not tested | Pending |
+| Settings | Change both thresholds, apply, and check reminders; tracker filters stay unchanged. Values outside 1–365 are rejected. | Not tested | Pending |
+| Layout and keyboard | Check desktop/narrow viewport and keyboard navigation: labels/help remain readable, controls and tracker remain usable. | Not tested | Pending |
+
+Codex implemented the guidance and ran the automated checks. Drafted with
+assistance from Codex (OpenAI), under the direction of the project author.
+
 ## Issue #13: Windows setup and test temp-database cleanup
 
 **Failure reproduced** on Windows 11 with Python 3.12.10 (`py -3.12`), before the fix, on `main`: `py -3.12 -m unittest discover -s tests -v` ran 87 tests and 45 errored (46 on a second run; the count varies with garbage-collection timing). Every error was in `tearDown`, when `TemporaryDirectory.cleanup()` could not delete the database: `PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: '...	est.sqlite3'` (2 of them on the migration backup file under `backups\`). 19 were in `test_app`, 26 in `test_repairs`. The assertions themselves passed. `py -3.12 http_acceptance.py` exited 1 with the same error on `http.sqlite3` and wrote no results file; with cleanup forced it passed its checks.
@@ -431,3 +507,46 @@ Earlier "SQLite ResourceWarnings remain (#13)" entries above are historical reco
 
 The raw responses stay local and uncommitted.
 
+
+## Issue #6: grounded conversation topics (part A: paired cases, grounding checks, visible context)
+
+**Scope of part A.** Paired fictional cases for Maya Chen ([suggestion cases](../data/suggestion_cases.json)), a prompt rule that a hiring preference is never a past hire, a limit of three questions shown (the prompt asks for three; if a reply overshoots with four or five, the first three are kept and the rest dropped without an error, and only a reply of more than five is rejected as runaway output), a review flag when a rationale claims a past hire or hiring result its source does not state, and a context display. The suggestion panel now labels each source (contact details, company details, conversation note with date), marks whether a question used it, and says "No conversation history is recorded for this contact. Using contact and company details only." or "History is off. Using contact and company details only." Open and waiting actions as sources, a conversation purpose, question variety and "do not raise" topics are separate parts.
+
+**What informs a contact with no history:** the contact's role and details and the company's details, nothing else. Other contacts' notes are never included, with history on or off. The UI now says so.
+
+**Results are fixture, not live.** The replies below are hand-written stand-ins (`tests/fixture_server.py`, `tests/test_suggestions.py`) passed through the app's real retrieval and validation. They show the pipeline keeps suggestions grounded, not how well a model writes them. Live provider results: **Not run** (needs a configured key and explicit authorization; `test_live_server.py` already requests suggestions with history on and off).
+
+Paired cases, expected versus observed (fixture):
+
+| Case | Expected context | Observed (fixture) |
+| --- | --- | --- |
+| with-history | Contact, company and Maya's two notes; no Eli or Samira note; a question may follow up on her recent note; at most three questions | Matches: sources are the contact, the company, `note:maya-2` and `note:maya-1`. All three questions cite `note:maya-2` with exact quotes: the adoption-versus-impact distinction, the undated one-page example, and the uncertain headcount (asked as process, not as an approved role) |
+| without-history | Contact and company details only; no note cited; the hiring preference stays a preference | Matches: sources are `contact:maya` and `company:northstar`. Questions cite the pilot-evaluation interest, the company's strategy roles and the stated interest in hiring people who turn interviews into measurable outcomes (rationale: "a stated interest, not a result") |
+
+Per-question check of the fixture replies (the author's reading of hand-written text, not an independent rating):
+
+| Question (short) | Relevant | Answerable | Unsupported assumption |
+| --- | --- | --- | --- |
+| Adoption metrics versus business impact in a real pilot (history) | Yes | Yes | None |
+| What to include in the one-page example (history) | Yes | Yes | None; the missing date is stated, not assumed |
+| Process for strategy roles once headcount is clearer (history) | Yes | Yes | None; does not assume an approved role |
+| Evidence-based pilot evaluation day to day (no history) | Yes | Yes | None |
+| Northstar's operations work and strategy roles (no history) | Yes | Yes | None |
+| What to look for in people who turn interviews into measurable outcomes (no history) | Yes | Yes | None; a preference, not a past hire |
+
+Automated checks (`tests/test_suggestions.py`, 18 tests): context for both cases, other contacts' notes excluded, every quote an exact excerpt of its own source, four or five valid suggestions return the first three (not retried), anything beyond the third is not examined, a problem inside the first three is still rejected, and more than five is rejected, an unsupported past-hire claim is flagged (and is not flagged when the source states it), the prompt carries the preference rule and cap, and suggestions change nothing in the tracker. The flag is a conservative word check and only warns; it can also fire on a negation such as "not a past hire".
+
+| Criterion | Status after part A |
+| --- | --- |
+| 1. Paired cases for one contact | Pass (fixture). Browser: Pass (see below) |
+| 2. Rationale and quote support each topic; unrelated notes excluded; preference not a past hire | Pass in fixture and automated checks (exact quotes, no cross-contact notes, flag for unsupported past-hire claims). Live model: Not run |
+| 3. Optional conversation purpose | Not started (part D) |
+| 4. Variety of question kinds | Not started (part E) |
+| 5. Open and waiting actions as cited sources | Not started (part B) |
+| 6. Record relevance, answerability, unsupported assumptions, fixture versus live | Fixture recorded above (author's reading). Live: Not run |
+| Lead's comment: a topic marked "do not raise" is never suggested and not turned into a task | Not started (part C) |
+
+**Browser check without a key: Pass** (checked by hand by the project lead on 2026-12-02 with `py -3.12 tests/fixture_server.py` at http://127.0.0.1:8767; Windows 11, Python 3.12.10, Chrome 158; fixture replies, not a live model). Steps: select Maya Chen, tick "Include prior conversation history" and click "Suggest conversation topics"; untick the box and generate again; select Eli Brooks. Observed:
+- **History on:** three questions citing "Conversation note · 2026-11-29" with exact quotes. The headcount question avoids assuming an approved role.
+- **History off:** the banner "History is off. Using contact and company details only." appeared. The questions cited only Contact details or Company details. The rationale of the hiring-preference question reads "It is a stated interest, not a result."
+- **Eli Brooks:** the fixture-only message was shown.
