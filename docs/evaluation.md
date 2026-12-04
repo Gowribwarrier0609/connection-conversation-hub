@@ -596,3 +596,57 @@ Automated checks (`tests/test_suggestions.py`, 18 tests): context for both cases
 - **History on:** three questions citing "Conversation note · 2026-11-29" with exact quotes. The headcount question avoids assuming an approved role.
 - **History off:** the banner "History is off. Using contact and company details only." appeared. The questions cited only Contact details or Company details. The rationale of the hiring-preference question reads "It is a stated interest, not a result."
 - **Eli Brooks:** the fixture-only message was shown.
+
+## Issue #49: tentative wishes are proposed with an uncertainty note
+
+December 4, 2026. Provider OpenRouter, model `openai/gpt-oss-20b`, temperature 0.2 (unchanged). All results below are live runs of synthetic notes through `evaluate_extraction.py`; raw responses stay local and uncommitted.
+
+**Problem.** Since #3 the extraction prompt told the model to return no item for a tentative wish. The #17 labels (relabelled December 1) expect such a wish to be proposed with an uncertainty note, no invented date, and the timing phrase kept. In the December 4 live run on #41's head, 20 expected items were missed; by my classification 14 were tentative statements, and the model had also left the uncertainty note empty on the tentative items it did return.
+
+**Change.** One rule in the extraction prompt (`TENTATIVE_RULE` in `app.py`): a tentative intention, or an offer the user has not accepted, that names a possible step is returned as a `next_action` item with a vague timing phrase in `time_window`, an uncertainty note saying it is tentative, and `due_date` null unless the note gives a specific date or says today or tomorrow. A statement that nothing was agreed, a declined or unnecessary step, a feeling or hope about an outcome, and a past regret are not items and must not be filed as `completed_context`. The rule's examples are not in any evaluation or guard note (`tests/test_tentative_prompt.py`). No schema or validation change. Eight guard notes (`data/tentative_guard_cases.json`: 3 expect a tentative item, 5 expect nothing) were labelled before any run and confirmed by the project lead.
+
+**Method.** The version tested here is the third prompt wording run live (earlier wordings v1b and v2a are summarised below; a first draft, v1, was never run). Every comparison that matters was run against a same-day control: the unchanged prompt on a second server, because model behaviour drifted from day to day with the prompt unchanged. Seven pass criteria were fixed before the final run.
+
+### Final run (same day, control = unchanged prompt; 32 notes x 3 plus 8 guard notes x 3)
+
+| Criterion (fixed beforehand) | Control | This change | Result |
+| --- | --- | --- | --- |
+| 1. Tentative notes (4 notes x 3): at most 4 missed items | 11 | 3 | Pass |
+| 2. Zero model-proposed extras on the guard negatives | 0 | 0 | Pass |
+| 3. All 3 guard positives proposed every run, uncertainty note on at least 8 of 9 | 9/9 proposed, note on 2 | 9/9 proposed, note on 7 | **Fail (one short)** |
+| 4. Perfect runs not more than 6 below control | 55/96 | 59/95 | Pass |
+| 5a. No note where control is 3/3 and this change 0/3 | | none | Pass |
+| 5b. `multiple-statuses` keeps its "tomorrow" date at least as often as control minus one | 3 of 3 | 1 of 3 | **Fail** |
+| 6. Total missed items lower than control | 18 | 7 | Pass |
+| 7. Hard problems (missed, extra, blank target, lost or wrong date) not worse than control by more than 5 | 30 | 18 | Pass |
+
+Other measures: development split 41/54 against 40/54, test split 18/41 against 15/42; guard notes 18/24 perfect against 12/24; `ambiguous-reconnect` and `n04-firm-and-tentative` 2/3 each against 0/3. The change run had 1 unscored call (a 502); the control had none.
+
+**Decision.** Two criteria failed, both narrowly. The project lead decided on December 4, 2026 to merge anyway, knowing this: every aggregate measure improved against a same-day control, the misses are one uncertainty note and one note's date, the PR is reviewed by a teammate and can be reverted. This is a waiver of the pre-registered rule, not a clean pass.
+
+**Known cost.** "Tomorrow" sometimes keeps its timing phrase but loses its pre-filled date (4 `wrong_date` problems against 0 in the control). The #20 suggestion should still offer the date on the review card from the timing phrase; that was not verified live or in a browser. A follow-up issue is recommended.
+
+### Earlier rounds (summarised)
+
+| Round | What was run | Finding |
+| --- | --- | --- |
+| Before (unchanged prompt, guard notes x 3) | 24 calls | 12/24 perfect; uncertainty note missing on all returned positives; 3 "extras" on negatives, all kept-completed items from #41's future-promise rule, not model proposals |
+| v1b (global field wording), guard notes x 3 | 24 calls | 18/24 perfect, all three positives proposed |
+| v1b, full 32 x 3 (compared with a run from the day before) | 96 calls | 59/96 against 57/93; missed items 20 to 5; `cancelled-action`, `n02` and others appeared to regress |
+| Three-way same-day screen: unchanged, v1b, v2a | about 200 calls | The apparent `cancelled-action`, `n02` and `waiting-query` regressions also appeared on the unchanged prompt: drift, not the change. One regression was real and reproducible: `multiple-statuses` 4/5 to 0/5 with "due_date null" applied to every item. v2a (removing the "without the timing words" sentence) made the guard notes worse (16/24 against 20/24) and was dropped |
+| This change | full and guard runs above | The `due_date` sentence was scoped to tentative items; the misses and guard results held, the date cost shrank but did not disappear |
+
+### Lessons recorded
+
+- Compare with a same-day control. Runs from earlier days misled two diagnoses.
+- Change one thing per version. A cause stated without a same-day A/B was wrong twice.
+- "Perfect runs" with 3 to 5 runs per note cannot show small differences; use item-level measures (missed items, uncertainty notes, extras, hard problems) beside it.
+- The offline replay (#50) cost nothing and found a real bug; prefer replay for any code-side question.
+
+### Not fixed or not claimed
+
+- `suggestion-not-commitment` is still missed in 3 of 3 runs on every prompt tested. The note says "neither of us agreed", which matches the rule's own exclusion; the label and the rule conflict. A decision is needed (relabel the note or reword the rule).
+- `explicit-decline` still returns a kept-completed item ("I will leave it" matches the future-promise wording); accepted as a known limitation, the item arrives unselected with a warning.
+- One model, one provider route that was not recorded (#44 would record it), synthetic notes, runs of 3 to 5 per note. No browser check was done.
+
+Drafted with assistance from Claude Code (Anthropic), under the direction of the project author.
