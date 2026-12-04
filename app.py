@@ -515,6 +515,10 @@ def mutate(path, body):
         if path == "/api/extract":
             sources = [note, {"id": "source_contact", "text": f"Source contact: {contact['name']}; company id {contact['company_id']}. This is not necessarily the action target."}]
             result = call_llm("extract", sources, note["date"])
+            # Filter only new, validated extraction results. Stored drafts retain
+            # their original item indexes and remain editable/approvable.
+            result = {**result, "items": [item for item in result["items"]
+                                         if item["category"] != "completed_context" or item.get("_future_promise")]}
         else:
             result = {"items": [], "complete": True, "warnings": [], "mode": "manual", "model": "No AI used"}
         draft_id = secrets.token_urlsafe(16)
