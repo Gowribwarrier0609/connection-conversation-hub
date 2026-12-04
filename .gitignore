@@ -18,6 +18,7 @@ data/*
 !data/evaluation_cases.json
 !data/outlier_cases.json
 !data/heldout_cases.json
+!data/suggestion_cases.json
 !data/extraction_eval_set.json
 *.sqlite*
 *.db
