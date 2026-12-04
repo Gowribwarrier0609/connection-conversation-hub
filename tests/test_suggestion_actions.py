@@ -137,6 +137,18 @@ class RetrievalTests(Base):
         self.assertNotIn("From the note", manual["text"])
         self.assertNotIn("Manual addition", manual["text"])
 
+    def test_no_doubled_full_stop_before_the_note_quote(self):
+        for uncertainty, wording in (("No date was set.", "ends with a full stop"), ("Check the date", "has none"), ("Is it still pending?", "ends with a question mark")):
+            with self.subTest(wording):
+                self.add_action(f"Punctuation case {wording}", target="maya", name="Maya Chen", uncertainty=uncertainty)
+                text = next(s["text"] for s in self.actions() if f"Punctuation case {wording}" in s["text"])
+                self.assertNotIn("..", text)
+                self.assertNotIn("?.", text)
+                self.assertIn(uncertainty + " From the note of" if uncertainty[-1] in ".?" else uncertainty + ". From the note of", text)
+        # An action wording that itself ends in a full stop is not doubled either.
+        self.add_action("Wording that ends with a full stop.", target="maya", name="Maya Chen")
+        self.assertNotIn("..", next(s["text"] for s in self.actions() if "Wording that ends with a full stop." in s["text"]))
+
     def test_timing_and_due_date_are_included_when_present(self):
         self.add_action("Timed follow-up", target="maya", name="Maya Chen", time_window="next week", due_date="2026-12-15")
         text = next(s["text"] for s in self.actions() if "Timed follow-up" in s["text"])

@@ -158,7 +158,7 @@ def action_source(row):
         text += " (added manually)"
     elif row["evidence"]:
         when = f" of {row['note_date']}" if row["note_date"] else ""
-        text += f'. From the note{when}: "{row["evidence"]}"'
+        text += f'{" " if text.endswith((".", "!", "?")) else ". "}From the note{when}: "{row["evidence"]}"'  # no doubled full stop
     source = dict(id=f"action:{row['id']}", status=row["status"], text=text)
     if row["note_date"]:
         source["date"] = row["note_date"]
