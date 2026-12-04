@@ -1,10 +1,11 @@
 """Browser-testing helper: run the real app with recorded stand-in AI replies. No key, no network, no quota.
 
-    py -3.12 tests/fixture_server.py [--port 8767]
+    py -3.12 tests/fixture_server.py [--port 8767] [--with-actions]
 
 Extraction returns the hand-written 'fixture_response' for the held-out notes in data/heldout_cases.json,
 and conversation suggestions for Maya Chen come from data/suggestion_cases.json (history on or off),
-all passed through the app's real validation. It is NOT a live model, so it shows how proposals are displayed,
+all passed through the app's real validation. With --with-actions the temporary database also gets fictional tracker
+actions for Maya and Eli, so suggestions can follow up on open and waiting actions. It is NOT a live model, so it shows how proposals are displayed,
 reviewed and approved, not how well a model extracts them. Data lives in a temporary database that is
 deleted on exit; your real data/local.sqlite3 is never opened. The unit tests reuse fixture_llm().
 """
@@ -23,6 +24,27 @@ CASES_PATH = app.ROOT / "data" / "heldout_cases.json"
 SUGGESTION_CASES_PATH = app.ROOT / "data" / "suggestion_cases.json"
 MODEL_LABEL = "fixture (recorded stand-in, not a live model)"
 
+# Fictional tracker actions seeded by --with-actions:
+# (status, linked target contact, typed target name, source note, provenance, text, note quote, uncertainty)
+MANUAL_EVIDENCE = "Manual addition during user review; not extracted by AI."
+FIXTURE_ACTIONS = [
+    ("waiting", "maya", "Maya Chen", "maya-1", "ai_reviewed", "Wait for Maya to review my one-page pilot evaluation outline",
+     "She offered to review a one-page pilot evaluation outline.", ""),
+    ("open", "maya", "Maya Chen", "maya-2", "ai_reviewed", "Send Maya a one-page example",
+     "I agreed to send a one-page example after our call, but we did not set a date.", "No date was set."),
+    ("waiting", None, "", "maya-2", "ai_reviewed", "Find out whether a role will open at Northstar",
+     "Maya said headcount is uncertain, so I should not assume a role is approved.", ""),
+    ("open", "maya", "Maya Chen", "maya-2", "manual", "Send Maya a thank-you note after the next call", MANUAL_EVIDENCE, ""),
+    ("done", "maya", "Maya Chen", "maya-1", "manual", "Thank Maya for the introduction call", MANUAL_EVIDENCE, ""),
+    ("waiting", "eli", "Eli Brooks", "eli-1", "ai_reviewed", "Wait for Eli to share how teams evaluate automation use cases",
+     "We exchanged perspectives on evaluation.", ""),
+    ("open", None, "", "eli-1", "ai_reviewed", "Ask Eli's team for the exception-handling checklist",
+     "Eli said operations teams find exception handling harder than happy-path demos.", ""),
+    ("open", None, "Dana", "maya-2", "ai_reviewed", "Email Dana my resume",
+     "We discussed how my consulting background could help scope pilot evaluations.", ""),
+]
+ACTION_NOTE_CONTACT = {"maya-1": "maya", "maya-2": "maya", "eli-1": "eli"}
+
 
 def load_cases():
     return json.loads(CASES_PATH.read_text(encoding="utf-8"))["cases"]
@@ -32,13 +54,52 @@ def load_suggestion_cases():
     return json.loads(SUGGESTION_CASES_PATH.read_text(encoding="utf-8"))["cases"]
 
 
+def seed_actions(db):
+    """Insert the fictional tracker actions (approved drafts for Maya and Eli plus FIXTURE_ACTIONS). Returns their ids."""
+    for contact in ("maya", "eli"):
+        db.execute("INSERT INTO drafts VALUES(?,?,?,?)", (f"fixture-actions-{contact}", contact, "{}", "approved"))
+    ids = []
+    for status, target, name, note, provenance, text, evidence, uncertainty in FIXTURE_ACTIONS:
+        source = ACTION_NOTE_CONTACT[note]
+        company = db.execute("SELECT company_id FROM contacts WHERE id=?", (source,)).fetchone()[0]
+        cursor = db.execute("""INSERT INTO actions(draft_id,text,due_date,evidence,status,company_id,target_contact_id,target_name,
+                               source_note_id,provenance,actor,time_window,uncertainty) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                            (f"fixture-actions-{source}", text, None, evidence, status, company, target, name, note, provenance,
+                             "unclear", "", uncertainty))
+        ids.append(cursor.lastrowid)
+    return ids
+
+
+def resolve_action_ids(items, sources):
+    """Replace a placeholder source id 'action:~<text>' with the id of the action source whose text contains <text>."""
+    for item in items:
+        if item["source_id"].startswith("action:~"):
+            wanted = item["source_id"][len("action:~"):].casefold()
+            match = next((s for s in sources if s["id"].startswith("action:") and wanted in s["text"].casefold()), None)
+            if match is None:
+                raise app.Problem("This fixture reply needs a tracker action that is not there. Start the fixture server with --with-actions.", 400)
+            item["source_id"] = match["id"]
+    return items
+
+
 def fixture_suggestions(sources, reference_date):
-    """Stand-in suggestions for Maya: the 'with-history' reply if notes were supplied, otherwise 'without-history'."""
+    """Stand-in suggestions for Maya: the 'with-actions' reply when the seeded actions are among the sources, else the
+    'with-history' reply if notes were supplied, otherwise 'without-history'."""
     ids = [s["id"] for s in sources]
     if ids[:1] != ["contact:maya"]:
         raise app.Problem("The fixture server only has suggestions for Maya Chen. Select Maya.", 400)
-    key = "with-history" if any(i.startswith("note:") for i in ids) else "without-history"
-    result = copy.deepcopy(next(c for c in load_suggestion_cases() if c["id"] == key)["fixture_response"])
+    cases = {c["id"]: c for c in load_suggestion_cases()}
+    result = None
+    if any(i.startswith("action:") for i in ids):
+        candidate = copy.deepcopy(cases["with-actions"]["fixture_response"])
+        try:
+            resolve_action_ids(candidate["items"], sources)
+            result = candidate
+        except app.Problem:
+            result = None  # there are actions, but not the seeded ones: use the plain replies
+    if result is None:
+        key = "with-history" if any(i.startswith("note:") for i in ids) else "without-history"
+        result = copy.deepcopy(cases[key]["fixture_response"])
     result["items"] = app.validate_output("suggest", result, sources, reference_date)
     return {**result, "warnings": app.item_warnings(result["items"]), "model": MODEL_LABEL, "mode": "fixture",
             "seconds": 0, "attempts": 1, "response_mode": "fixture"}
@@ -60,19 +121,30 @@ def fixture_llm(kind, sources, reference_date):
                       "Paste one of those notes exactly as written, or use manual capture.", 400)
 
 
-def main():
+def make_parser():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8767)
-    args = parser.parse_args()
+    parser.add_argument("--with-actions", action="store_true",
+                        help="seed fictional tracker actions for Maya and Eli (for open-action suggestions)")
+    return parser
+
+
+def main():
+    args = make_parser().parse_args()
     with tempfile.TemporaryDirectory() as temp:
         app.DB = Path(temp) / "fixture.sqlite3"
         app.call_llm = fixture_llm
         # Only so the UI enables the AI buttons. call_llm is replaced above, so this value is never sent anywhere.
         os.environ["OPENROUTER_API_KEY"] = "fixture-server-not-a-real-key"
         app.initialize()
+        if args.with_actions:
+            with app.connect() as db:
+                seed_actions(db)
         server = app.ThreadingHTTPServer(("127.0.0.1", args.port), app.Handler)
         print(f"FIXTURE SERVER (no live AI): http://127.0.0.1:{args.port}", flush=True)
         print("Temporary database, deleted on exit. Paste a note from data/heldout_cases.json, or select Maya and suggest topics. Ctrl+C to stop.", flush=True)
+        if args.with_actions:
+            print("Seeded 8 fictional tracker actions for Maya and Eli (--with-actions).", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

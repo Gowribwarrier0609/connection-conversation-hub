@@ -23,7 +23,8 @@ class SuggestionTests(unittest.TestCase):
         self.old = app.DB
         app.DB = Path(self.temp.name) / "test.sqlite3"
         app.initialize()
-        self.cases = {c["id"]: c for c in fixture_server.load_suggestion_cases()}
+        # The 'with-actions' case needs tracker actions and is covered by tests/test_suggestion_actions.py.
+        self.cases = {c["id"]: c for c in fixture_server.load_suggestion_cases() if c["id"] != "with-actions"}
 
     def tearDown(self):
         app.DB = self.old

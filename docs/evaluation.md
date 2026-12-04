@@ -521,3 +521,43 @@ Automated checks (`tests/test_suggestions.py`, 18 tests): context for both cases
 - **History on:** three questions citing "Conversation note · 2026-11-29" with exact quotes. The headcount question avoids assuming an approved role.
 - **History off:** the banner "History is off. Using contact and company details only." appeared. The questions cited only Contact details or Company details. The rationale of the hiring-preference question reads "It is a stated interest, not a result."
 - **Eli Brooks:** the fixture-only message was shown.
+
+## Issue #6, part B: open and waiting actions as cited suggestion sources
+
+**What changed.** A suggestion request now also offers the selected contact's tracker actions as sources, so a question can follow up on a waiting thread and quote it. Each action becomes a source `action:<id>` with its status ("Waiting for response" or "To do"), wording, timing as written, due date and uncertainty when present, and the note quote it came from ("(added manually)" for manual actions, which have no note quote). The suggestion prompt says these are the student's own tracker actions, that a follow-up may quote one, and that nothing may be stated or implied as sent, received, agreed, answered or finished unless the quoted text says so. In the interface each source is labelled "Waiting for response · tracker action · from note <date>" or "To do · tracker action · from note <date>", the "Context used" list marks whether each was used by a question, and a line says how many actions were included. The history checkbox now reads "Include prior conversation history and open actions": actions follow it, so with it off only contact and company details are used.
+
+**Which actions are included** (decided with the project lead): open and waiting actions whose target is the selected contact, plus actions with no linked target whose source note is with the selected contact, unless their typed target name is someone else (a name that is not this contact's full or first name, including "her"). Done actions, other contacts' actions and actions linked to another contact are excluded. At most 5 are offered, waiting threads first, then newest first. Manual actions are included. Nothing is written by a suggestion request.
+
+**Results are fixture, not live.** The replies are hand-written stand-ins (`tests/fixture_server.py --with-actions`, `tests/test_suggestion_actions.py`) passed through the app's real retrieval and validation. They show the pipeline keeps follow-ups grounded, not how well a model writes them. Live provider results: **Not run** (needs a configured key and explicit authorization).
+
+Fictional actions seeded by `--with-actions` and what Maya's request should do with them (fixture, checked by the automated tests):
+
+| Action | Maya's sources |
+| --- | --- |
+| Waiting, target Maya: wait for her to review the one-page outline | Included |
+| To do, target Maya: send her a one-page example (no date set) | Included |
+| Waiting, unlinked, source note with Maya: whether a role will open | Included |
+| To do, target Maya, added manually: thank-you note | Included, labelled "(added manually)" |
+| Done, target Maya: thank her for the introduction call | Excluded (done) |
+| Waiting, target Eli | Excluded (another contact's action) |
+| To do, unlinked, source note with Eli | Excluded (another contact's note) |
+| To do, unlinked, typed target Dana, source note with Maya | Excluded (typed target is someone else) |
+
+Per-question check of the "with-actions" fixture reply (the author's reading of hand-written text, not an independent rating):
+
+| Question (short) | Cites | Relevant | Answerable | Unsupported assumption |
+| --- | --- | --- | --- | --- |
+| Would you still be open to reviewing the one-page outline, as you offered? | Waiting thread, quote "She offered to review a one-page pilot evaluation outline." | Yes | Yes | None: it does not say the outline was sent |
+| What should the one-page example cover? | To-do action "Send Maya a one-page example" | Yes | Yes | None: the missing date is not assumed |
+| Anything new on the headcount picture? | Waiting thread, quote "headcount is uncertain" | Yes | Yes | None: it does not assume a role is approved |
+
+Automated checks (`tests/test_suggestion_actions.py`, 25 tests): the included and excluded sets for Maya and Eli; every excluded action's text appears in no source; waiting first and the 5-action limit; actions follow the history setting; unlinked actions with no source note fall back to the draft's contact; typed-name matching; linked-to-another-contact exclusion; marking an action done removes it; the exact source format; actions approved through the app become sources; the reply cites only included actions with exact quotes, a waiting thread gets a follow-up, wording checks against claims beyond the source, the clear error and the fallback when the seeded actions are absent; the prompt carries the action rule; the suggest request changes nothing; and the fixture seeding and `--with-actions` flag. The Node UI test checks the action labels, the count line and the checkbox text.
+
+| Criterion (#6, 5) | Status |
+| --- | --- |
+| Open and waiting actions for the selected contact are available as cited sources | Pass (fixture and automated) |
+| Done actions and other contacts' actions are excluded | Pass (automated) |
+| A waiting thread produces a grounded follow-up, and no claim goes beyond the source | Pass in the fixture and automated checks (exact quote, wording checks). Live model: Not run |
+| Browser check | Not tested. Run `py -3.12 tests/fixture_server.py --with-actions`, select Maya Chen, leave the history box ticked and click "Suggest conversation topics": three questions citing tracker actions, labelled "Waiting for response · tracker action" or "To do · tracker action", with "Including 4 open or waiting actions from your tracker." Untick the box and generate again: only contact and company details are used and no action is cited |
+
+Limits: the model could still word a question beyond an action's quote; the check is the quote plus the prompt rule, and the live runs are where this would show. A typed target name that is a nickname of the contact is treated as someone else. The earlier part A browser record quotes the old checkbox text "Include prior conversation history", which was correct when it was recorded.
