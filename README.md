@@ -6,13 +6,15 @@ The Connection and Conversation Hub helps students and other job seekers keep tr
 
 1. **Capture.** Choose the contact, paste a dated note, and click **Save note**. Saving works without AI. Use **Try an example** for fictional sample text.
 2. **Review.** After saving, click **Suggest follow-ups with AI**. Edit the proposals and approve only the ones you want. If you change the note, date, or contact, save again before requesting suggestions. **Add an action manually** remains available without AI; review and approve it before it enters the tracker. If no follow-ups are found, you can add one manually or close the review.
-3. **Track.** Approved actions collect in one tracker. Filter by company, contact, or status, and use the company view to see where attention is needed.
+3. **Track.** Approved actions collect in the **Action tracker**. Filter by company, target connection, status, or search text. Use **Clear filters** to see everything again. A saved note or unapproved review does not add tracker items.
 4. **Prepare.** Before your next conversation, generate questions grounded in your past notes and the company context.
 
 To return to saved work, select its contact. Use **Open note** under **Saved conversation
 notes**, or **Resume** under **Saved reviews**. A saved note with a matching pending
 review also offers **Resume saved review**. Save review progress before leaving; only
 selected items are saved to the tracker when you approve.
+
+**Company reminders** explains why a company is highlighted. Set **Show upcoming deadlines within (days)** for application deadlines at companies with no saved conversation, and **Show companies with no conversation for more than (days)** for gaps since the latest saved conversation. Choose 1–365 days and click **Apply reminder settings**. Defaults are 14 and 30 days; these page settings are not saved to the database. Priority 1 companies with no saved conversation are also highlighted. These are reminders about recorded activity, not relationship ratings or notifications. Click a company name to filter its approved actions.
 
 AI proposes and you decide: nothing becomes a tracker record until you approve it. AI features send relevant request context to the configured AI provider. The app does not send messages.
 
