@@ -129,8 +129,12 @@ def fixture_suggestions(sources, reference_date):
     cases = {c["id"]: c for c in load_suggestion_cases()}
     result = None
     if ids[0] == "contact:priya":
-        # Issue #22: the reply that uses retrieved older notes if any source carries a retrieval reason, else the latest-six reply.
-        key = "long-history-retrieval" if any("reason" in s for s in sources) else "long-history-baseline"
+        # Issue #22: no notes or actions (history off) -> details only; retrieved older notes (a source carries a reason) ->
+        # the new-rule reply; otherwise the latest-six reply.
+        if not any(i.startswith(("note:", "action:")) for i in ids):
+            key = "long-history-off"
+        else:
+            key = "long-history-retrieval" if any("reason" in s for s in sources) else "long-history-baseline"
         result = copy.deepcopy(cases[key]["fixture_response"])
         resolve_action_ids(result["items"], sources)
         result["items"] = app.validate_output("suggest", result, sources, reference_date)

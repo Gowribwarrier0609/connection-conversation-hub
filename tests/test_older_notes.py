@@ -272,6 +272,28 @@ class PairedCaseTests(Base):
         for item in retrieval["items"]:
             self.assertNotRegex((item["question"] + " " + item["rationale"]).lower(), "you introduced|was introduced|i sent|i have sent|you sent")
 
+    def test_priya_with_history_off_gets_three_questions_from_her_details_only(self):
+        case = self.cases()["long-history-off"]
+        self.assertFalse(case["history"])
+        with patch.object(app, "call_llm", fixture_server.fixture_llm):
+            result = app.mutate("/api/suggest", {"contact_id": "priya", "history": False})
+        self.assertEqual(self.ids(result["sources"]), ["contact:priya", "company:northstar"])
+        self.assertEqual(self.ids(result["sources"]), case["expected"]["sources_available"])
+        self.assertEqual(len(result["items"]), 3)
+        self.assertEqual(result["warnings"], [])
+        self.assertFalse(any("reason" in s for s in result["sources"]))
+        text = {s["id"]: s["text"] for s in result["sources"]}
+        for item in result["items"]:
+            self.assertIn(item["source_id"], ("contact:priya", "company:northstar"))
+            self.assertIn(item["quote"], text[item["source_id"]])
+
+    def test_priya_with_history_off_needs_no_tracker_action(self):
+        with app.connect() as db:
+            db.execute("DELETE FROM actions WHERE draft_id='fixture-actions-priya'")
+        with patch.object(app, "call_llm", fixture_server.fixture_llm):
+            result = app.mutate("/api/suggest", {"contact_id": "priya", "history": False})
+        self.assertEqual(len(result["items"]), 3)
+
     def test_the_fixture_server_needs_the_seeded_action_for_priya(self):
         with app.connect() as db:
             db.execute("DELETE FROM actions WHERE draft_id='fixture-actions-priya'")

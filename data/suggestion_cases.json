@@ -215,6 +215,54 @@
           }
         ]
       }
+    },
+    {
+      "id": "long-history-off",
+      "contact_id": "priya",
+      "history": false,
+      "description": "Issue #22: Priya Nair with history off (the unticked box). Only her details and the company's details are used: no notes, no older notes and no tracker actions, so no action needs to exist.",
+      "expected": {
+        "older_notes": false,
+        "sources_available": [
+          "contact:priya",
+          "company:northstar"
+        ],
+        "sources_excluded": [
+          "note:priya-9",
+          "note:priya-2",
+          "note:priya-1",
+          "note:maya-2",
+          "note:maya-1",
+          "note:eli-1"
+        ],
+        "must_cite_a_note": false,
+        "max_questions": 3,
+        "traps": [
+          "no tracker action or note may be cited when history is off"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "How do pilot results usually reach leadership at Northstar, from your side as Director of Analytics?",
+            "rationale": "Her details describe an interest in how pilot results reach leadership.",
+            "source_id": "contact:priya",
+            "quote": "Interested in how pilot results reach leadership"
+          },
+          {
+            "question": "What does the analytics function look like for a product strategy team at Northstar?",
+            "rationale": "Her details give her role, and the company details mention product strategy roles.",
+            "source_id": "contact:priya",
+            "quote": "Director of Analytics"
+          },
+          {
+            "question": "How does Northstar's work evaluating pilots for operations teams shape what leadership wants to see?",
+            "rationale": "The company details mention evaluating pilots for operations teams.",
+            "source_id": "company:northstar",
+            "quote": "Product strategy roles; evaluating pilots for operations teams."
+          }
+        ]
+      }
     }
   ]
 }
