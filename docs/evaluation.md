@@ -479,6 +479,81 @@ assistance from Codex (OpenAI), under the direction of the project author.
 
 Earlier "SQLite ResourceWarnings remain (#13)" entries above are historical records of runs on Python 3.15 before this fix.
 
+
+## Issue #31: filter completed items from new extraction
+
+December 3, 2026. Working tree `feature/31-filter-completed-actions`, based on
+main `dec51b8`. After the provider response is validated, `/api/extract` removes
+plain `completed_context` items before creating the draft and review.
+Plain completed-only output produces an empty review. Remaining items keep their order,
+content and selection/status defaults; indexes are built from the filtered list
+so approvals retain the correct evidence. Prompts and provider schemas are unchanged.
+After review, the filter retains `_future_promise` items: they keep Waiting status,
+remain unselected and show the existing uncertainty warning. This preserves a
+possible future/conditional promise for the user to decide.
+
+Existing saved drafts are not rewritten or filtered when opened, edited, saved or
+approved. Their completed items retain their original indexes and defaults.
+Previously approved tracker records are untouched. Earlier completed-context
+observations in this document describe the version tested at that time.
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| Python suite | Pass: 92 tests | `python3 -m unittest discover -s tests -v`; Python 3.15.2 |
+| Regression coverage | Pass | Empty completed-only review; mixed-result evidence indexes; waiting/open selection defaults; legacy draft resume/edit/save/approve; future-promise flag compatibility |
+| UI contracts | Pass: 34 checks | Existing mocked-DOM suite through Node REPL; UI code unchanged |
+| HTTP acceptance | Pass: 9 checks | Temporary synthetic database, mocked AI and real loopback HTTP |
+| Evaluation self-check | Pass: 32 cases | Synthetic ideal responses; not extraction-quality evidence |
+| Live evaluation, 3 runs per note | Not tested | User explicitly requested leaving this pending; no live calls or API quota used |
+| Browser check | Not tested | Automated UI contracts are not browser verification |
+
+### Review follow-up (December 4, 2026)
+
+Updated from main `1d7a575`, retaining both #31 and the incoming documentation
+sections. Per Gowri's design decision in the PR #41 review, flagged possible
+future promises are kept. The restored new-extraction regression checks a flagged
+promise mixed with plain completed items, verifies Waiting/unselected/warning
+behavior, and checks evidence alignment on explicit approval.
+
+Verification of this revision: `python3 -m unittest discover -s tests -v` passes
+126 tests on Python 3.15.2; the mocked-DOM UI suite passes 42 checks;
+`python3 http_acceptance.py` passes 9 checks; the scorer self-check passes all
+32 cases. These are offline checks, not live-quality or browser results. The
+92-test/34-UI counts above record the original implementation before this update.
+
+Gowri will run 32 notes × 3 live runs on the pushed head using the project lead's
+private configuration and post results. No live calls were made here. Record those
+numbers before merge; #31 must remain open until its live criterion is met.
+
+### Live baseline comparison (pending)
+
+The corrected December 2 baseline from #17 is 46/95 perfect runs overall,
+35/54 development, 11/41 test, with 22 extra proposals including 20 completed
+items. The previously recorded what-if (43/54 development and 12/41 test after
+removing completed extras) is a simulation on saved responses, not this change's
+live result. No new after-change quality numbers are claimed.
+
+When authorized, run all 32 synthetic notes at least 3 times using the existing
+`evaluate_extraction.py` runner against an isolated loopback server with the real
+provider and private configuration. Keep raw outputs local and ignored. Record
+tested revision, date, model, successful/failed calls, overall and split scores,
+extras and corrections beside the baseline. Do not treat `completed_listed` as
+independent quality evidence: plain completed items are removed by construction,
+and retained flagged promises may still use that category. Prioritize perfect
+runs, extras and missed items. Note that the baseline predates #29, so `n09`
+timing behavior may differ. The live acceptance
+criterion remains outstanding until those results are recorded.
+
+For a browser check, use synthetic data and verify a completed-only extraction
+opens the existing empty-review state without creating tracker items, a mixed
+result approves only the retained selected items, and a saved pre-change review
+containing a completed item still opens and can be edited and approved. Do not use
+a fixture result as evidence of live extraction quality.
+
+Codex implemented the filter and regression tests, ran the offline checks, and
+drafted this record. Drafted with assistance from Codex (OpenAI), under the
+direction of the project author.
+
 ## Issue #6: grounded conversation topics (part A: paired cases, grounding checks, visible context)
 
 **Scope of part A.** Paired fictional cases for Maya Chen ([suggestion cases](../data/suggestion_cases.json)), a prompt rule that a hiring preference is never a past hire, a limit of three questions shown (the prompt asks for three; if a reply overshoots with four or five, the first three are kept and the rest dropped without an error, and only a reply of more than five is rejected as runaway output), a review flag when a rationale claims a past hire or hiring result its source does not state, and a context display. The suggestion panel now labels each source (contact details, company details, conversation note with date), marks whether a question used it, and says "No conversation history is recorded for this contact. Using contact and company details only." or "History is off. Using contact and company details only." Open and waiting actions as sources, a conversation purpose, question variety and "do not raise" topics are separate parts.
