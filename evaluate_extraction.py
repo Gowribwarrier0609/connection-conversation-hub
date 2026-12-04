@@ -191,7 +191,8 @@ def run_live(cases, port, runs, pause):
             status, result = request("/api/extract", {"contact_id": "maya", "date": case["date"], "text": case["text"]}, token)
             if status == 200:
                 request("/api/discard", {"draft_id": result["draft_id"]}, token)
-                recorded[case["id"]].append({"items": result["items"], "model": result.get("model"), "response_mode": result.get("response_mode")})
+                recorded[case["id"]].append({"items": result["items"], "model": result.get("model"), "response_mode": result.get("response_mode"),
+                                             "filtered_completed": result.get("filtered_completed", 0)})
             else:
                 message = str(result.get("error", ""))[:120] if isinstance(result, dict) else ""
                 recorded[case["id"]].append({"error": status, "message": message})
@@ -200,6 +201,8 @@ def run_live(cases, port, runs, pause):
                 continue
             print(f"{case['id']}: {status}", flush=True)
             time.sleep(pause)
+    removed = sum(run.get("filtered_completed", 0) for runs in recorded.values() for run in runs)
+    print(f"Completed items removed by the new-extraction filter across all runs: {removed}", flush=True)
     return recorded, state.get("model")
 
 

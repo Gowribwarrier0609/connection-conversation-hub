@@ -596,3 +596,23 @@ Automated checks (`tests/test_suggestions.py`, 18 tests): context for both cases
 - **History on:** three questions citing "Conversation note · 2026-11-29" with exact quotes. The headcount question avoids assuming an approved role.
 - **History off:** the banner "History is off. Using contact and company details only." appeared. The questions cited only Contact details or Company details. The rationale of the hiring-preference question reads "It is a stated interest, not a result."
 - **Eli Brooks:** the fixture-only message was shown.
+
+## Issue #50: the completed-items filter dropped "he'd" promises
+
+December 4, 2026. #41's filter keeps a `completed_context` item only when the future-promise wording (`FUTURE_PROMISE`) matches its quote. The wording had `'ll` but not `'d`, so "Eli Brooks said he'd introduce me to his manager" was removed with no trace whenever the model labelled it completed. The December 4 live run on #41's head could not tell this from a model omission, because the server returns results after filtering.
+
+**Finding (offline replay, no live calls).** `replay_filter.py` replays saved, unfiltered live responses (the 96-call run of December 3 on #44's branch, which predates the filter; raw responses stay local and uncommitted) through the filter:
+
+| Missed expected items across the saved runs | Count |
+| --- | --- |
+| No filter | 16 |
+| Filter as merged in #41 | 18 |
+| Filter with the broader wording | 16 |
+
+The two extra misses under the merged filter are `n08-identity-clash` runs 2 and 3. The broader wording recovers both and removes none of the others.
+
+**Change.** The wording now also covers `'d`, intend(s), hope(s)/hoping, gonna, expect(s), want(s) to, could and should. It errs towards keeping: a kept item shows unselected with the existing warning, while a dropped item is lost silently. The count of removed items is returned as `filtered_completed` (a number only, never content) with the draft, and `evaluate_extraction.py` records it per run and prints the total.
+
+**Cost of the broader wording.** In the saved runs, the only completed items it newly keeps are those two `n08` quotes; no other completed item was kept. That is one set of 96 responses from one model, not a bound on live behaviour.
+
+**Offline checks.** `tests/test_future_promise_filter.py` (4 tests): each wording is kept as an unselected Waiting item with the warning, plain past-tense completed items are still removed and counted, the count covers only removed items, and a manual draft carries no count. With the pre-change `app.py` these tests fail. These are fixture checks and the replay is a replay: neither says how a live model will label items tomorrow. A later live run (#49) will show the filtered count directly.

@@ -29,7 +29,11 @@ ACTORS = ("user", "other", "unclear")
 # Optional on input so older saved drafts and provider responses without them still validate.
 OPTIONAL_EXTRACT_FIELDS = {"actor", "time_window"}
 # Wording that signals a future, tentative or conditional promise (used only to warn, never to decide).
-FUTURE_PROMISE = re.compile(r"\b(will|won't|shall|going to|promised|plans? to|would|might|may|if|once|unless)\b|'ll\b", re.I)
+# It also decides which "completed" items survive the new-extraction filter, so it errs towards keeping:
+# a kept item is shown unselected for the user to reject, while a dropped one is lost without a trace (#50).
+FUTURE_PROMISE = re.compile(
+    r"\b(will|won't|shall|going to|gonna|promised|plans?|planning|intends?|intending|hopes?|hoping|expects?|expecting"
+    r"|wants? to|would|could|should|might|may|if|once|unless)\b|'(?:ll|d)\b", re.I)
 # Wording that claims a past hire or hiring result (used only to flag a suggestion whose source does not say it).
 PAST_HIRE_CLAIM = re.compile(r"\b(hired|successful(?:ly)? hir\w+|past hires?|previous hires?|new hires?|hiring success)\b", re.I)
 # Suggestions shown per request, and the most a reply may contain before it is rejected as runaway output.
@@ -517,8 +521,9 @@ def mutate(path, body):
             result = call_llm("extract", sources, note["date"])
             # Filter only new, validated extraction results. Stored drafts retain
             # their original item indexes and remain editable/approvable.
-            result = {**result, "items": [item for item in result["items"]
-                                         if item["category"] != "completed_context" or item.get("_future_promise")]}
+            kept = [item for item in result["items"] if item["category"] != "completed_context" or item.get("_future_promise")]
+            # Only the count is kept, so an evaluation can tell a filtered item from one the model never returned.
+            result = {**result, "items": kept, "filtered_completed": len(result["items"]) - len(kept)}
         else:
             result = {"items": [], "complete": True, "warnings": [], "mode": "manual", "model": "No AI used"}
         draft_id = secrets.token_urlsafe(16)
