@@ -32,6 +32,26 @@ def parse_effort(value):
 
 
 REASONING_EFFORT = parse_effort(os.environ.get("OPENROUTER_REASONING_EFFORT"))
+
+
+def parse_timeout(value, default=35.0):
+    """Seconds to wait for one provider reply (issue #45). Unset or invalid keeps the default; kept within 2 to 120."""
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        return default
+    return min(max(seconds, 2.0), 120.0) if seconds == seconds else default
+
+
+# One provider call waits this long. OPENROUTER_TIMEOUT_SECONDS exists so the retry path can be exercised live (issue #45).
+AI_TIMEOUT = parse_timeout(os.environ.get("OPENROUTER_TIMEOUT_SECONDS"))
+# A timeout or transient network error is retried once. By default with the same settings; OPENROUTER_NETWORK_RETRY_EFFORT
+# (low, medium or high) changes the reasoning effort of that retry only.
+NETWORK_RETRY_EFFORT = parse_effort(os.environ.get("OPENROUTER_NETWORK_RETRY_EFFORT"))
+# The retry never gets less time than the default, so a short OPENROUTER_TIMEOUT_SECONDS only shortens the first attempt.
+RETRY_TIMEOUT = max(AI_TIMEOUT, 35.0)
+NETWORK_RETRY_PAUSE = 1.0  # seconds to wait before retrying a DNS failure
+TOTAL_BUDGET = 80.0  # no further retry of any kind starts if it could not finish inside this many seconds
 # Who must act on a proposal. "unclear" preserves uncertainty rather than guessing.
 ACTORS = ("user", "other", "unclear")
 # Optional on input so older saved drafts and provider responses without them still validate.
@@ -196,7 +216,7 @@ def schema_for(kind):
     return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
 
 
-def connection_error(exc):
+def connection_error(exc, seconds=None):
     """Classify locally; never display raw exceptions, URLs, headers or secrets."""
     reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
     if isinstance(reason, ssl.SSLCertVerificationError):
@@ -206,7 +226,7 @@ def connection_error(exc):
     elif isinstance(reason, socket.gaierror):
         detail = "DNS lookup failed: Python could not resolve openrouter.ai."
     elif isinstance(reason, (TimeoutError, socket.timeout)):
-        detail = "OpenRouter did not respond within the 35-second connection/read timeout."
+        detail = f"OpenRouter did not respond within the {(seconds or AI_TIMEOUT):g}-second connection/read timeout."
     elif isinstance(reason, ConnectionRefusedError):
         detail = "The connection to OpenRouter was refused."
     elif isinstance(reason, ConnectionResetError):
@@ -214,6 +234,23 @@ def connection_error(exc):
     else:
         detail = "A network connection to OpenRouter could not be completed. Run diagnose_connection.py for a key-free connectivity check."
     return detail + " Nothing was saved."
+
+
+def transient_kind(exc):
+    """A label for a network failure worth one retry (timeout, DNS, reset, TLS hiccup), or None. A certificate that fails
+    verification, a refused connection and every HTTP error are not transient."""
+    reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return None
+    if isinstance(reason, ssl.SSLError):
+        return "tls"
+    if isinstance(reason, socket.gaierror):
+        return "dns"
+    if isinstance(reason, (TimeoutError, socket.timeout)):
+        return "timeout"
+    if isinstance(reason, ConnectionResetError):
+        return "reset"
+    return None
 
 
 def usage_numbers(envelope):
@@ -279,7 +316,12 @@ def call_llm(kind, sources, reference_date):
     base_tokens = 6000 if kind == "extract" else 2500
     effort, max_tokens, truncation_retry = REASONING_EFFORT, base_tokens, False
     diagnostics = {"requested_effort": REASONING_EFFORT or "provider default", "max_tokens": base_tokens, "calls": 0,
-                   "truncation_retry": False, "fallback_reason": "", "finish_reason": None, "provider": None}
+                   "truncation_retry": False, "network_retry": "", "fallback_reason": "", "finish_reason": None, "provider": None}
+    network_retry = False
+
+    def can_retry():
+        """A retry only starts if a full call could still finish inside the overall budget (issue #45)."""
+        return time.monotonic() - started + RETRY_TIMEOUT <= TOTAL_BUDGET
     totals = {}
     attempt = 0
     while attempt < 2:
@@ -294,7 +336,7 @@ def call_llm(kind, sources, reference_date):
                                 "Accept": "application/json", "User-Agent": USER_AGENT})
         diagnostics["calls"] += 1
         try:
-            with urllib.request.urlopen(request, timeout=35) as response:
+            with urllib.request.urlopen(request, timeout=RETRY_TIMEOUT if network_retry else AI_TIMEOUT) as response:
                 envelope = json.load(response)
             for name, value in usage_numbers(envelope).items():
                 totals[name] = totals.get(name, 0) + value
@@ -304,7 +346,7 @@ def call_llm(kind, sources, reference_date):
             if isinstance(envelope.get("provider"), str):
                 diagnostics["provider"] = envelope["provider"][:60]
             if choice.get("finish_reason") == "length":
-                if not truncation_retry:
+                if not truncation_retry and can_retry():
                     # A cut-off reply is retried once with less reasoning and twice the room before the user sees an error.
                     truncation_retry, effort, max_tokens = True, "low", base_tokens * 2
                     diagnostics["truncation_retry"] = True
@@ -333,7 +375,7 @@ def call_llm(kind, sources, reference_date):
                 pass
             recoverable = exc.code in (400, 404) and (code in ("json_validate_failed", "json_schema_failed") or
                             any(s in message for s in ("json schema", "json_schema", "failed to generate json", "response_format", "schema validation", "no endpoints found")))
-            if attempt == 0 and recoverable:
+            if attempt == 0 and recoverable and can_retry():
                 used_fallback = True
                 diagnostics["fallback_reason"] = "schema_rejected"
                 messages.append({"role": "user", "content": "The structured response failed. Return valid JSON with exactly the required fields; make all suggestions real questions ending in ?."})
@@ -350,7 +392,17 @@ def call_llm(kind, sources, reference_date):
             failure.diagnostics = diagnostics
             raise failure
         except (TimeoutError, urllib.error.URLError, ssl.SSLError, ConnectionError) as exc:
-            failure = Problem(connection_error(exc), 502)
+            fault = transient_kind(exc)
+            if fault and not network_retry and can_retry():
+                # Issue #45: one retry. OpenRouter routes a new request again, so it can land on a faster provider.
+                network_retry = True
+                diagnostics["network_retry"] = fault
+                if NETWORK_RETRY_EFFORT:
+                    effort = NETWORK_RETRY_EFFORT
+                if fault == "dns":
+                    time.sleep(NETWORK_RETRY_PAUSE)
+                continue
+            failure = Problem(connection_error(exc, RETRY_TIMEOUT if network_retry else AI_TIMEOUT), 502)
             failure.diagnostics = diagnostics
             raise failure
         except (KeyError, IndexError, TypeError, ValueError):
@@ -362,6 +414,8 @@ def call_llm(kind, sources, reference_date):
             if "truncated" in str(exc):
                 exc.diagnostics = diagnostics
                 raise
+        if attempt == 0 and not can_retry():
+            break
         if attempt == 0:
             used_fallback = True
             diagnostics["fallback_reason"] = reason
