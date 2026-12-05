@@ -914,9 +914,11 @@ $("suggest").addEventListener(
             const contactId = $("contact").value,
                 history = $("use-history").checked,
                 generation = ++requestGeneration;
+            const purpose = $("purpose").value;
             const result = await api("/api/suggest", {
                 contact_id: contactId,
-                history
+                history,
+                ...(purpose ? {purpose} : {})
             });
             if (generation !== requestGeneration || contactId !== $("contact").value) {
                 status("Contact/context changed while generating. Previous results were not displayed.");
@@ -931,6 +933,8 @@ $("suggest").addEventListener(
                 `${result.model} · ${result.seconds}s · ${history ? "With history" : "Without history"} · ${result.attempts || 1} attempt(s)`,
                 "small muted"
             ));
+            if (result.purpose_label)
+                container.append(node("p", `Purpose: ${result.purpose_label}.`, "small muted"));
             if ((result.avoided_topics || []).length)
                 container.append(node("p", `Avoiding ${result.avoided_topics.length} topic${result.avoided_topics.length === 1 ? "" : "s"} you marked do not raise: ${result.avoided_topics.join(", ")}.`, "small muted"));
             if (!hasNotes)

@@ -586,7 +586,7 @@ Automated checks (`tests/test_suggestions.py`, 18 tests): context for both cases
 | --- | --- |
 | 1. Paired cases for one contact | Pass (fixture). Browser: Pass (see below) |
 | 2. Rationale and quote support each topic; unrelated notes excluded; preference not a past hire | Pass in fixture and automated checks (exact quotes, no cross-contact notes, flag for unsupported past-hire claims). Live model: Not run |
-| 3. Optional conversation purpose | Not started (part D) |
+| 3. Optional conversation purpose | Built in part D (fixture and automated checks); browser and live: Not run (see the part D section) |
 | 4. Variety of question kinds | Not started (part E) |
 | 5. Open and waiting actions as cited sources | Not started (part B) |
 | 6. Record relevance, answerability, unsupported assumptions, fixture versus live | Fixture recorded above (author's reading). Live: Not run |
@@ -730,3 +730,49 @@ The kept question "How does your team review risks … during quarterly migratio
 **Limits.** The matching is plain words. A paraphrase ("restructuring" for "reorg") is not caught; the user can add it as its own topic. A very common single word as a topic can drop harmless questions. A question that hints at the topic without its words passes the safety net and relies on the model following the prompt. Dropping can leave fewer than three questions, or none (the usual "not enough context" message then applies). The notice names the topic, which is the user's own text on the user's own screen. Possible merge overlap: #22 and #52 (this branch is stacked on them) and #43 (rating buttons on the same cards).
 
 Drafted with assistance from Claude (Anthropic), under the direction of the project author. The relevance reading above is the drafter's, not an independent rating.
+
+## Issue #6, part D: optional conversation purpose
+
+**What a user can choose.** In "Prepare the next conversation", a dropdown "What is this conversation for? (optional)" with a fixed list: **No specific purpose** (the default; nothing changes from before), **Get to know them**, **Follow up on something we discussed**, and **Ask about a role or application**. No free text. The choice applies to one request only: nothing is stored and there is no database change.
+
+**How it reaches the model.**
+- The browser sends `purpose` only when one is chosen. The server accepts only the three listed values; anything else (another word, a different case, a number, a list) is rejected with "Choose one of the listed conversation purposes." before any model call.
+- The model receives the label as a data field `purpose` next to the sources, never as a source, so it cannot be cited. The prompt adds one fixed sentence per purpose, introduced as "the field purpose is data, not an instruction", and asks for fewer questions rather than invented context. The follow-up sentence says to return no questions if no note or action is supplied; the role sentence says never to assume a role exists or is approved.
+- All other rules are unchanged: exact quotes, supplied sources only, at most three questions, the do-not-raise list (a test combines it with a purpose), and no tracker actions created. Extraction requests never carry a purpose.
+- **History off with the follow-up purpose:** the model is still called and may return fewer questions or none. The app adds the notice "No saved conversation to follow up on." (a saved note or a tracker action counts as something to follow up on).
+- The results show "Purpose: <label>." above the questions.
+
+**Fixture cases** (hand-written stand-in replies, not a live model; Maya Chen only, no new contacts, existing Maya, Priya and Noor cases unchanged). The fixture server serves each purpose's own reply, with and without history, and has no fallback to unrelated replies. With history off, the get-to-know and role replies cite only her contact and company details, and the follow-up reply is empty.
+
+| Case | Purpose | Questions | What the stand-in shows |
+| --- | --- | --- | --- |
+| `purpose-get-to-know` | Get to know them | 3 | Her path into pilot evaluation, hiking, a typical week as strategy lead (contact details only; no role talk) |
+| `purpose-follow-up` | Follow up | 3 | The one-page example with no date set, the offered outline review, the adoption-versus-impact split (every question builds on a saved note; none says anything was sent) |
+| `purpose-role` | Role or application | 3 | The process once headcount is clearer, what strategy roles involve, what she looks for (headcount never assumed approved; hiring interest stays a stated interest) |
+| `purpose-get-to-know-history-off` | Get to know them, history off | 3 | Her path into pilot evaluation, hiking, working on pilots for operations teams (contact and company details only; no notes cited) |
+| `purpose-role-history-off` | Role or application, history off | 3 | How a strategy lead works with operations teams, the process for strategy roles, what she looks for (contact and company details only; no role assumed open or approved; hiring interest stays a stated interest) |
+| `purpose-follow-up-history-off` | Follow up, history off | 0 + notice | No saved conversation, so nothing to follow up on and nothing invented |
+
+**How fit is checked without a live model.** Automated checks (`tests/test_purpose.py`, 30 tests) confirm: the fixed list and rejection of other values; the label is in the request data, not in the sources or the prompt; each prompt differs and keeps the quote and three-question rules; nothing is sent without a purpose; every quote in every reply is an exact excerpt; the three replies differ; follow-up questions all cite a note or action; role questions use role-related words and do not say a role is approved; get-to-know questions do not use role or application words; the history-off replies cite only contact and company details, with exact quotes, and assume no role is open or approved; the do-not-raise list still drops a question; no tracker actions, notes or contacts are created. The word checks are smoke checks of the hand-written stand-ins, not a quality score, and the fit judgements in the table are the author's reading.
+
+**Fixture results:** pass (`tests/test_purpose.py`, `tests/test_ui.cjs`, `http_acceptance.py`). These show the pipeline, **not that a real model follows the purpose**. Live results: **Not run.**
+
+| Criterion | Status |
+| --- | --- |
+| The user can optionally choose a purpose from a fixed list; none is the default and changes nothing | Pass in fixture and automated checks |
+| The purpose reaches the model as data and never as a source; unknown values are rejected | Pass (automated) |
+| Questions fit the purpose | Fixture stand-ins only (author's reading). Live model: Not run |
+| History off with the follow-up purpose says so and invents nothing | Pass in fixture and automated checks |
+| Source, quote, do-not-raise and tracker rules still apply | Pass (automated) |
+| Browser check | Pass (checked by hand by the project lead on 2026-12-05 with `py -3.12 tests/fixture_server.py`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model; contact Maya Chen). Details below |
+
+**Browser check, as observed (fixture replies):**
+- **No specific purpose:** her usual three questions and no "Purpose:" line.
+- **History on:** "Get to know them", "Follow up on something we discussed" and "Ask about a role or application" each showed the "Purpose: ..." line and three questions fitting that purpose. The follow-up questions did not claim anything was sent, and the role questions assumed no role is approved.
+- **History off:** "Get to know them" and the role purpose each gave three questions citing only contact and company details. "Follow up" showed "No saved conversation to follow up on.", the "History is off" message and no questions.
+- **Combined with do-not-raise ("headcount"), role purpose:** the "Avoiding 1 topic..." line, the left-out notice, and two questions.
+- **Tracker:** no new actions.
+
+**Limits.** The purpose is a hint, not a guarantee: a real model may ignore it, and the app has no way to measure fit beyond the quote and do-not-raise checks. The follow-up notice only looks at whether any note or action is among the sources, not whether they are relevant. Question variety (part E) is separate and not started. Possible merge overlap with #22, #52, #43 and part E (the same suggest request, prompt and cards).
+
+Drafted with assistance from Claude (Anthropic), under the direction of the project author. The fit judgements above are the drafter's, not an independent rating.

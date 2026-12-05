@@ -617,6 +617,11 @@ button: focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vi
     margin: 12px 0
 }
 
+#purpose-label {
+    display: block;
+    margin: 12px 0
+}
+
 #avoid-status:not(:empty) {
     margin: 8px 0 0;
     padding: 8px 12px;
