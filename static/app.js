@@ -172,6 +172,80 @@ function openNote(note) {
         : "Saved note opened. No actions were created. Saving unchanged text reuses this note.");
 }
 
+// Topics the user never wants raised with this contact (typed by the user only; kept in the local database).
+// The result of the last add or remove is shown beside the box (the page-top status line is out of sight down here).
+let avoidMessage = null;
+
+function showAvoidMessage(contactId, text, error = false) {
+    avoidMessage = {contactId, text, error};
+    paintAvoidMessage(contactId);
+}
+
+function paintAvoidMessage(contactId) {
+    const m = avoidMessage && avoidMessage.contactId === contactId ? avoidMessage : null;
+    $("avoid-status").textContent = m ? m.text : "";
+    $("avoid-status").className = m && m.error ? "small error-text" : "small";
+}
+
+function renderAvoidTopics(c) {
+    paintAvoidMessage(c.id);
+    const topics = (state.avoid_topics || []).filter(t => t.contact_id === c.id);
+    $("avoid-list").replaceChildren();
+    if (!topics.length)
+        $("avoid-list").append(node("span", `No topics marked for ${c.name}.`, "small muted"));
+    for (const t of topics) {
+        const chip = node("span", undefined, "avoid-topic"),
+            remove = node("button", "Remove", "secondary");
+        remove.type = "button";
+        remove.setAttribute("aria-label", `Remove the topic ${t.topic}`);
+        remove.addEventListener(
+            "click",
+            () => busy(remove, async () => {
+                try {
+                    await api("/api/avoid-topic/remove", {id: t.id});
+                    await refresh();
+                }
+                catch (e) {
+                    showAvoidMessage(c.id, e.message, true);
+                    throw e;
+                }
+                showAvoidMessage(c.id, `Removed "${t.topic}". Suggestions may raise it again.`);
+                status("Topic removed. Suggestions may raise it again.");
+            })
+        );
+        chip.append(node("span", t.topic), remove);
+        $("avoid-list").append(chip);
+    }
+}
+
+$("avoid-add").addEventListener(
+    "click",
+    () => busy($("avoid-add"), async () => {
+        const topic = $("avoid-input").value.trim(),
+            contactId = $("contact").value;
+        if (!topic) {
+            showAvoidMessage(contactId, "Type a topic first.", true);
+            status("Type a topic first.", true);
+            return;
+        }
+        let result;
+        try {
+            result = await api("/api/avoid-topic", {contact_id: contactId, topic});
+            $("avoid-input").value = "";
+            await refresh();
+        }
+        catch (e) {
+            showAvoidMessage(contactId, e.message, true);
+            throw e;
+        }
+        const text = result.added
+            ? `Added "${topic}". Suggestions will not raise it.`
+            : `"${result.topic}" is already on the list.`;
+        showAvoidMessage(contactId, text);
+        status(text);
+    })
+);
+
 // Refresh contact context and invalidate outstanding topic suggestions.
 
 function context() {
@@ -185,6 +259,7 @@ function context() {
         node("div", c.role, "small"),
         node("div", c.context, "small muted")
     );
+    renderAvoidTopics(c);
     $("history").replaceChildren();
     for (const n of state.notes.filter(x => x.contact_id === c.id)) {
         const item = node("div", undefined, "history-note");
@@ -856,6 +931,8 @@ $("suggest").addEventListener(
                 `${result.model} · ${result.seconds}s · ${history ? "With history" : "Without history"} · ${result.attempts || 1} attempt(s)`,
                 "small muted"
             ));
+            if ((result.avoided_topics || []).length)
+                container.append(node("p", `Avoiding ${result.avoided_topics.length} topic${result.avoided_topics.length === 1 ? "" : "s"} you marked do not raise: ${result.avoided_topics.join(", ")}.`, "small muted"));
             if (!hasNotes)
                 container.append(node("p", history
                     ? (actionCount

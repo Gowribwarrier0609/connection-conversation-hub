@@ -23,7 +23,7 @@ module.exports = async function runUIContracts() {
     actions:[{id:1,text:'Send outline',company_id:'n',company_name:'Northstar',target_contact_id:'maya',target_name:'Maya',source_contact_name:'Maya',status:'open',due_date:null,evidence:'Agreed',source_note:'Agreed',source_date:'2026-11-02',actor:'user',time_window:'next month',uncertainty:'No exact day was agreed.'},
       {id:2,text:'Await query response',company_id:'c',company_name:'Cedar',target_contact_id:'samira',target_name:'Samira',source_contact_name:'Samira',status:'waiting',due_date:null,evidence:'Asked',source_note:'Asked',source_date:'2026-11-02'}]};
   let suggestionResolve, failStatus=false, confirmResult=true, failExtraction=false, failSave=false;
-  const captureRequests=[];
+  const captureRequests=[];const avoidRequests=[];
   const timers=[];let suggestDateReply=async()=>({suggestion:null});
   const fetch=async(url,options)=>{
     if(url==='/api/suggest-date')return {ok:true,json:async()=>await suggestDateReply(JSON.parse(options.body))};
@@ -56,6 +56,19 @@ module.exports = async function runUIContracts() {
       fixture.pending_drafts=[structuredClone(draft)];
       return {ok:true,json:async()=>({draft})};
     }
+    if(url==='/api/avoid-topic'){
+      const body=JSON.parse(options.body);avoidRequests.push({url,body});
+      if(body.topic==='boom')return {ok:false,json:async()=>({error:'Synthetic topic failure'})};
+      fixture.avoid_topics=fixture.avoid_topics||[];
+      const known=fixture.avoid_topics.find(x=>x.contact_id===body.contact_id&&x.topic.toLowerCase()===body.topic.toLowerCase());
+      if(!known)fixture.avoid_topics.push({id:50+fixture.avoid_topics.length,contact_id:body.contact_id,topic:body.topic});
+      return {ok:true,json:async()=>({id:1,topic:known?known.topic:body.topic,added:!known})};
+    }
+    if(url==='/api/avoid-topic/remove'){
+      const body=JSON.parse(options.body);avoidRequests.push({url,body});
+      fixture.avoid_topics=fixture.avoid_topics.filter(x=>x.id!==body.id);
+      return {ok:true,json:async()=>({removed:true})};
+    }
     throw Error('Unexpected mocked request '+url);
   };
   const makeContext=()=>vm.createContext({document:{getElementById:get,createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})},window:{addEventListener(){}},setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout:id=>{if(id)timers[id-1]=null;},fetch,structuredClone,confirm:()=>confirmResult,console});
@@ -77,7 +90,7 @@ module.exports = async function runUIContracts() {
   get('contact').value='maya';await get('contact').fire('change');
   suggestionResolve({ok:true,json:async()=>({items:[{question:'Old Samira question?',rationale:'Old context',source_id:'contact:samira',quote:'Samira context'}],sources:[],model:'fixture',seconds:0,attempts:1})});
   await pending;assert.match(get('status').textContent,/Previous results were not displayed/);passed.push('stale async results suppressed');
-  const runSuggest=async(sources,items,warnings)=>{const click=get('suggest').fire('click');await new Promise(resolve=>setImmediate(resolve));suggestionResolve({ok:true,json:async()=>({items,warnings,sources,model:'fixture',seconds:0,attempts:1})});await click;return textOf(get('suggestions'));};
+  const runSuggest=async(sources,items,warnings,extra={})=>{const click=get('suggest').fire('click');await new Promise(resolve=>setImmediate(resolve));suggestionResolve({ok:true,json:async()=>({items,warnings,sources,model:'fixture',seconds:0,attempts:1,...extra})});await click;return textOf(get('suggestions'));};
   const detailSources=[{id:'contact:maya',text:'Maya; Lead; Maya context'},{id:'company:n',text:'Northstar; context'}];
   const oneQuestion=[{question:'What does evidence-based pilot evaluation look like for your team?',rationale:'Her details list it as an interest.',source_id:'contact:maya',quote:'Maya context'}];
   get('contact').value='maya';await get('contact').fire('change');
@@ -95,6 +108,24 @@ module.exports = async function runUIContracts() {
   shown=await runSuggest(olderSources,[{question:'Would now be a good time for the introduction?',rationale:'An older note records the offer.',source_id:'note:p-2',quote:'she would introduce me to her analytics lead after the summer'}],[]);
   assert.ok(shown.includes('Why this older note was included: Source of your waiting action: "Wait for Priya to introduce me to her analytics lead"'));
   assert.equal(shown.split('Why this older note was included').length-1,1);passed.push('an older note shows why it was included and recent notes show no reason');
+  // Issue #6, part C: topics not to raise.
+  get('contact').value='maya';await get('contact').fire('change');
+  assert.match(textOf(get('avoid-list')),/No topics marked for Maya\./);
+  get('avoid-input').value='   ';await get('avoid-add').fire('click');assert.equal(avoidRequests.length,0);assert.match(get('status').textContent,/Type a topic first\./);assert.match(textOf(get('avoid-status')),/Type a topic first\./);assert.match(get('avoid-status').className,/error-text/);
+  get('avoid-input').value='the reorg';await get('avoid-add').fire('click');
+  assert.deepEqual(avoidRequests[0],{url:'/api/avoid-topic',body:{contact_id:'maya',topic:'the reorg'}});
+  assert.equal(get('avoid-input').value,'');assert.match(textOf(get('avoid-status')),/Added "the reorg"\. Suggestions will not raise it\./);assert.doesNotMatch(get('avoid-status').className,/error-text/);assert.match(textOf(get('avoid-list')),/the reorg/);assert.match(textOf(get('avoid-list')),/Remove/);
+  get('avoid-input').value='The Reorg';await get('avoid-add').fire('click');assert.match(get('status').textContent,/already on the list/);assert.match(textOf(get('avoid-status')),/"the reorg" is already on the list\./);assert.equal(fixture.avoid_topics.length,1);
+  get('contact').value='samira';await get('contact').fire('change');assert.equal(get('avoid-status').textContent,'','the message belongs to the contact it was about');assert.match(textOf(get('avoid-list')),/No topics marked for Samira\./);assert.doesNotMatch(textOf(get('avoid-list')),/the reorg/);
+  get('contact').value='maya';await get('contact').fire('change');
+  shown=await runSuggest(detailSources,oneQuestion,['1 question was left out because it mentions a topic you marked do not raise: the reorg.'],{avoided_topics:['the reorg']});
+  assert.match(shown,/Avoiding 1 topic you marked do not raise: the reorg\./);assert.match(shown,/1 question was left out because it mentions a topic you marked do not raise: the reorg\./);
+  shown=await runSuggest(detailSources,oneQuestion,[],{avoided_topics:[]});assert.doesNotMatch(shown,/Avoiding/);
+  const removeButton=get('avoid-list').children[0].children[1];await removeButton.fire('click');
+  assert.deepEqual(avoidRequests.at(-1).body,{id:50});assert.match(textOf(get('avoid-list')),/No topics marked for Maya\./);assert.match(textOf(get('avoid-status')),/Removed "the reorg"\./);
+  get('avoid-input').value='boom';await get('avoid-add').fire('click');assert.match(textOf(get('avoid-status')),/Synthetic topic failure/);assert.match(get('avoid-status').className,/error-text/);
+  passed.push('topics not to raise can be added, listed per contact, de-duplicated and removed; suggestions say what was avoided and when a question was left out');
+  assert.ok(fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8').includes('Topics not to raise with this contact'));
   assert.ok(fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8').includes('Include prior conversation history and open actions'));passed.push('the history checkbox mentions open actions');
   fixture.notes=[{id:'saved-note',contact_id:'maya',date:'2026-11-01',text:'Saved synthetic conversation.'}];
   const savedDraft={id:'review-maya',contact_id:'maya',input:{date:'2026-11-01',text:'Saved synthetic conversation.'},result:{items:[],model:'fixture'},review:[

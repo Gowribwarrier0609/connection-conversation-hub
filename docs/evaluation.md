@@ -590,7 +590,7 @@ Automated checks (`tests/test_suggestions.py`, 18 tests): context for both cases
 | 4. Variety of question kinds | Not started (part E) |
 | 5. Open and waiting actions as cited sources | Not started (part B) |
 | 6. Record relevance, answerability, unsupported assumptions, fixture versus live | Fixture recorded above (author's reading). Live: Not run |
-| Lead's comment: a topic marked "do not raise" is never suggested and not turned into a task | Not started (part C) |
+| Lead's comment: a topic marked "do not raise" is never suggested and not turned into a task | Partly done: suggestions (part C); extraction warning planned as C2 after #42 |
 
 **Browser check without a key: Pass** (checked by hand by the project lead on 2026-12-02 with `py -3.12 tests/fixture_server.py` at http://127.0.0.1:8767; Windows 11, Python 3.12.10, Chrome 158; fixture replies, not a live model). Steps: select Maya Chen, tick "Include prior conversation history" and click "Suggest conversation topics"; untick the box and generate again; select Eli Brooks. Observed:
 - **History on:** three questions citing "Conversation note · 2026-11-29" with exact quotes. The headcount question avoids assuming an approved role.
@@ -682,5 +682,51 @@ With six or fewer notes nothing changes (checked for Priya with exactly six note
 - **Maya** was unchanged, and no new tracker actions were created.
 
 **Limits.** The word match is crude: it has no stemming ("report" and "reporting" differ), so related notes can be missed and an unrelated note that shares three words can be added. The rule that an action's source note is used only helps when the user approved that action. Three older notes and 12,000 characters are first guesses, not tuned values. A long note budget is counted in characters, not tokens. The reason wording is templated and states only what the rule did, not that the note is relevant. Possible overlap on merge: #43 (rating buttons on the same suggestion cards) and #52 (this branch is stacked on #6 part B).
+
+Drafted with assistance from Claude (Anthropic), under the direction of the project author. The relevance reading above is the drafter's, not an independent rating.
+
+## Issue #6, part C: topics the user does not want raised
+
+**Scope.** Conversation suggestions only. The extraction side of the lead's comment ("not turned into a task": a warning, with the proposal starting unticked) is a follow-up, **C2**, planned after #42 merges because #42 changes the extraction code.
+
+**How it works.**
+1. **Marking:** under "Prepare the next conversation" the user types a topic for the selected contact (up to 100 characters, at most 10 per contact, duplicates ignored without regard to case) and can remove it. The AI never adds topics.
+2. **Storage:** a new local table `avoid_topics(id, contact_id, topic, created_at)`, created only with `CREATE TABLE IF NOT EXISTS`, so an existing database keeps all its data. The list appears in `/api/state` as the user's own data.
+3. **Prompt:** when a contact has topics, the request carries them as a separate `avoid_topics` list with the rule "never ask about, mention, allude to or hint at them", and that the list is data, not instructions. The list is never a source, so it cannot be cited. It is sent with history on or off. Without topics the request is unchanged, and extraction requests never carry the list (tests check both).
+4. **Safety net:** after the reply is validated, a question is **dropped** if its question, rationale or quote mentions a marked topic: the whole phrase as words, or every significant word of the topic, where a topic word also matches a longer word it begins ("reorg" matches "reorganization"; words under five letters must match exactly or with an "s"). A dropped question is replaced by a later valid one if the reply had more than three; it is never retried (no extra quota).
+5. **What the user sees:** the line "Avoiding N topics you marked do not raise: …" above the questions, and when a question was dropped the notice "1 question was left out because it mentions a topic you marked do not raise: …". Notes that mention the topic stay in the model's context and in "Context used".
+
+**Paired fictional cases** (fixture-only contact Noor Haddad, flag `--with-avoid-topic`; not in `synthetic_seed.json`; her second note says "Noor asked me not to bring up the platform migration delay…"; topic "migration delay"). Replies are hand-written stand-ins, not a live model. The fixture server always serves the reply of a model that **ignores** the rule, to show the safety net; the complying reply is used by tests.
+
+| Case | Reply | Questions shown | Left out | Notice |
+| --- | --- | --- | --- | --- |
+| No topic marked, history on | Ignoring reply | 3 (one is about the delay) | 0 | None |
+| "migration delay" marked, history on | Ignoring reply | 2 | 1 (the delay question) | Yes |
+| "migration delay" marked, history on | Complying reply | 3 | 0 | None |
+| "migration delay" marked, history off | Details-only reply | 3 (contact and company details only) | 0 | None |
+
+The kept question "How does your team review risks … during quarterly migration waves?" shares the word "migration" with the topic but not the whole topic, so it stays (a test checks it). Every quote in these replies is an exact excerpt of its cited source.
+
+**Fixture results:** pass (`tests/test_avoid_topics.py`, 35 tests; `tests/test_ui.cjs`; `http_acceptance.py`). Live results: **Not run.** Nothing here says whether a real model follows the prompt rule or how often the safety net would fire.
+
+| Criterion | Status |
+| --- | --- |
+| A topic the user marks is never suggested for that contact | Pass in fixture and automated checks (prompt rule plus dropping any question that mentions it). Live: Not run |
+| Marked topics stay local, typed by the user only, and are data, not a source | Pass (automated) |
+| Suggestions create no tracker actions; an existing database is untouched | Pass (automated) |
+| Not turned into a task (extraction) | Not started: C2, after #42 |
+| Browser check | Pass (checked by hand by the project lead on 2026-12-05 with `py -3.12 tests/fixture_server.py --with-avoid-topic`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model). Details below |
+
+**Browser check, as observed (fixture replies):**
+- **Noor Haddad, "migration delay" added, history on:** the "Avoiding 1 topic…" line, two questions (the project summary for her hiring plans, and the quarterly migration waves, kept because it shares only one word with the topic), and the notice "1 question was left out because it mentions a topic you marked do not raise: migration delay." The 2026-11-21 note was still listed in "Context used".
+- **History off:** the "History is off" message, the "Avoiding 1 topic…" line, and questions citing only contact details.
+- **Adding "MIGRATION DELAY" again:** still one chip.
+- **Maya Chen:** "No topics marked for Maya Chen", her usual three questions, and no avoiding line or notice.
+- **After removing the topic:** three questions returned, including the delay question, with no notice.
+- **Tracker:** 0 actions.
+
+**Issue found during the check:** adding the duplicate "MIGRATION DELAY" showed no "already on the list" message, though the chip count was right. The message was set, but only in the status line at the top of the page, which is out of sight when the user is at the topic box further down. Fixed: the result of every add or remove (added, already on the list, removed, empty input, or an error) now shows in a highlighted line directly under the box. It belongs to the contact it was about and disappears when another contact is selected. `tests/test_ui.cjs` now checks the message for add, duplicate, remove, empty input and a failed request, and that it clears when the contact changes. The fixed message has not been re-checked in the browser.
+
+**Limits.** The matching is plain words. A paraphrase ("restructuring" for "reorg") is not caught; the user can add it as its own topic. A very common single word as a topic can drop harmless questions. A question that hints at the topic without its words passes the safety net and relies on the model following the prompt. Dropping can leave fewer than three questions, or none (the usual "not enough context" message then applies). The notice names the topic, which is the user's own text on the user's own screen. Possible merge overlap: #22 and #52 (this branch is stacked on them) and #43 (rating buttons on the same cards).
 
 Drafted with assistance from Claude (Anthropic), under the direction of the project author. The relevance reading above is the drafter's, not an independent rating.
