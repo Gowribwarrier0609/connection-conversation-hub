@@ -664,10 +664,25 @@ The first attempt was limited to 5 seconds so that slow calls would exercise the
 
 **Decision.** A timeout is not retried. A fast network failure (DNS lookup, connection reset, TLS hiccup) is retried once, after a one-second pause for DNS; it costs about a second at worst. This is tested by unit tests only (`tests/test_network_retry.py`); a real DNS failure cannot be forced live. HTTP errors, a refused connection and a certificate that fails verification are never retried. The diagnostics now record the request start time (a timestamp, never content) so that a failed call can be matched with OpenRouter's Activity page, which shows the provider, status and time of each request.
 
-### Same-day comparison against current settings (pending)
+### Same-day comparison: current 35 seconds against 90 seconds (December 5)
 
-Not run yet. Planned: current 35-second settings against `OPENROUTER_TIMEOUT_SECONDS=90`, each on 32 notes x 3 plus the two notes that timed out in #30 (`three-statuses`, `unconfirmed-target`) x 10, on the same day. A longer timeout is adopted only if it turns at least half of the current settings' timeouts into successes with no more than 6 fewer perfect runs and no new failure types.
+Two servers, each 32 notes x 3 plus `three-statuses` and `unconfirmed-target` x 10 (116 calls each): the control was PR #44's head with the fixed 35-second timeout, option A the #45 build with `OPENROUTER_TIMEOUT_SECONDS=90`.
+
+| | Control (35 s) | Option A (90 s) |
+| --- | --- | --- |
+| Errors, 32 notes x 3 | 15 of 96 | 0 of 96 |
+| Perfect runs | 51 of 81 scored | 53 of 96 |
+| Latency median / 90th percentile / maximum | 5.6 s / 41.6 s / 150 s | 1.3 s / 2.5 s / 16 s |
+| Calls over 35 s | 11 | 0 |
+
+**This is not a fair test of the longer timeout.** The control's first 32 calls all ran on CoreWeave, like option A's; after that its routing moved to Groq, DeepInfra, SiliconFlow and others, while option A finished inside the fast window. Option A had no timeouts, so there was nothing for a longer timeout to turn into a success. Under the rule fixed beforehand (adopt the longer timeout only if it turns at least half of the control's timeouts into successes, with no more than 6 fewer perfect runs and no new failure types), **a longer timeout is not adopted; the timeout stays at 35 seconds.**
+
+What the 232 calls did show:
+- **One provider failed every time.** SiliconFlow returned a structurally invalid reply on 13 of 13 calls, on both attempts (10 on the control, 3 on option A); it also failed in the forced-timeout run. All other providers failed 0 of about 214 calls with a recorded provider. SiliconFlow did not appear in the December 3 routing. That accounts for 13 of the 18 errors. The retry evidently went to the same provider; this is inferred from the pattern, not observed.
+- **Providers differ widely in speed** (median of successful calls): CoreWeave 1.4 s, Groq 1.4 s, AkashML 7.0 s, DeepInfra 12.8 s, Darkbloom 24.3 s.
+- **Long calls were retry chains.** All 10 successful calls over 30 seconds were 2 or 3 calls long (truncation retries of runaway output of about 6,000 tokens, or invalid JSON retried once), not network hangs.
+- **Real no-response failures were rare:** 5 in 232 calls, all on the control: 4 requests where the test runner gave up at 150 seconds, and one 35-second timeout. The 150-second cases suggest the 35-second limit is not a hard cap (Python's timeout applies to each socket read, so a trickle of bytes could keep a call open); this is a hypothesis and was not tested.
 
 ### Not claimed
 
-Why some calls never answer, which provider they ran on, and whether a routing change (for example `provider.sort` by latency, which OpenRouter documents as bypassing its default load balancing) would help. No browser check was needed (no UI change).
+Why some calls never answer or which provider they ran on; whether retrying a failed reply with the failing provider in `provider.ignore` would help; whether a routing change (for example `provider.sort` by latency, which OpenRouter documents as bypassing its default load balancing) would help; whether the 35-second limit can be exceeded by a slow trickle of bytes. Provider mix changes from day to day, so the provider figures above describe December 5 only. No browser check was needed (no UI change).
