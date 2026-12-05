@@ -187,3 +187,49 @@ class ScoringTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SuggestedDateScoringTests(unittest.TestCase):
+    """Issue #54: a blank due date is fine when the timing phrase resolves, through the app's own rules, to the expected date."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.case = next(c for c in ev.load_set() if c["id"] == "multiple-statuses")  # note dated 2026-11-02; expects 2026-11-03
+
+    def score(self, **fields):
+        item = {"text": "Ask Jordan about a planning opening", "category": "next_action", "target_name": "Jordan", "due_date": None,
+                "time_window": "", "source_id": "input", "quote": "I will ask Jordan about a planning opening tomorrow.",
+                "uncertainty": "", "actor": "user"}
+        item.update(fields)
+        waiting = {"text": "Await Maya's answer about research teams", "category": "waiting", "target_name": "Maya", "due_date": None,
+                   "time_window": "", "source_id": "input", "quote": "I am waiting for Maya to answer my question about research teams.",
+                   "uncertainty": "Confirm response is still pending", "actor": "other"}
+        return ev.score_case(self.case, [waiting, item])
+
+    def types(self, result):
+        return {p["type"] for p in result["problems"]}
+
+    def test_a_blank_date_with_a_phrase_the_rules_resolve_to_the_expected_date_is_accepted(self):
+        result = self.score(time_window="tomorrow")
+        self.assertNotIn("wrong_date", self.types(result))
+        self.assertNotIn("timing_unexpected", self.types(result))
+        self.assertTrue(result["perfect"])
+
+    def test_the_exact_date_is_still_accepted(self):
+        self.assertTrue(self.score(due_date="2026-11-03")["perfect"])
+
+    def test_a_blank_date_and_a_blank_timing_field_is_still_a_wrong_date(self):
+        self.assertIn("wrong_date", self.types(self.score()))
+
+    def test_a_phrase_that_resolves_to_another_date_is_still_a_wrong_date(self):
+        self.assertIn("wrong_date", self.types(self.score(time_window="next week")))
+
+    def test_a_phrase_the_rules_do_not_know_is_still_a_wrong_date(self):
+        self.assertIn("wrong_date", self.types(self.score(time_window="soon")))
+
+    def test_a_wrong_date_is_never_forgiven_by_the_phrase(self):
+        self.assertIn("wrong_date", self.types(self.score(due_date="2026-11-09", time_window="tomorrow")))
+
+    def test_no_note_date_means_no_forgiveness(self):
+        self.assertIsNone(ev.suggested_date("tomorrow", None))
+        self.assertEqual(ev.suggested_date("tomorrow", "2026-11-02"), "2026-11-03")

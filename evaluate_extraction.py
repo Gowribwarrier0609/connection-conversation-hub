@@ -20,6 +20,8 @@ import time
 import urllib.error
 import urllib.request
 
+from due_suggestions import suggest_due_date
+
 ROOT = Path(__file__).resolve().parent
 SET_PATH = ROOT / "data" / "extraction_eval_set.json"
 THRESHOLD = 0.6
@@ -58,13 +60,25 @@ def _name_target(target):
     return bool(target) and not target.startswith(("unlinked:", "company:"))
 
 
-def check_pair(exp, obs, note_text=""):
-    """Field-level problems for a proposal matched to an expected item."""
+def suggested_date(time_window, note_date):
+    """The date the app's own rules (issue #20) would offer for this timing phrase, or None."""
+    found = suggest_due_date(time_window, note_date) if note_date else None
+    return found["date"] if found else None
+
+
+def check_pair(exp, obs, note_text="", note_date=None):
+    """Field-level problems for a proposal matched to an expected item.
+
+    Issue #54: when the AI leaves the due date blank but its timing phrase is one that the app's own rules turn into
+    exactly the expected date, the user gets that date with one click on the review card, so it is not counted as a
+    wrong date or an unexpected timing phrase."""
     problems = []
     if obs.get("category") != exp["category"]:
         problems.append(("category", f"expected {exp['category']}, got {obs.get('category')}"))
     due = obs.get("due_date") or None
-    if due != exp["due_date"]:
+    resolved = (due is None and exp["due_date"] is not None and obs.get("time_window")
+                and suggested_date(obs["time_window"], note_date) == exp["due_date"])
+    if due != exp["due_date"] and not resolved:
         problems.append(("invented_date" if exp["due_date"] is None else "wrong_date", f"expected {exp['due_date']}, got {due}"))
     if exp["time_window"] and not timing_ok(exp["time_window"], obs.get("time_window", "")):
         in_text = _strip_preposition(_norm(exp["time_window"])) in _norm(obs.get("text"))
@@ -74,7 +88,7 @@ def check_pair(exp, obs, note_text=""):
     if window:
         if note_text and window not in _norm(note_text):
             problems.append(("timing_not_in_note", f"timing '{obs.get('time_window')}' does not appear in the note"))
-        elif not exp["time_window"]:
+        elif not exp["time_window"] and not resolved:
             problems.append(("timing_unexpected", f"timing '{obs.get('time_window')}' given but none was expected"))
     note = _norm(obs.get("uncertainty"))
     if exp["condition_keywords"]:
@@ -123,7 +137,7 @@ def score_case(case, items):
                 break
     problems = []
     for i, j in match.items():
-        for kind, detail in check_pair(expected[i], items[j], case["text"]):
+        for kind, detail in check_pair(expected[i], items[j], case["text"], case.get("date")):
             problems.append({"type": kind, "item": expected[i]["meaning"], "detail": detail})
     for j, item in enumerate(items):
         if item.get("quote") and item["quote"] not in case["text"]:
