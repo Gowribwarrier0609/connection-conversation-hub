@@ -21,6 +21,7 @@ data/*
 !data/suggestion_cases.json
 !data/extraction_eval_set.json
 !data/tentative_guard_cases.json
+!data/idle_remark_cases.json
 *.sqlite*
 *.db
 *.log
