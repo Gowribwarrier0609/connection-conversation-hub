@@ -87,6 +87,28 @@ def main():
             assert code==200 and empty['draft']['review']==[]
             assert len(call('/api/state')[1]['actions'])==2
             checks.append('empty extraction leaves saved note and approved tracker intact')
+            # Issue #18: feedback is committed with approval, not exposed in state.
+            with app.connect() as db:
+                feedback_rows = db.execute('SELECT disposition FROM review_feedback ORDER BY id').fetchall()
+            assert [r['disposition'] for r in feedback_rows] == ['manual_approved', 'approved', 'unselected']
+            assert 'review_feedback' not in call('/api/state')[1]
+            checks.append('approval feedback recorded locally without exposing records in state')
+            with patch.object(app, 'call_llm', return_value={'items': [
+                {'question':'How do pilots work?', 'source_id':'contact:maya', 'quote':'Synthetic',
+                 'rationale':'Synthetic'}], 'model':'synthetic-fixture'}) as provider:
+                code, topics = call('/api/suggest', {'contact_id':'maya'})
+                assert code == 200
+                key = topics['items'][0]['feedback_id']
+                for rating in ('useful', 'not_useful'):
+                    code, response = call('/api/topic-feedback', {'feedback_id':key, 'rating':rating})
+                    assert code == 200 and response['saved']
+                provider.assert_called_once()
+            assert call('/api/topic-feedback', {'feedback_id':key, 'rating':'invalid'})[0] == 400
+            with app.connect() as db:
+                ratings = db.execute('SELECT * FROM topic_feedback').fetchall()
+            assert len(ratings) == 1 and ratings[0]['rating'] == 'not_useful'
+            assert len(call('/api/state')[1]['actions']) == 2
+            checks.append('optional topic rating persists and updates through HTTP without generation or approval')
 
         finally:
             server.shutdown();server.server_close();thread.join()

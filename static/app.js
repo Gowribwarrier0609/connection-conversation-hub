@@ -738,6 +738,7 @@ function renderReview() {
                     {
                         draft_id: draft.id,
                         items,
+                        review_items: reviewRows,
                         allow_duplicate: $("allow-duplicate").checked
                     }
                 );
@@ -941,6 +942,33 @@ $("suggest").addEventListener(
                     sourceLink,
                     node("blockquote", item.quote)
                 );
+                // Ratings are optional, local feedback, independent of generation and actions.
+                if (item.feedback_id) {
+                    const ratingRow = node("div", undefined, "button-row");
+                    const ratingStatus = node("span", "Optional: was this question useful?", "small muted");
+                    ratingStatus.setAttribute("role", "status");
+                    const useful = node("button", "Useful", "secondary");
+                    const notUseful = node("button", "Not useful", "secondary");
+                    for (const [button, rating] of [[useful, "useful"], [notUseful, "not_useful"]]) {
+                        button.type = "button";
+                        button.setAttribute("aria-pressed", "false");
+                        button.addEventListener("click", async () => {
+                            useful.disabled = notUseful.disabled = true;
+                            try {
+                                await api("/api/topic-feedback", {feedback_id: item.feedback_id, rating});
+                                useful.setAttribute("aria-pressed", String(rating === "useful"));
+                                notUseful.setAttribute("aria-pressed", String(rating === "not_useful"));
+                                ratingStatus.textContent = `Saved locally: ${rating === "useful" ? "Useful" : "Not useful"}. You can change your rating.`;
+                            } catch (error) {
+                                ratingStatus.textContent = `Rating was not saved. ${error.message}`;
+                            } finally {
+                                useful.disabled = notUseful.disabled = false;
+                            }
+                        });
+                    }
+                    ratingRow.append(useful, notUseful, ratingStatus);
+                    card.append(ratingRow);
+                }
                 container.append(card);
             }
             const evidence = node("details");
