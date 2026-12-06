@@ -63,17 +63,21 @@ not automatically safe or authorized for sharing. Exported files stay uncommitte
 ## Browser acceptance
 
 Use only a separate synthetic database. Record browser, OS, revision and mode.
-Without live inference, the fixture server can exercise extraction approval; topic
-ratings require a controlled topic response or separately authorized live calls.
+Run `python3 tests/fixture_server.py --port 8767` and open
+`http://127.0.0.1:8767`. The fixture server supports extraction and Maya Chen
+topic suggestions with history on or off; neither uses live AI or quota.
 
 1. Edit one proposal, deselect another, remove another, and add a manual item. Save
    and reopen, then approve. Only selected actions should appear in the tracker.
    Inspect the test database's `review_feedback` to verify each disposition and
    original/reviewed/approved fields.
 2. Try an invalid/duplicate approval. Neither actions nor feedback should be added.
-3. Rate a question, change the rating, and reload. Verify the latest vote in
-   `topic_feedback`, with the original source ids/model. No new AI call or action
-   should be caused by rating. Unrated questions should have no database row.
+3. Select Maya Chen and suggest conversation topics. Click Useful on one topic,
+   then Not useful on that same topic, and reload. Suggestions and their button
+   state are not restored after reload; verify the latest vote in the synthetic
+   database's `topic_feedback`, with the original source ids/model, rather than
+   expecting a selected button. No new AI call or action should be caused by
+   rating. Unrated questions should have no database row.
 4. Open an existing synthetic database with records; verify its notes, drafts,
    contacts and actions survive initialization. Run the synthetic export and check
    that no original wording, identifiers or dates appear.

@@ -110,7 +110,6 @@ def main():
             assert len(call('/api/state')[1]['actions']) == 2
             checks.append('optional topic rating persists and updates through HTTP without generation or approval')
 
-
         finally:
             server.shutdown();server.server_close();thread.join()
             app.DB=original

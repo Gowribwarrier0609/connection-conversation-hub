@@ -50,6 +50,9 @@ def record_review(db, draft, payload, review, approved, defaults):
         disposition = 'approved' if final is not None else 'unselected' if edited is not None else 'removed'
         insert(index, disposition, original, values(edited) if edited is not None else None, final)
 
+    # Approval validates that selected review rows equal submitted items in order.
+    # Persisted manual rows retain that order; skip unselected rows without consuming
+    # this iterator. Legacy clients append their selected items in the same order.
     manual_approved = iter(row for index, row in approved if index is None)
     for row in review:
         if row.get('index') is None:
