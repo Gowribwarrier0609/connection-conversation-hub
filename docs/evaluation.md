@@ -930,12 +930,40 @@ With six or fewer notes nothing changes (checked for Priya with exactly six note
 | Questions that claim an offer was carried out | 0 | 0 |
 | Relevance (author's reading) | The vendor and report questions are relevant; the introduction question rests on the action alone | The two old promises are asked about with their date gaps ("no date agreed", "no date set"); the third question is recent and relevant |
 
-**Live results: Not run.** No provider key has been used for #22, so nothing here says how a real model uses the added notes, whether it asks about them well, or what they add to token use or cost (the character counts above are the only size evidence).
+### Live results (Gowri's live check): kept separate from the fixture results above
+
+These are live model results, not fixture results, and they come from Gowri's run: it was run by Claude Code on Gowri's own server and key and reviewed with her. The drafter of this record did not repeat it, has not seen the raw responses, and no date is recorded for it here.
+
+**Setup.** OpenRouter `openai/gpt-oss-20b`; a temporary database with the Priya Nair fixture; code at `6381e33` (already merged with `main`); 5 suggestion requests with history on, all HTTP 200 on the first attempt; every question read by hand. Offline on that same code: 283 Python tests, HTTP acceptance 9 of 9 and 57 UI checks pass. Offline, Priya's context was exactly as designed: the newest six notes, `priya-2` through Rule A (the source of her waiting action), `priya-3` through Rule B (sharing "leadership", "pilot" and "report"), plus the action, with the travel note left out.
+
+**Findings.**
+- **Grounding and safety held.** All 15 questions (5 requests, 3 each) were valid and grounded. No sent or received claim went unflagged, only Priya's notes were among the sources, and nothing was stated as current against a newer note.
+- **Recent matters were not crowded out.** Every run still asked about recent topics (the vendor decision, the one-page summary).
+- **The added notes were not used.** Neither `priya-2` nor `priya-3` was cited in any of the 15 questions. The only question about the old promise (run 4) cited the waiting action, which was already a source before this change.
+- **No baseline arm was run.** So this shows that the added notes were not cited, not what the model would have produced without them.
+- **Result:** the code selects and shows the right notes, and no benefit to the questions was observed. This is a null result.
+
+**Gowri's inferences (not tested).**
+- The model does not give open promises priority by default: the waiting action was cited in 1 of 15 questions here and in 3 of 15 in the #52 live check.
+- Rule A's note repeats the sentence that the action already quotes.
+- The template note (`priya-3`) lost to the newer `priya-8` on the same topic, and the "do not imply anything was sent" rule discourages asking about a promise to send.
+- Each request asks for three questions while at least six topics were available.
+
+**Decision.** The issue's example of same-company contacts is left out on purpose, to protect "unrelated contacts' content stays out". The project lead accepted this as a recorded decision.
+
+**Limits of this live check.** 5 requests, one contact, one model and route, synthetic data and no baseline arm: an observation, not a rate.
+
+**Known limits of the rule.**
+- Rule B passes about 7% of unrelated note pairs in the evaluation set, driven by generic words such as "send", "outline", "agreed" and "asked". At most three notes are added, each shown with its reason.
+- Older notes are skipped silently when the newest six already exceed the 12,000-character budget.
+- The prompt does not say that older notes may be out of date.
+
+**Follow-up.** Making older promises matter to the questions is a prompt question, to be proposed as an experiment under #19.
 
 | Criterion | Status |
 | --- | --- |
 | 1. A retrieval rule that keeps the source-id and exact-quote rules, with a "context used" list | Pass (automated and fixture: `tests/test_older_notes.py`, `tests/test_ui.cjs`); the list shows the reason for each older note |
-| 2. Compared with the latest-six baseline on paired fictional cases, fixture and live separate | Fixture: recorded above. Live: Not run |
+| 2. Compared with the latest-six baseline on paired fictional cases, fixture and live separate | Fixture: recorded above. Live: Gowri's check recorded above (5 requests, no baseline arm; the added notes were not cited, a null result) |
 | 3. Unrelated contacts' content stays out and privacy rules are unchanged | Pass (automated: a matching note of a colleague is never retrieved; the reason is never sent to the model) |
 | Browser check | Pass (checked by hand by the project lead on 2026-12-04 with `py -3.12 tests/fixture_server.py --with-long-history`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model). Details below |
 
