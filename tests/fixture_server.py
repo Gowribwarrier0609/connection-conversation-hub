@@ -1,6 +1,6 @@
 """Browser-testing helper: run the real app with recorded stand-in AI replies. No key, no network, no quota.
 
-    py -3.12 tests/fixture_server.py [--port 8767] [--with-actions] [--with-long-history]
+    py -3.12 tests/fixture_server.py [--port 8767] [--with-actions] [--with-sent-claim] [--with-long-history]
 
 Extraction returns the hand-written 'fixture_response' for the held-out notes in data/heldout_cases.json,
 and conversation suggestions for Maya Chen come from data/suggestion_cases.json (history on or off),
@@ -64,6 +64,10 @@ PRIYA_NOTES = [
 ]
 PRIYA_ACTION = ("Wait for Priya to introduce me to her analytics lead", "Priya said she would introduce me to her analytics lead after the summer",
                 "No date was agreed.")
+
+# Set by --with-sent-claim: serve the stand-in reply whose first question says "the outline I sent" (a claim its source does not state),
+# so the browser shows the review warning. The normal 'with-actions' reply is untouched.
+SENT_CLAIM_REPLY = False
 
 
 def load_cases():
@@ -141,7 +145,7 @@ def fixture_suggestions(sources, reference_date):
         return {**result, "warnings": app.item_warnings(result["items"]), "model": MODEL_LABEL, "mode": "fixture",
                 "seconds": 0, "attempts": 1, "response_mode": "fixture"}
     if any(i.startswith("action:") for i in ids):
-        candidate = copy.deepcopy(cases["with-actions"]["fixture_response"])
+        candidate = copy.deepcopy(cases["with-actions-sent-claim" if SENT_CLAIM_REPLY else "with-actions"]["fixture_response"])
         try:
             resolve_action_ids(candidate["items"], sources)
             result = candidate
@@ -178,11 +182,18 @@ def make_parser():
                         help="seed fictional tracker actions for Maya and Eli (for open-action suggestions)")
     parser.add_argument("--with-long-history", action="store_true",
                         help="seed the fictional contact Priya Nair with nine notes and a waiting action (for older-note retrieval)")
+    parser.add_argument("--with-sent-claim", action="store_true",
+                        help="with --with-actions: serve a stand-in reply that says 'the outline I sent', to see the review warning")
     return parser
 
 
 def main():
-    args = make_parser().parse_args()
+    parser = make_parser()
+    args = parser.parse_args()
+    if args.with_sent_claim and not args.with_actions:
+        parser.error("--with-sent-claim needs --with-actions")
+    global SENT_CLAIM_REPLY
+    SENT_CLAIM_REPLY = args.with_sent_claim
     with tempfile.TemporaryDirectory() as temp:
         app.DB = Path(temp) / "fixture.sqlite3"
         app.call_llm = fixture_llm
@@ -202,6 +213,8 @@ def main():
             print("Seeded 8 fictional tracker actions for Maya and Eli (--with-actions).", flush=True)
         if args.with_long_history:
             print("Seeded the fictional contact Priya Nair with 9 notes and 1 waiting action (--with-long-history).", flush=True)
+        if args.with_sent_claim:
+            print("Maya's suggestions with history on include 'the outline I sent': expect a review warning (--with-sent-claim).", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

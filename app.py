@@ -24,14 +24,52 @@ USER_AGENT = "ConnectionConversationHub-Q4/0.1"
 AI_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 # Only use providers that honor the requested JSON schema and that do not store or train on prompts.
 PROVIDER_PREFERENCES = {"require_parameters": True, "data_collection": "deny"}
+# Optional reasoning effort for the model (issue #30). Unset keeps the provider default (medium for gpt-oss-20b).
+def parse_effort(value):
+    """The reasoning effort OpenRouter lists for gpt-oss-20b (low, medium, high); anything else means unset."""
+    value = (value or "").strip().lower()
+    return value if value in ("low", "medium", "high") else None
+
+
+REASONING_EFFORT = parse_effort(os.environ.get("OPENROUTER_REASONING_EFFORT"))
+
+
+def parse_timeout(value, default=35.0):
+    """Seconds to wait for one provider reply (issue #45). Unset or invalid keeps the default; kept within 2 to 120."""
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        return default
+    return min(max(seconds, 2.0), 120.0) if seconds == seconds else default
+
+
+# One provider call waits this long. A timeout is NOT retried: the hangs seen in #45 hung again on the retry (see docs/evaluation.md).
+AI_TIMEOUT = parse_timeout(os.environ.get("OPENROUTER_TIMEOUT_SECONDS"))
+# A fast network failure (DNS lookup, connection reset, TLS hiccup) is retried once, after this pause for a DNS failure.
+NETWORK_RETRY_PAUSE = 1.0
 # Who must act on a proposal. "unclear" preserves uncertainty rather than guessing.
 ACTORS = ("user", "other", "unclear")
 # Optional on input so older saved drafts and provider responses without them still validate.
 OPTIONAL_EXTRACT_FIELDS = {"actor", "time_window"}
+# Extraction rule for tentative intentions (issue #49). Examples are kept out of the evaluation and guard notes
+# (tests/test_tentative_prompt.py) so a measured improvement cannot come from copying a test note.
+TENTATIVE_RULE = (
+    "Tentative steps: when the user says they might, could or maybe will do something specific "
+    "(for example 'I might look into their mentorship program sometime'), or someone offers something the user has not accepted "
+    "('she said I could borrow her slides if I wanted'), return an item. Category next_action. The text names the step without the timing words. "
+    "time_window holds the vague timing phrase exactly as written (empty if none). "
+    "For a tentative item the due_date stays null unless the note gives a specific date or says today or tomorrow. "
+    "uncertainty says it is tentative (for example 'Tentative: user said might'). Never invent a scheduled step or a date. "
+    "Not items: a statement that nothing was agreed or that a step is declined or unnecessary ('they are not hiring, so skip it'), "
+    "a feeling, opinion or hope about an outcome, and past regrets. Return nothing for these, and never file them as completed_context, "
+    "which is only for things already done. Use an empty uncertainty only when nothing is uncertain. "
+)
 # Wording that signals a future, tentative or conditional promise (used only to warn, never to decide).
 FUTURE_PROMISE = re.compile(r"\b(will|won't|shall|going to|promised|plans? to|would|might|may|if|once|unless)\b|'ll\b", re.I)
 # Wording that claims a past hire or hiring result (used only to flag a suggestion whose source does not say it).
 PAST_HIRE_CLAIM = re.compile(r"\b(hired|successful(?:ly)? hir\w+|past hires?|previous hires?|new hires?|hiring success)\b", re.I)
+# Wording that claims something was sent, shared or received (used only to flag a suggestion whose source does not say it; issue #6 part B review).
+SENT_CLAIM = re.compile(r"\b(?:i|you|we)(?:['\u2019]ve|\s+have)?(?:\s+(?:already|just|previously|recently))?\s+(?:sent|shared|received)\b", re.I)
 # Suggestions shown per request, and the most a reply may contain before it is rejected as runaway output.
 MAX_SUGGESTIONS = 3
 MAX_SUGGESTION_REPLY = 5
@@ -41,6 +79,7 @@ class Problem(Exception):
     def __init__(self, message, status=400):
         super().__init__(message)
         self.status = status
+        self.diagnostics = None  # request metadata only (issue #30); never note or model text
 
 
 class ClosingConnection(sqlite3.Connection):
@@ -61,7 +100,8 @@ def connect():
     return db
 
 
-def initialize():
+def initialize(today=None):
+    """Create or migrate the database. `today` is the reference date for first-launch seed dates (default: the real today)."""
     DB.parent.mkdir(exist_ok=True)
     # Back up an existing populated v1 database before additive migrations.
     if DB.exists():
@@ -84,7 +124,7 @@ def initialize():
         """)
         if not db.execute("SELECT 1 FROM companies").fetchone():
             seed = json.loads((ROOT / "data" / "synthetic_seed.json").read_text())
-            today = dt.date.today()
+            today = today or dt.date.today()
             for c in seed["companies"]:
                 deadline = (today + dt.timedelta(days=c["deadline_offset"])).isoformat() if c["deadline_offset"] is not None else None
                 db.execute("INSERT INTO companies VALUES(?,?,?,?,?)", (c["id"], c["name"], c["priority"], c["context"], deadline))
@@ -302,7 +342,7 @@ def connection_error(exc):
     elif isinstance(reason, socket.gaierror):
         detail = "DNS lookup failed: Python could not resolve openrouter.ai."
     elif isinstance(reason, (TimeoutError, socket.timeout)):
-        detail = "OpenRouter did not respond within the 35-second connection/read timeout."
+        detail = f"OpenRouter did not respond within the {AI_TIMEOUT:g}-second connection/read timeout."
     elif isinstance(reason, ConnectionRefusedError):
         detail = "The connection to OpenRouter was refused."
     elif isinstance(reason, ConnectionResetError):
@@ -310,6 +350,30 @@ def connection_error(exc):
     else:
         detail = "A network connection to OpenRouter could not be completed. Run diagnose_connection.py for a key-free connectivity check."
     return detail + " Nothing was saved."
+
+
+def transient_kind(exc):
+    """A label for a fast network failure worth one retry (DNS, connection reset, TLS hiccup), or None. A timeout, a
+    certificate that fails verification, a refused connection and every HTTP error are not retried."""
+    reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return None
+    if isinstance(reason, ssl.SSLError):
+        return "tls"
+    if isinstance(reason, socket.gaierror):
+        return "dns"
+    if isinstance(reason, ConnectionResetError):
+        return "reset"
+    return None
+
+
+def usage_numbers(envelope):
+    """Token counts and cost from a provider reply. Numbers only: no note content, text or headers."""
+    usage = envelope.get("usage") if isinstance(envelope.get("usage"), dict) else {}
+    details = usage.get("completion_tokens_details") if isinstance(usage.get("completion_tokens_details"), dict) else {}
+    found = {"prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens"),
+             "reasoning_tokens": details.get("reasoning_tokens"), "cost": usage.get("cost")}
+    return {k: v for k, v in found.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
 
 
 def call_llm(kind, sources, reference_date):
@@ -339,8 +403,7 @@ def call_llm(kind, sources, reference_date):
             "never completed_context: keep the condition in text and state it in uncertainty. "
             "When timing is vague (for example 'in the spring' or 'sometime soon'), leave due_date null and copy the phrase exactly as written "
             "into time_window; otherwise time_window is an empty string. "
-            "A tentative wish or hope without an agreement (for example 'it would be nice to catch up sometime') is not a commitment: "
-            "return no item for it and never invent a scheduled step. Use an empty uncertainty when nothing is uncertain. "
+            + TENTATIVE_RULE
         )
     else:
         instruction += (
@@ -366,19 +429,42 @@ def call_llm(kind, sources, reference_date):
     started = time.monotonic()
     last_error = None
     used_fallback = False
-    for attempt in range(2):
+    # Issue #30: request metadata for diagnosis (finish reason, token counts, cost, fallback cause), never content.
+    base_tokens = 6000 if kind == "extract" else 2500
+    effort, max_tokens, truncation_retry = REASONING_EFFORT, base_tokens, False
+    diagnostics = {"requested_effort": REASONING_EFFORT or "provider default", "max_tokens": base_tokens, "calls": 0,
+                   "truncation_retry": False, "network_retry": "", "fallback_reason": "", "finish_reason": None, "provider": None,
+                   "started_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    network_retry = False
+    totals = {}
+    attempt = 0
+    while attempt < 2:
         payload = {"model": MODEL, "messages": messages, "temperature": 0.2, "provider": PROVIDER_PREFERENCES,
-                   "max_tokens": 6000 if kind == "extract" else 2500,
+                   "max_tokens": max_tokens,
                    "response_format": ({"type": "json_object"} if used_fallback else
                         {"type": "json_schema", "json_schema": {"name": "extraction_review" if kind == "extract" else "conversation_questions", "strict": True, "schema": schema_for(kind)}})}
+        if effort:
+            payload["reasoning"] = {"effort": effort}
         request = urllib.request.Request(AI_ENDPOINT, data=json.dumps(payload).encode(),
                        headers={"Authorization": "Bearer " + key, "Content-Type": "application/json",
                                 "Accept": "application/json", "User-Agent": USER_AGENT})
+        diagnostics["calls"] += 1
         try:
-            with urllib.request.urlopen(request, timeout=35) as response:
+            with urllib.request.urlopen(request, timeout=AI_TIMEOUT) as response:
                 envelope = json.load(response)
+            for name, value in usage_numbers(envelope).items():
+                totals[name] = totals.get(name, 0) + value
+            diagnostics.update(totals)
             choice = envelope["choices"][0]
+            diagnostics["finish_reason"] = choice.get("finish_reason")
+            if isinstance(envelope.get("provider"), str):
+                diagnostics["provider"] = envelope["provider"][:60]
             if choice.get("finish_reason") == "length":
+                if not truncation_retry:
+                    # A cut-off reply is retried once with less reasoning and twice the room before the user sees an error.
+                    truncation_retry, effort, max_tokens = True, "low", base_tokens * 2
+                    diagnostics["truncation_retry"] = True
+                    continue
                 raise Problem("AI response was truncated. No review was created. Save the note and split it into smaller sections, or add missed items manually.", 502)
             result = json.loads(choice["message"]["content"])
             items = validate_output(kind, result, sources, reference_date)
@@ -388,7 +474,8 @@ def call_llm(kind, sources, reference_date):
                 warnings.append("Safety item limit reached; review for missing commitments.")
             return {"items": items, "complete": result.get("complete", True), "warnings": warnings,
                     "model": MODEL, "mode": "live", "seconds": round(time.monotonic()-started, 2),
-                    "attempts": attempt+1, "response_mode": "json_object_validated" if used_fallback else "strict_schema"}
+                    "attempts": attempt+1, "response_mode": "json_object_validated" if used_fallback else "strict_schema",
+                    "diagnostics": diagnostics}
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
                 raise Problem("AI quota/rate limit reached. Wait before retrying. You can still save notes and add manual items.", 429)
@@ -404,7 +491,9 @@ def call_llm(kind, sources, reference_date):
                             any(s in message for s in ("json schema", "json_schema", "failed to generate json", "response_format", "schema validation", "no endpoints found")))
             if attempt == 0 and recoverable:
                 used_fallback = True
+                diagnostics["fallback_reason"] = "schema_rejected"
                 messages.append({"role": "user", "content": "The structured response failed. Return valid JSON with exactly the required fields; make all suggestions real questions ending in ?."})
+                attempt += 1
                 continue
             detail = "Structured-output generation failed after one corrective attempt." if recoverable else f"AI provider rejected this request (HTTP {exc.code})."
             if exc.code == 401:
@@ -413,19 +502,38 @@ def call_llm(kind, sources, reference_date):
                 detail = "The AI account has no credits left. Add credits to the OpenRouter account."
             elif exc.code == 403:
                 detail = "AI provider denied access. Check project permissions and network policy."
-            raise Problem(detail + " No action was saved; manual capture remains available.", 502)
+            failure = Problem(detail + " No action was saved; manual capture remains available.", 502)
+            failure.diagnostics = diagnostics
+            raise failure
         except (TimeoutError, urllib.error.URLError, ssl.SSLError, ConnectionError) as exc:
-            raise Problem(connection_error(exc), 502)
+            fault = transient_kind(exc)
+            if fault and not network_retry:
+                # Issue #45: one retry of a fast network failure (it costs about a second at worst).
+                network_retry = True
+                diagnostics["network_retry"] = fault
+                if fault == "dns":
+                    time.sleep(NETWORK_RETRY_PAUSE)
+                continue
+            failure = Problem(connection_error(exc), 502)
+            failure.diagnostics = diagnostics
+            raise failure
         except (KeyError, IndexError, TypeError, ValueError):
             last_error = Problem("AI returned unreadable JSON. Save the note or add manual items; no actions were saved.", 502)
+            reason = "unreadable_json"
         except Problem as exc:
             last_error = exc
+            reason = "validation_failed"
             if "truncated" in str(exc):
+                exc.diagnostics = diagnostics
                 raise
         if attempt == 0:
             used_fallback = True
+            diagnostics["fallback_reason"] = reason
             messages.append({"role": "user", "content": "Previous output failed validation. Use exactly the required schema, exact source quotes, and grounded dates. Suggestions must be questions ending in ?, with a useful rationale."})
-    raise last_error or Problem("AI result could not be validated. No actions saved.", 502)
+        attempt += 1
+    failure = last_error or Problem("AI result could not be validated. No actions saved.", 502)
+    failure.diagnostics = diagnostics
+    raise failure
 
 
 def date_supported(value, quote, reference_date):
@@ -463,6 +571,8 @@ def item_warnings(items):
             warnings.append("An unsupported AI date was cleared; review timing before approving.")
         if item.pop("_past_hire_claim", False):
             warnings.append("Check this question: it mentions a past hire or hiring result that its source does not state. " + item["question"])
+        if item.pop("_sent_claim", False):
+            warnings.append("Check this question: it says something was sent, shared or received that its source does not state. " + item["question"])
     return warnings
 
 
@@ -495,8 +605,9 @@ def validate_output(kind, result, sources, reference_date=None):
             if item.get("actor", "unclear") not in ACTORS or not isinstance(item.get("time_window", ""), str):
                 raise Problem("Action actor/time window invalid.", 502)
             window = item.get("time_window", "").strip()
-            if window and normalized(window) not in normalized(quote):
-                # A timing phrase must be the source's own words; otherwise drop it and say so.
+            if window and not phrase_in_text(window, source_map["input"]):
+                # A timing phrase must be the user's own words somewhere in the note (not only in the quoted
+                # sentence, issue #29); otherwise drop it and say so.
                 item["time_window"] = ""
                 item["uncertainty"] += " Timing phrase was not found in the evidence and was removed; check the note."
             if item["category"] == "completed_context" and FUTURE_PROMISE.search(quote):
@@ -511,6 +622,8 @@ def validate_output(kind, result, sources, reference_date=None):
             claim = PAST_HIRE_CLAIM.search(question + " " + item["rationale"])
             if claim and not PAST_HIRE_CLAIM.search(source_map[source_id]):
                 item["_past_hire_claim"] = True  # flag for review; the question itself is not rejected
+            if SENT_CLAIM.search(question + " " + item["rationale"]) and not SENT_CLAIM.search(source_map[source_id]):
+                item["_sent_claim"] = True  # same: flagged for review, never dropped or retried
     return items
 
 
@@ -526,6 +639,14 @@ def bounded_int(value, default):
 
 def normalized(value):
     return " ".join(value.casefold().split())
+
+
+def phrase_in_text(phrase, text):
+    """True if the phrase appears in the text as whole words, ignoring case and extra whitespace."""
+    words = phrase.split()
+    if not words:
+        return False
+    return re.search(r"(?<!\w)" + r"\s+".join(re.escape(w) for w in words) + r"(?!\w)", text, re.IGNORECASE) is not None
 
 
 def source_contact(db, contact_id):
@@ -768,7 +889,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem("Expected an object.")
             self.send(mutate(self.path, body))
         except Problem as e:
-            self.send({"error": str(e)}, e.status)
+            self.send({"error": str(e), **({"diagnostics": e.diagnostics} if e.diagnostics else {})}, e.status)
         except (ValueError, TypeError):
             self.send({"error": "Malformed request."}, 400)
         except Exception:

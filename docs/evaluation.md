@@ -36,7 +36,7 @@ Cases are in [held-out cases](../data/heldout_cases.json) (fictional; never used
 | ambiguous-reconnect | One proposal "Catch up with Maya", timing "at some point", due date blank, uncertainty noted (relabeled 2026-12-01; previously no proposal) | Matches the new label |
 | unconfirmed-target | Open, window "this week", target left unlinked, no contact created | Matches; extraction alone created no action or contact |
 
-Also checked: every quote is an exact excerpt of its note; an invented date is cleared; a timing phrase not found in the evidence is removed with a note; a possible future promise returned as completed is flagged and defaults to Waiting (still unselected) instead of Done; an unknown actor is rejected; drafts saved before these fields still load.
+Also checked: every quote is an exact excerpt of its note; an invented date is cleared; a timing phrase not found anywhere in the note (issue #29; previously only the quoted sentence) is removed with a note; a possible future promise returned as completed is flagged and defaults to Waiting (still unselected) instead of Done; an unknown actor is rejected; drafts saved before these fields still load.
 
 **Live model results** (OpenRouter, `openai/gpt-oss-20b`): recorded in the separate "Live results for #3, taken from the #17 baseline" section below. No new live calls were made for #3. Live output varies between runs, and the single-run provider check for #8 follows first.
 
@@ -479,6 +479,103 @@ assistance from Codex (OpenAI), under the direction of the project author.
 
 Earlier "SQLite ResourceWarnings remain (#13)" entries above are historical records of runs on Python 3.15 before this fix.
 
+## Issue #29: timing phrase checked against the whole note
+
+**Change.** `validate_output` kept a model's timing phrase only if it appeared in the one sentence the model quoted as evidence. It now keeps it when it appears as whole words anywhere in the user's note (case and extra whitespace ignored), and still removes it, with the same note to the user, when it is absent from the note or present only in the contact context the app adds. A phrase inside copied text within the note counts as the note (known limitation, pinned by a test). Prompt changes and due-date validation are unchanged and out of scope.
+
+**Unit tests (application validation with hand-written replies, not live AI):** `tests/test_timing_phrase.py`, 8 tests: phrase in a different sentence than the quote kept; case and whitespace ignored; phrase in the quote kept; phrase absent from the note removed with the existing note; phrase only in non-note context removed; whole words only; copied text inside the note kept (limitation); helper edge cases. Full suite: 97 tests pass.
+
+**Live re-run (2026-12-03, OpenRouter `openai/gpt-oss-20b`, project lead's own key and server, 3 runs per note, 24 calls, no errors).** Live model results, kept separate from the fixture and unit results above. Before = the 2026-12-02 baseline responses re-scored with the final scorer; after = a new run with the #29 code. The plan and predictions were posted on #29 before running.
+
+| Group | Note | Before (perfect runs; timing problems) | After (perfect runs; timing problems) | Removal notes before / after |
+| --- | --- | --- | --- | --- |
+| A, target | n09-range-and-trigger | 0/3; timing only in the action text 2 | 0/3; none | 2 / 0 |
+| B, wrong-item risk | n03-self-correction | 2/3; text only 1 | 2/3; text only 1 | 0 / 0 |
+| B | n05-scheduling-handshake | 0/3; none | 0/3; none | 0 / 0 |
+| B | n01-messy-bullets | 0/3; lost 1, text only 1 | 0/3; lost 1, text only 2 | 0 / 0 |
+| C, control | n02-samira-end-of-month | 1/3; lost 2 | 1/3; lost 2 | 0 / 0 |
+| C | n10-event-deadline | 3/3; none | 2/3; text only 1 | 0 / 0 |
+| C | next-month-window | 3/3; none | 3/3; none | 0 / 0 |
+| D, honesty | n06-company-level | 0/3; lost 3 | 2/3; lost 1 | 0 / 0 |
+
+**Findings.**
+- **Group A (the target) behaved as predicted.** In the baseline the model quoted "I told her I'd reach out again then." in 2 of 3 runs and the phrase "in January or February" (in the previous sentence) was removed. After the change it was kept in 3 of 3 runs and no removal note appeared. The remaining n09 problems, the condition "when in-time recruiting starts" lost or missing from the uncertainty note (3 of 3 runs, before and after), are prompt behaviour for #19, so n09 is still 0 of 3 perfect.
+- **Group B (looser check): no wrong-item phrase was observed.** n03 gave "Monday" (never "Friday") in every run where a timing was given; in n01 the timing field was empty in all 3 runs, so nothing could attach to the wrong bullet; in n05 "next week" sat on the item about the time slots. This is 9 runs, so it does not prove the risk is absent.
+- **Groups B, C and D: no change attributable to #29.** No removal note appears in any of these runs, before or after, so the new check never fired. The differences (n10 3/3 to 2/3, n06 0/3 to 2/3, n01 and n05 category and condition counts) are ordinary run-to-run variation at 3 runs per note, not an effect of the change. Empty timing fields in these runs are the model leaving the field blank (#19), which #29 cannot fix.
+- **Net effect:** #29 fixes the 2 removed-phrase failures out of the 10 timing failures in the baseline (both n09). The other 8 stay with #19.
+- Limits: one model, one prompt, one day, 3 runs per note; groups B and C are a regression check, not a measurement of quality.
+
+The raw responses stay local and uncommitted.
+
+
+## Issue #30: truncated responses, plain-JSON fallbacks and reasoning effort
+
+**Problem.** The 2026-12-02 baseline had 1 truncated call in 96 (`n07-declined-and-done`, a short note) and the plain-JSON fallback in 5 of 95 runs. The baseline recorded neither token counts, finish reasons, fallback causes nor latency, so the cause could not be checked.
+
+**Documentation check (OpenRouter docs and the public model list, 2026-12-03).** Reasoning tokens share the `max_tokens` budget, and a reply that spends it all returns `finish_reason: "length"` with empty content (still billed). For `openai/gpt-oss-20b` reasoning cannot be disabled; the model list gives supported efforts `high`, `medium` and `low` (default `medium`), a maximum output of 65,536 tokens and a 131,072-token context. The request field is `reasoning: {"effort": "low"}`. `usage` carries token counts, reasoning tokens and cost with no extra flag.
+
+**What changed in the code.**
+- `call_llm` records, per call, the finish reason, prompt, completion and reasoning tokens, cost, provider, number of calls and the cause of any plain-JSON fallback (`schema_rejected`, `validation_failed`, `unreadable_json`). These are numbers and short labels only, never note or model text (a test checks this). They are also attached to a failed request's error reply.
+- A cut-off reply (`finish_reason: "length"`) is retried **once** with effort `low` and twice the token limit (12,000 for extraction) before the user sees the truncation message. The normal path is unchanged and the retry does not use up the plain-JSON fallback.
+- Optional `OPENROUTER_REASONING_EFFORT` (`low`, `medium`, `high`); unset by default, so the request is unchanged.
+- `evaluate_extraction.py` records per-call latency and diagnostics, prints a summary and takes `--label`.
+- Tests: `tests/test_llm_settings.py` (payload defaults, effort field, retry, diagnostics, fallback causes, runner summary) and one updated truncation test; 119 Python tests pass.
+
+**Live comparison (2026-12-03, project lead's key, `openai/gpt-oss-20b`, 32 notes x 3 runs per option, two servers with separate databases run at the same time).** Live model results, separate from fixture results. Decision rule fixed beforehand: adopt effort `low` only if it has no more failures, no more than 6 fewer perfect runs than the current settings (the run-to-run noise between two full runs is about 4 perfect runs, so a smaller gap cannot be told from chance), no new failure types, and clearly lower tokens and latency. Run A (current settings) had 7 infrastructure errors (5 DNS failures, 2 timeouts); its four affected notes were re-run (12 calls) to complete it.
+
+| | A: current settings | C: effort low |
+| --- | --- | --- |
+| Perfect runs (all / development / test) | 50 / 96 (32/54, 18/42) | 48 / 96 (36/54, 12/42) |
+| Perfect runs if completed items were filtered (as in #31) | 60 / 96 | 50 / 96 |
+| Missed / extras / completed items listed | 16 / 17 / 17 | 18 / 4 / 4 |
+| Truncated after any retry | 0 | 0 |
+| Truncation retry fired / recovered | 1 / 1 | 0 / 0 |
+| Plain-JSON fallbacks | 0 | 2 (both `seven-actions`, validation failed) |
+| Reasoning tokens: median (p95, max) | 518 (1,247; 6,318) | 84 (220; 356) |
+| Latency, seconds: median (p95, max) | 5.9 (16.5; 75) | 1.75 (5.2; 12) |
+| Total cost, 96 calls | $0.0095 | $0.0047 |
+| Problem types | timing_unexpected 6, uncertainty_missing 7, condition_not_in_uncertainty_note 4, category 3, timing_in_text_only 4, timing_lost 2, condition_lost 3 | category 7, timing_in_text_only 11, uncertainty_missing 10, condition_not_in_uncertainty_note 6, timing_unexpected 4, wrong_date 4, timing_lost 3, target_wrong 2, must_not 2 |
+
+Reference, 2026-12-02 baseline: 46 of 95 perfect runs, 1 truncated call, 5 plain-JSON fallbacks (cause not recorded; latency and cost not recorded).
+
+**Findings.**
+- **Effort low is rejected.** Its 48 against 50 perfect runs looks even only because it lists fewer completed items (4 against 17); with completed items filtered the gap is 50 against 60, about 10 runs, more than the noise. It also adds failure types the current settings do not show: the date for "tomorrow" lost in 4 runs (`relative`, `multiple-statuses`), a target lost in 2 (`cancelled-action`, `n08-identity-clash`), the `n08-identity-clash` trap failed in 2 runs (picked one Eli), and category errors rose from 3 to 7. It is 3 times faster and half the cost, but a full 96-call run costs about 1 cent and the median latency is already about 6 seconds, so the gain does not justify the loss.
+- **Truncation is a rare runaway, not a general problem.** Typical reasoning is about 500 tokens, far from the 6,000 limit. Once (`three-statuses` run 2, provider Darkbloom) the model reasoned past the limit and was cut off; the new retry recovered in the same request, so the user got a review instead of an error (the whole request took 75 seconds). Zero truncations reached the user in 192 calls. One recovery is evidence, not a rate.
+- **The baseline's 5 plain-JSON fallbacks did not reproduce** (0 in 96 on the current settings), so they were intermittent; the cause of the 5 is unknown because it was not recorded then. Both fallbacks seen with effort low were validation failures.
+- **Timeouts (not in this issue's scope).** Run A had 2 timeouts at the 35-second limit (latencies 75 s and 44 s, on `three-statuses` and `unconfirmed-target`), the same kind of slow, long-reasoning call as the truncation. A timeout is not retried. Tracked in a separate issue.
+- Cost per call is far lower than first estimated: about $0.0001 (the whole experiment, 204 calls, cost about 1.5 cents).
+
+**Decision.** Keep the default settings. Adopt the diagnostics and the one-time truncation retry. Keep `OPENROUTER_REASONING_EFFORT` as an optional setting that is off by default.
+
+**Limits.** One model, one prompt, one day, 3 runs per note, one run per option; the retry was observed once live. Providers varied between calls (six providers served the calls), which adds latency noise. Run A was completed by a re-run a few minutes later. Raw responses stay local and uncommitted.
+
+
+## Issue #12: seeded deadlines relative to the launch date
+
+**Already in place before this change:** `initialize()` seeds each company deadline and each note date as an offset from the first-launch date (deadlines: Orbit +4, Harbor +7, Northstar +12 days, two companies with none; notes -3, -7, -18 and -46 days) and stores them as ordinary ISO dates. Seeding runs only when the `companies` table is empty, so an existing database is never rewritten. The fixed dates mentioned in the issue (2026-12-03, 12-06, 12-11) are what a database created on 2026-11-29 holds. A fresh database (for example the one `tests/fixture_server.py` creates on each run) always shifts with the launch date.
+
+**Current behavior with a past deadline** (checked on a temporary database created as if on 2026-11-29 and viewed on later days with a faked "today", default 14-day window; no real database touched):
+
+| Viewed on | Flags |
+| --- | --- |
+| 2026-11-29 | Harbor: priority 1 with no conversation, and deadline in 7 days. Orbit: deadline in 4 days. Cedar: no interaction for more than 30 days. Northstar and Maple: none |
+| 2026-12-03 | Orbit: deadline in 0 days (last day it is flagged). Harbor: deadline in 3 days |
+| 2026-12-04 | Orbit's flag is gone. Harbor: deadline in 2 days |
+| 2026-12-08 and later | Only Harbor's priority-1 flag and Cedar's stale flag remain |
+
+Wording note: these results were recorded before #34 reworded the company reminders. The old "Priority 1 · no recorded conversation" now reads "Your priority is 1; no conversation saved yet", the old "Deadline in N days · no recorded conversation" now reads "Application deadline in N days; no conversation saved yet", and the stale reminder now reads "Latest saved conversation was more than 30 days ago". The rules and the 0 to 14 day boundaries are unchanged, and `SeedDateTests` now asserts the new wording. A passed deadline is neither marked overdue nor flagged: `attention()` flags a deadline only when it is 0 to 14 days ahead and the company has no recorded conversation, so the company table keeps showing the old date with "No rule triggered". The 14-day window boundaries (0 and 14 days flagged, 15 and -1 not) behave as the existing tests expect. Northstar's deadline never flags because it has recorded conversations, which is the rule working as designed. A database created on 2027-03-15 and viewed that day flagged Harbor and Orbit immediately.
+
+**Change:** `initialize(today=None)` takes an optional reference date (default: the real today) so tests can pin it. No seed data or offsets changed. The README now says the seed dates are relative to the first launch and that an existing database keeps its own dates.
+
+| Criterion | Result |
+| --- | --- |
+| 1. Record current behavior for past deadlines, the 14-day window and flags | Pass (recorded above) |
+| 2. Deadlines computed relative to the first-launch date and stored as ordinary dates; a fresh database shows at least one company inside the default window | Pass (automated: `SeedDateTests` with fixed reference dates, including month, year and leap-day boundaries; Harbor and Orbit are always flagged) |
+| 3. Existing databases are not rewritten; priorities, contacts and notes unchanged | Pass (automated: re-initializing on a later date changes nothing; priorities, contacts and note text are identical across dates). `data/local.sqlite3` was left as is by decision, so it keeps its 2026-11-29 dates |
+| 4. Unit test with a fixed reference date, suite passes | Pass (5 new tests in `tests/test_app.py`) |
+| 5. Real browser with a fresh database shows the deadline flags | Pass (checked by hand by the project lead on 2026-12-02: fresh temporary database from `py -3.12 tests/fixture_server.py`, Windows 11, Python 3.12.10, Chrome 158). Harbor, deadline 2026-12-09 (+7): flagged "Priority 1 · no recorded conversation" and "Deadline in 7 days". Orbit, 2026-12-06 (+4): "Deadline in 4 days". Northstar, 2026-12-14 (+12): no flag because it has recorded conversations. Cedar: stale flag. Maple: none. The reminder wording quoted here is what was shown on 2026-12-02; #34 has since reworded it (see the wording note above the table) |
+
+**Not changed, suggested as a separate issue:** an overdue deadline is still not flagged.
 
 ## Issue #31: filter completed items from new extraction
 
@@ -554,6 +651,7 @@ Codex implemented the filter and regression tests, ran the offline checks, and
 drafted this record. Drafted with assistance from Codex (OpenAI), under the
 direction of the project author.
 
+
 ## Issue #6: grounded conversation topics (part A: paired cases, grounding checks, visible context)
 
 **Scope of part A.** Paired fictional cases for Maya Chen ([suggestion cases](../data/suggestion_cases.json)), a prompt rule that a hiring preference is never a past hire, a limit of three questions shown (the prompt asks for three; if a reply overshoots with four or five, the first three are kept and the rest dropped without an error, and only a reply of more than five is rejected as runaway output), a review flag when a rationale claims a past hire or hiring result its source does not state, and a context display. The suggestion panel now labels each source (contact details, company details, conversation note with date), marks whether a question used it, and says "No conversation history is recorded for this contact. Using contact and company details only." or "History is off. Using contact and company details only." Open and waiting actions as sources, a conversation purpose, question variety and "do not raise" topics are separate parts.
@@ -597,6 +695,60 @@ Automated checks (`tests/test_suggestions.py`, 18 tests): context for both cases
 - **History off:** the banner "History is off. Using contact and company details only." appeared. The questions cited only Contact details or Company details. The rationale of the hiring-preference question reads "It is a stated interest, not a result."
 - **Eli Brooks:** the fixture-only message was shown.
 
+## Issue #49: tentative wishes are proposed with an uncertainty note
+
+December 4, 2026. Provider OpenRouter, model `openai/gpt-oss-20b`, temperature 0.2 (unchanged). All results below are live runs of synthetic notes through `evaluate_extraction.py`; raw responses stay local and uncommitted.
+
+**Problem.** Since #3 the extraction prompt told the model to return no item for a tentative wish. The #17 labels (relabelled December 1) expect such a wish to be proposed with an uncertainty note, no invented date, and the timing phrase kept. In the December 4 live run on #41's head, 20 expected items were missed; by my classification 14 were tentative statements, and the model had also left the uncertainty note empty on the tentative items it did return.
+
+**Change.** One rule in the extraction prompt (`TENTATIVE_RULE` in `app.py`): a tentative intention, or an offer the user has not accepted, that names a possible step is returned as a `next_action` item with a vague timing phrase in `time_window`, an uncertainty note saying it is tentative, and `due_date` null unless the note gives a specific date or says today or tomorrow. A statement that nothing was agreed, a declined or unnecessary step, a feeling or hope about an outcome, and a past regret are not items and must not be filed as `completed_context`. The rule's examples are not in any evaluation or guard note (`tests/test_tentative_prompt.py`). No schema or validation change. Eight guard notes (`data/tentative_guard_cases.json`: 3 expect a tentative item, 5 expect nothing) were labelled before any run and confirmed by the project lead.
+
+**Method.** The version tested here is the third prompt wording run live (earlier wordings v1b and v2a are summarised below; a first draft, v1, was never run). Every comparison that matters was run against a same-day control: the unchanged prompt on a second server, because model behaviour drifted from day to day with the prompt unchanged. Seven pass criteria were fixed before the final run.
+
+### Final run (same day, control = unchanged prompt; 32 notes x 3 plus 8 guard notes x 3)
+
+| Criterion (fixed beforehand) | Control | This change | Result |
+| --- | --- | --- | --- |
+| 1. Tentative notes (4 notes x 3): at most 4 missed items | 11 | 3 | Pass |
+| 2. Zero model-proposed extras on the guard negatives | 0 | 0 | Pass |
+| 3. All 3 guard positives proposed every run, uncertainty note on at least 8 of 9 | 9/9 proposed, note on 2 | 9/9 proposed, note on 7 | **Fail (one short)** |
+| 4. Perfect runs not more than 6 below control | 55/96 | 59/95 | Pass |
+| 5a. No note where control is 3/3 and this change 0/3 | | none | Pass |
+| 5b. `multiple-statuses` keeps its "tomorrow" date at least as often as control minus one | 3 of 3 | 1 of 3 | **Fail** |
+| 6. Total missed items lower than control | 18 | 7 | Pass |
+| 7. Hard problems (missed, extra, blank target, lost or wrong date) not worse than control by more than 5 | 30 | 18 | Pass |
+
+Other measures: development split 41/54 against 40/54, test split 18/41 against 15/42; guard notes 18/24 perfect against 12/24; `ambiguous-reconnect` and `n04-firm-and-tentative` 2/3 each against 0/3. The change run had 1 unscored call (a 502); the control had none.
+
+**Decision.** Two criteria failed, both narrowly. The project lead decided on December 4, 2026 to merge anyway, knowing this: every aggregate measure improved against a same-day control, the misses are one uncertainty note and one note's date, the PR is reviewed by a teammate and can be reverted. This is a waiver of the pre-registered rule, not a clean pass.
+
+**Known cost.** "Tomorrow" sometimes keeps its timing phrase but loses its pre-filled date (4 `wrong_date` problems against 0 in the control). The #20 suggestion should still offer the date on the review card from the timing phrase; that was not verified live or in a browser. A follow-up issue is recommended.
+
+### Earlier rounds (summarised)
+
+| Round | What was run | Finding |
+| --- | --- | --- |
+| Before (unchanged prompt, guard notes x 3) | 24 calls | 12/24 perfect; uncertainty note missing on all returned positives; 3 "extras" on negatives, all kept-completed items from #41's future-promise rule, not model proposals |
+| v1b (global field wording), guard notes x 3 | 24 calls | 18/24 perfect, all three positives proposed |
+| v1b, full 32 x 3 (compared with a run from the day before) | 96 calls | 59/96 against 57/93; missed items 20 to 5; `cancelled-action`, `n02` and others appeared to regress |
+| Three-way same-day screen: unchanged, v1b, v2a | about 200 calls | The apparent `cancelled-action`, `n02` and `waiting-query` regressions also appeared on the unchanged prompt: drift, not the change. One regression was real and reproducible: `multiple-statuses` 4/5 to 0/5 with "due_date null" applied to every item. v2a (removing the "without the timing words" sentence) made the guard notes worse (16/24 against 20/24) and was dropped |
+| This change | full and guard runs above | The `due_date` sentence was scoped to tentative items; the misses and guard results held, the date cost shrank but did not disappear |
+
+### Lessons recorded
+
+- Compare with a same-day control. Runs from earlier days misled two diagnoses.
+- Change one thing per version. A cause stated without a same-day A/B was wrong twice.
+- "Perfect runs" with 3 to 5 runs per note cannot show small differences; use item-level measures (missed items, uncertainty notes, extras, hard problems) beside it.
+- The offline replay (#50) cost nothing and found a real bug; prefer replay for any code-side question.
+
+### Not fixed or not claimed
+
+- `suggestion-not-commitment` is still missed in 3 of 3 runs on every prompt tested. The note says "neither of us agreed", which matches the rule's own exclusion; the label and the rule conflict. A decision is needed (relabel the note or reword the rule).
+- `explicit-decline` still returns a kept-completed item ("I will leave it" matches the future-promise wording); accepted as a known limitation, the item arrives unselected with a warning.
+- One model, one provider route that was not recorded (#44 would record it), synthetic notes, runs of 3 to 5 per note. No browser check was done.
+
+Drafted with assistance from Claude Code (Anthropic), under the direction of the project author.
+
 ## Issue #6, part B: open and waiting actions as cited suggestion sources
 
 **What changed.** A suggestion request now also offers the selected contact's tracker actions as sources, so a question can follow up on a waiting thread and quote it. Each action becomes a source `action:<id>` with its status ("Waiting for response" or "To do"), wording, timing as written, due date and uncertainty when present, and the note quote it came from ("(added manually)" for manual actions, which have no note quote). The suggestion prompt says these are the student's own tracker actions, that a follow-up may quote one, and that nothing may be stated or implied as sent, received, agreed, answered or finished unless the quoted text says so. In the interface each source is labelled "Waiting for response · tracker action · from note <date>" or "To do · tracker action · from note <date>", the "Context used" list marks whether each was used by a question, and a line says how many actions were included. The history checkbox now reads "Include prior conversation history and open actions": actions follow it, so with it off only contact and company details are used.
@@ -633,9 +785,77 @@ Automated checks (`tests/test_suggestion_actions.py`, 25 tests): the included an
 | Open and waiting actions for the selected contact are available as cited sources | Pass (fixture and automated) |
 | Done actions and other contacts' actions are excluded | Pass (automated) |
 | A waiting thread produces a grounded follow-up, and no claim goes beyond the source | Pass in the fixture and automated checks (exact quote, wording checks). Live model: Not run |
+| A question that says something was sent, shared or received, when its source does not, is flagged for review (never dropped or retried) | Added after review (see "Review follow-up" below). Pass in fixture and automated checks. Live re-run: done by Gowri on 2026-12-06 (an observation, see "Review follow-up" below). Browser check of the new warning: Pass (2026-12-06, see "Review follow-up" below) |
 | Browser check | Pass (checked by hand by the project lead on 2026-12-04 with `py -3.12 tests/fixture_server.py --with-actions`; Windows 11, Python 3.12.10, Chrome 158; fixture replies, not a live model). The tracker showed the 8 seeded actions. Maya with history: "Including 4 open or waiting actions from your tracker."; three questions cite tracker actions with exact quotes; the outline question does not claim it was sent and the headcount question does not assume a role. "Context used" lists exactly the two waiting actions, the manual thank-you ("added manually") and the to-do example, each marked used or not cited. The done action, Eli's actions and "Email Dana my resume" are absent. |
 
+**Review follow-up: flag for unsupported "sent" wording.** Requested in review (Gowri) after her live run, in which 5 of 5 history-on runs produced a question such as "the one-page pilot evaluation outline I sent", while the notes only say Maya offered to review one and the action reads "Wait for Maya to review my outline". In the style of the past-hire flag from #40:
+- **What is flagged:** a suggestion whose question or rationale contains a pronoun (I, you, we), optionally followed by "have" or "'ve" and an adverb ("already", "just", "previously", "recently"), then "sent", "shared" or "received" (for example "I sent", "you've received", "we have shared"), matched case-insensitively and as whole words, **unless** the cited source's own text contains such wording.
+- **What happens:** the item is kept, never dropped or retried, and the results show "Check this question: it says something was sent, shared or received that its source does not state." followed by the question, like the past-hire warning. The prompt rule ("Never state or imply that anything was sent, received, agreed, answered or finished unless the quoted text says so…") is unchanged.
+- **Offline tests** (`tests/test_sent_claim.py`, 20 tests, hand-written replies and no live AI): the exact "outline I sent" case is warned and kept; the same wording is not warned when the cited source says it; each of 18 listed phrases in the question and in the rationale; case, extra spaces and curly apostrophes; no false warning on unrelated wording ("send", "share", "shared interest", "received wisdom", "sentence", "Did she send…?" and others); whole words only; both flags can apply; the item is not retried and the prompt rule is unchanged; history off; extraction unaffected; no existing fixture reply is flagged; no tracker actions, notes or contacts are created. `tests/test_ui.cjs` checks the warning is shown and the question kept.
+- **Fixture reply to see it in the browser:** `py -3.12 tests/fixture_server.py --with-actions --with-sent-claim` serves a stand-in reply (`with-actions-sent-claim`) whose first question says "the outline I sent". The normal `with-actions` reply is unchanged and is served without `--with-sent-claim`.
+- **Browser check: Pass** (checked by hand by the project lead on 2026-12-06; Windows 11, Python 3.12.10, Chrome; `py -3.12 tests/fixture_server.py --with-actions --with-sent-claim`; recorded stand-in replies, not a live model). Observed:
+  - **Maya, history on:** "Including 4 open or waiting actions", and the warning shown above the questions for "Would you still be open to reviewing the one-page pilot evaluation outline I sent?". That question was kept, with its quote "She offered to review a one-page pilot evaluation outline.", and the other two questions had no warning.
+  - **History off:** no warning.
+  - **Restarted with only `--with-actions`:** no warning.
+  - **Tracker:** only the 8 seeded actions.
+- **Live re-run (Gowri, 2026-12-06): an observation by the reviewer, kept apart from the fixture and offline results above.** Gowri ran it herself on a scratch worktree of this branch's head `9ce1556` merged with `main` at `cfb6842`, using OpenRouter `openai/gpt-oss-20b`, Maya Chen with the 8 fictional tracker actions, and a temporary database. She made 7 requests (5 with history on, 2 with it off); all returned HTTP 200 on the first attempt, and she read every question by hand. I did not repeat the run and have not seen the raw responses.
+  - **Offline on that merge:** 199 Python tests pass, HTTP acceptance passes 9 of 9, and the UI contract tests pass.
+  - **Replay of her 4 December live output:** run through the new rule, all 5 "outline I sent" questions are flagged, and none of the 8 action sources contains sent-style wording, so none of them is wrongly excused.
+  - **What the model did:** it still wrote "the outline I sent" in 4 of the 5 history-on requests (5 of 5 on 4 December, with the prompt rule unchanged). All 4 carried the new warning and the question was kept. The fifth said "the example I promised to send", which is accurate and was correctly not flagged. No other sent-type wording was seen going unflagged.
+  - **Context used:** with history on, exactly the 4 correct actions were used in all 5 requests. With history off, none were. No question mentioned Dana, Eli's actions or the done introduction call.
+  - **Limits of this run:** 7 requests, one model and route, synthetic data: an observation, not a rate. There was no control run without the action sources, so it cannot show whether those sources change the output; only 2 of the 15 questions cited an action. Whether each cited quote really supports its question was not rechecked; the earlier 2-of-15 finding predates this change and goes to the #59 review.
+  - **What the rule does not catch (accepted for a warn-only check):** "I'd sent" or "I had sent", "emailed", "forwarded", "submitted", "attached", the passive "was sent", and third-person wording such as "Maya received". It can also flag a harmless question such as "Have you received any updates from finance?" when the source does not use that wording. The live run did not show the model rephrasing around the pattern, so it is not widened now.
+- **Limits:** the check is wording only. A source that says "I sent" about something else suppresses the warning, and a question that merely asks "Have you received the outline?" is flagged although it makes no claim. A claim worded without these pronouns ("the sent outline", "they sent") is not caught. It is a review aid, not a guarantee.
+
 Limits: the model could still word a question beyond an action's quote; the check is the quote plus the prompt rule, and the live runs are where this would show. A typed target name that is a nickname of the contact is treated as someone else. The earlier part A browser record quotes the old checkbox text "Include prior conversation history", which was correct when it was recorded.
+
+## Issue #45: slow and failed AI calls (timeout retry rejected; fast network failures retried once)
+
+December 4 to 5, 2026. Provider OpenRouter, model `openai/gpt-oss-20b`. Live results below are runs of synthetic notes; raw responses stay local and uncommitted.
+
+**Problem.** In the #30 comparison 2 of 96 calls hit the 35-second timeout and 5 failed on DNS lookup; the user sees an error and retries by hand. #45 asked whether a timeout should be retried, lengthened, or both.
+
+**Data on call latency before the change** (calls that succeeded, single attempts): December 3 median 5.8 s, 90th percentile 13 s, maximum 26 s for a single call (2 of 96 above 20 s); December 5 median 2.6 s, maximum 13.5 s (56 calls). No successful single call in about 150 took longer than 35 s. The slowest calls were mostly on Darkbloom on December 3.
+
+### Forced-timeout experiment (December 5)
+
+The first attempt was limited to 5 seconds so that slow calls would exercise the retry; the retry itself got the normal 35 seconds. Two servers ran the 32 notes once each: retry with the same settings, and retry with reasoning effort `low`.
+
+| | Same-settings retry | Effort `low` retry |
+| --- | --- | --- |
+| Calls that needed the retry | 2 | 6 |
+| Recovered by the retry | 0 | 3 |
+| Failed after the retry too (about 40 to 48 s in total) | 2 | 3 |
+
+- The 3 recoveries finished in 7 to 11 s in total (Darkbloom twice, DeepInfra once): slow but alive calls. At the real 35-second limit such calls do not occur, so this rate overstates what a retry would do in production. The forced 5-second limit oversampled them.
+- The failures were hangs: 4 of 5 never received a response from any provider on either attempt, including two on the low-effort server where a normal call takes about 2 s, so they were not runaway reasoning. The fifth (`n01`) got a reply from a provider not seen before (SiliconFlow) that failed validation, and the corrective call then timed out: a `low` retry can return an invalid reply.
+- In production a hang on the first attempt would cost 35 s and a retry another 35 s, about 70 s before the same error, and 0 of 4 hangs recovered.
+- Only 8 events, on a day when calls were fast (median 1.9 s against 5.8 s on December 3); the two variants cannot be compared on recovery. The provider of a call that never answers is not recorded.
+
+**Decision.** A timeout is not retried. A fast network failure (DNS lookup, connection reset, TLS hiccup) is retried once, after a one-second pause for DNS; it costs about a second at worst. This is tested by unit tests only (`tests/test_network_retry.py`); a real DNS failure cannot be forced live. HTTP errors, a refused connection and a certificate that fails verification are never retried. The diagnostics now record the request start time (a timestamp, never content) so that a failed call can be matched with OpenRouter's Activity page, which shows the provider, status and time of each request.
+
+### Same-day comparison: current 35 seconds against 90 seconds (December 5)
+
+Two servers, each 32 notes x 3 plus `three-statuses` and `unconfirmed-target` x 10 (116 calls each): the control was PR #44's head with the fixed 35-second timeout, option A the #45 build with `OPENROUTER_TIMEOUT_SECONDS=90`.
+
+| | Control (35 s) | Option A (90 s) |
+| --- | --- | --- |
+| Errors, 32 notes x 3 | 15 of 96 | 0 of 96 |
+| Perfect runs | 51 of 81 scored | 53 of 96 |
+| Latency median / 90th percentile / maximum | 5.6 s / 41.6 s / 150 s | 1.3 s / 2.5 s / 16 s |
+| Calls over 35 s | 11 | 0 |
+
+**This is not a fair test of the longer timeout.** The control's first 32 calls all ran on CoreWeave, like option A's; after that its routing moved to Groq, DeepInfra, SiliconFlow and others, while option A finished inside the fast window. Option A had no timeouts, so there was nothing for a longer timeout to turn into a success. Under the rule fixed beforehand (adopt the longer timeout only if it turns at least half of the control's timeouts into successes, with no more than 6 fewer perfect runs and no new failure types), **a longer timeout is not adopted; the timeout stays at 35 seconds.**
+
+What the 232 calls did show:
+- **One provider failed every time.** SiliconFlow returned a structurally invalid reply on 13 of 13 calls, on both attempts (10 on the control, 3 on option A); it also failed in the forced-timeout run. All other providers failed 0 of about 214 calls with a recorded provider. SiliconFlow did not appear in the December 3 routing. That accounts for 13 of the 18 errors. The retry evidently went to the same provider; this is inferred from the pattern, not observed.
+- **Providers differ widely in speed** (median of successful calls): CoreWeave 1.4 s, Groq 1.4 s, AkashML 7.0 s, DeepInfra 12.8 s, Darkbloom 24.3 s.
+- **Long calls were retry chains.** All 10 successful calls over 30 seconds were 2 or 3 calls long (truncation retries of runaway output of about 6,000 tokens, or invalid JSON retried once), not network hangs.
+- **Real no-response failures were rare:** 5 in 232 calls, all on the control: 4 requests where the test runner gave up at 150 seconds, and one 35-second timeout. The 150-second cases suggest the 35-second limit is not a hard cap (Python's timeout applies to each socket read, so a trickle of bytes could keep a call open); this is a hypothesis and was not tested.
+
+### Not claimed
+
+Why some calls never answer or which provider they ran on; whether retrying a failed reply with the failing provider in `provider.ignore` would help; whether a routing change (for example `provider.sort` by latency, which OpenRouter documents as bypassing its default load balancing) would help; whether the 35-second limit can be exceeded by a slow trickle of bytes. Provider mix changes from day to day, so the provider figures above describe December 5 only. No browser check was needed (no UI change).
 
 ## Issue #22: relevant older notes beyond the newest six
 
