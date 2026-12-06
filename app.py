@@ -1,5 +1,7 @@
 """AI-authored local, single-user feasibility prototype. No external dependencies."""
 import argparse
+from collections import OrderedDict
+from threading import Lock
 import datetime as dt
 import hashlib
 import json
@@ -13,12 +15,17 @@ import ssl
 import time
 import urllib.error
 import urllib.request
-from due_suggestions import suggest_due_date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import feedback
+from due_suggestions import suggest_due_date
 
 ROOT = Path(__file__).resolve().parent
 DB = ROOT / "data" / "local.sqlite3"
 TOKEN = secrets.token_urlsafe(32)
+# Unrated topic snapshots stay in bounded memory, never in the local database.
+TOPIC_FEEDBACK = OrderedDict()
+TOPIC_FEEDBACK_LOCK = Lock()
 MODEL = os.environ.get("OPENROUTER_MODEL", "openai/gpt-oss-20b")
 USER_AGENT = "ConnectionConversationHub-Q4/0.1"
 AI_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
@@ -136,6 +143,7 @@ def initialize(today=None):
         CREATE TABLE IF NOT EXISTS note_metadata(note_id TEXT PRIMARY KEY REFERENCES notes(id), is_conversation INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS avoid_topics(id INTEGER PRIMARY KEY, contact_id TEXT NOT NULL REFERENCES contacts(id), topic TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
         """)
+        feedback.initialize(db)
         if not db.execute("SELECT 1 FROM companies").fetchone():
             seed = json.loads((ROOT / "data" / "synthetic_seed.json").read_text())
             today = today or dt.date.today()
@@ -1365,7 +1373,17 @@ def mutate(path, body):
             topics = avoid_topics(db, contact_id)
         # The list applies with history off too. It is passed only when there is one, so the call is unchanged otherwise.
         result = call_llm("suggest", sources, dt.date.today().isoformat(), **({"avoid_topics": topics} if topics else {}))
-        return {**result, "sources": sources, "contact_id": contact_id, "avoided_topics": topics}
+        items = []
+        with TOPIC_FEEDBACK_LOCK:
+            for item in result["items"]:
+                rating_id = secrets.token_urlsafe(24)
+                TOPIC_FEEDBACK[rating_id] = {"database": str(DB.resolve()), "contact_id": contact_id,
+                    "question": item["question"], "source_ids": [item["source_id"]],
+                    "model": result.get("model"), "created": time.monotonic()}
+                items.append({**item, "feedback_id": rating_id})
+            while len(TOPIC_FEEDBACK) > 1000:
+                TOPIC_FEEDBACK.popitem(last=False)
+        return {**result, "items": items, "sources": sources, "contact_id": contact_id, "avoided_topics": topics}
     if path == "/api/avoid-topic":
         topic = text_value(body.get("topic"), AVOID_TOPIC_CHARS)
         with connect() as db:
@@ -1385,6 +1403,24 @@ def mutate(path, body):
             if not db.execute("DELETE FROM avoid_topics WHERE id=?", (body.get("id"),)).rowcount:
                 raise Problem("Topic not found.", 404)
         return {"removed": True}
+    if path == "/api/topic-feedback":
+        rating = body.get("rating")
+        rating_id = body.get("feedback_id")
+        if rating not in ("useful", "not_useful") or not isinstance(rating_id, str):
+            raise Problem("Choose Useful or Not useful for a displayed question.")
+        with TOPIC_FEEDBACK_LOCK:
+            snapshot = TOPIC_FEEDBACK.get(rating_id)
+        if (not snapshot or snapshot["database"] != str(DB.resolve())
+                or time.monotonic() - snapshot["created"] > 86400):
+            raise Problem("This question is no longer available for rating. Generate topics again.", 404)
+        with connect() as db:
+            db.execute("""INSERT INTO topic_feedback
+                (suggestion_id, contact_id, question, source_ids_json, model, rating)
+                VALUES(?,?,?,?,?,?) ON CONFLICT(suggestion_id) DO UPDATE SET
+                rating=excluded.rating, updated_at=CURRENT_TIMESTAMP""",
+                (rating_id, snapshot["contact_id"], snapshot["question"],
+                 json.dumps(snapshot["source_ids"]), snapshot["model"], rating))
+        return {"saved": True, "rating": rating}
     if path == "/api/action-status":
         if body.get("status") not in ("open", "waiting", "done"):
             raise Problem("Choose To do, Waiting for response, or Done.")
@@ -1411,6 +1447,35 @@ def mutate(path, body):
                 db.execute("UPDATE drafts SET payload=? WHERE id=?", (json.dumps(payload), draft["id"]))
                 return {"saved": True}
             source = source_contact(db, draft["contact_id"])
+            defaults = default_review(db, draft["contact_id"], payload["result"]["items"])
+            full_review = body.get("review_items")
+            if full_review is not None:
+                if (not isinstance(full_review, list) or len(full_review) > 100
+                        or any(not isinstance(row, dict) for row in full_review)):
+                    raise Problem("Invalid review feedback.")
+                if [r for r in full_review if r.get("selected") is not False] != items:
+                    raise Problem("Review feedback must match the selected actions.")
+            else:
+                # Older clients send only selected rows. Keep stored exclusions;
+                # absence is not claimed as removal without a current full review.
+                accepted_indexes = {r.get("index") for r in items if type(r.get("index")) is int}
+                full_review = [dict(r, selected=False) for r in payload.get("review", defaults)
+                               if r.get("index") is not None and r.get("index") not in accepted_indexes]
+                full_review += [dict(r, selected=True) for r in items]
+            feedback_seen = set()
+            for row in full_review:
+                index = row.get("index")
+                if index is not None:
+                    if type(index) is not int or index in feedback_seen or not 0 <= index < len(defaults):
+                        raise Problem("Invalid or duplicate review feedback index.")
+                    feedback_seen.add(index)
+                # Excluded/manual draft rows can be blank, but may not carry arbitrary content.
+                for key, limit in (("text",1200), ("time_window",200), ("uncertainty",1200),
+                                   ("target_name",200), ("company_id",200), ("target_contact_id",200),
+                                   ("status",20), ("actor",20)):
+                    optional_text(row.get(key), limit, "Review feedback")
+                date_value(row.get("due_date"))
+            approved_feedback = []
             seen = set()
             note_id, reused = save_note(db, draft["contact_id"], payload["input"], is_conversation=not payload.get("manual_only", False))
             added = []
@@ -1457,7 +1522,11 @@ def mutate(path, body):
                                        (("time_window", 200, "Timing as written"), ("uncertainty", 1200, "Uncertainty note")))
                 db.execute("""INSERT INTO actions(draft_id,text,due_date,evidence,status,company_id,target_contact_id,target_name,source_note_id,provenance,actor,time_window,uncertainty)
                               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""", (draft["id"], text, due, evidence, progress, company_id, target_id, name, note_id, provenance, actor, window, uncertainty))
+                approved_feedback.append((index, {"text": text, "due_date": due, "status": progress,
+                    "company_id": company_id, "target_contact_id": target_id, "target_name": name,
+                    "actor": actor, "time_window": window, "uncertainty": uncertainty}))
                 added.append(text)
+            feedback.record_review(db, draft, payload, full_review, approved_feedback, defaults)
             db.execute("UPDATE drafts SET state='approved' WHERE id=?", (draft["id"],))
             return {"saved": len(added), "source_note_id": note_id, "note_reused": reused}
     raise Problem("Endpoint not found.", 404)
