@@ -1286,7 +1286,7 @@ Drafted with assistance from Claude (Anthropic), under the direction of the proj
 | Questions fit the purpose | Fixture stand-ins only (author's reading). Live model: Not run |
 | History off with the follow-up purpose says so and invents nothing | Pass in fixture and automated checks |
 | Source, quote, do-not-raise and tracker rules still apply | Pass (automated) |
-| Browser check | Pass (checked by hand by the project lead on 2026-12-05 with `py -3.12 tests/fixture_server.py`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model; contact Maya Chen). Details below |
+| Browser check | Pass (as recorded in the PR description by its author, checked on 2026-12-05 with `py -3.12 tests/fixture_server.py`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model; contact Maya Chen). Details below |
 
 **Browser check, as observed (fixture replies):**
 - **No specific purpose:** her usual three questions and no "Purpose:" line.
