@@ -480,8 +480,9 @@ def validate_output(kind, result, sources, reference_date=None):
             if item.get("actor", "unclear") not in ACTORS or not isinstance(item.get("time_window", ""), str):
                 raise Problem("Action actor/time window invalid.", 502)
             window = item.get("time_window", "").strip()
-            if window and normalized(window) not in normalized(quote):
-                # A timing phrase must be the source's own words; otherwise drop it and say so.
+            if window and not phrase_in_text(window, source_map["input"]):
+                # A timing phrase must be the user's own words somewhere in the note (not only in the quoted
+                # sentence, issue #29); otherwise drop it and say so.
                 item["time_window"] = ""
                 item["uncertainty"] += " Timing phrase was not found in the evidence and was removed; check the note."
             if item["category"] == "completed_context" and FUTURE_PROMISE.search(quote):
@@ -511,6 +512,14 @@ def bounded_int(value, default):
 
 def normalized(value):
     return " ".join(value.casefold().split())
+
+
+def phrase_in_text(phrase, text):
+    """True if the phrase appears in the text as whole words, ignoring case and extra whitespace."""
+    words = phrase.split()
+    if not words:
+        return False
+    return re.search(r"(?<!\w)" + r"\s+".join(re.escape(w) for w in words) + r"(?!\w)", text, re.IGNORECASE) is not None
 
 
 def source_contact(db, contact_id):
