@@ -61,6 +61,8 @@ py -3.12 app.py --port 8766
 
 The default model is `openai/gpt-oss-20b`. Set `OPENROUTER_MODEL` to override it. An optional `OPENROUTER_REASONING_EFFORT` (`low`, `medium` or `high`) is off by default; low effort was faster and cheaper but less accurate in testing (see `docs/evaluation.md`, issue #30). [`.env.example`](.env.example) lists the variables. The app reads them from the process environment and does not load `.env` files. The key lasts only for that terminal session.
 
+A fast network failure (DNS lookup, connection reset, TLS hiccup) is retried once, after a one-second pause for a DNS failure; if the retry also fails you see the usual connection message. A timeout is not retried, because in testing the calls that hung once hung again on the retry (see `docs/evaluation.md`, issue #45). HTTP errors, a rejected key and a certificate that fails verification are never retried. An optional `OPENROUTER_TIMEOUT_SECONDS` (2 to 120, default 35) sets how long one call waits.
+
 ## Develop and test
 
 The prototype and working documents carry forward relevant progress from the initial feasibility work. The team will review the scope, design, implementation, and evaluation together and revise them as the project develops.

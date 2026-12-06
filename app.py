@@ -32,6 +32,21 @@ def parse_effort(value):
 
 
 REASONING_EFFORT = parse_effort(os.environ.get("OPENROUTER_REASONING_EFFORT"))
+
+
+def parse_timeout(value, default=35.0):
+    """Seconds to wait for one provider reply (issue #45). Unset or invalid keeps the default; kept within 2 to 120."""
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        return default
+    return min(max(seconds, 2.0), 120.0) if seconds == seconds else default
+
+
+# One provider call waits this long. A timeout is NOT retried: the hangs seen in #45 hung again on the retry (see docs/evaluation.md).
+AI_TIMEOUT = parse_timeout(os.environ.get("OPENROUTER_TIMEOUT_SECONDS"))
+# A fast network failure (DNS lookup, connection reset, TLS hiccup) is retried once, after this pause for a DNS failure.
+NETWORK_RETRY_PAUSE = 1.0
 # Who must act on a proposal. "unclear" preserves uncertainty rather than guessing.
 ACTORS = ("user", "other", "unclear")
 # Optional on input so older saved drafts and provider responses without them still validate.
@@ -207,7 +222,7 @@ def connection_error(exc):
     elif isinstance(reason, socket.gaierror):
         detail = "DNS lookup failed: Python could not resolve openrouter.ai."
     elif isinstance(reason, (TimeoutError, socket.timeout)):
-        detail = "OpenRouter did not respond within the 35-second connection/read timeout."
+        detail = f"OpenRouter did not respond within the {AI_TIMEOUT:g}-second connection/read timeout."
     elif isinstance(reason, ConnectionRefusedError):
         detail = "The connection to OpenRouter was refused."
     elif isinstance(reason, ConnectionResetError):
@@ -215,6 +230,21 @@ def connection_error(exc):
     else:
         detail = "A network connection to OpenRouter could not be completed. Run diagnose_connection.py for a key-free connectivity check."
     return detail + " Nothing was saved."
+
+
+def transient_kind(exc):
+    """A label for a fast network failure worth one retry (DNS, connection reset, TLS hiccup), or None. A timeout, a
+    certificate that fails verification, a refused connection and every HTTP error are not retried."""
+    reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return None
+    if isinstance(reason, ssl.SSLError):
+        return "tls"
+    if isinstance(reason, socket.gaierror):
+        return "dns"
+    if isinstance(reason, ConnectionResetError):
+        return "reset"
+    return None
 
 
 def usage_numbers(envelope):
@@ -280,7 +310,9 @@ def call_llm(kind, sources, reference_date):
     base_tokens = 6000 if kind == "extract" else 2500
     effort, max_tokens, truncation_retry = REASONING_EFFORT, base_tokens, False
     diagnostics = {"requested_effort": REASONING_EFFORT or "provider default", "max_tokens": base_tokens, "calls": 0,
-                   "truncation_retry": False, "fallback_reason": "", "finish_reason": None, "provider": None}
+                   "truncation_retry": False, "network_retry": "", "fallback_reason": "", "finish_reason": None, "provider": None,
+                   "started_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    network_retry = False
     totals = {}
     attempt = 0
     while attempt < 2:
@@ -295,7 +327,7 @@ def call_llm(kind, sources, reference_date):
                                 "Accept": "application/json", "User-Agent": USER_AGENT})
         diagnostics["calls"] += 1
         try:
-            with urllib.request.urlopen(request, timeout=35) as response:
+            with urllib.request.urlopen(request, timeout=AI_TIMEOUT) as response:
                 envelope = json.load(response)
             for name, value in usage_numbers(envelope).items():
                 totals[name] = totals.get(name, 0) + value
@@ -351,6 +383,14 @@ def call_llm(kind, sources, reference_date):
             failure.diagnostics = diagnostics
             raise failure
         except (TimeoutError, urllib.error.URLError, ssl.SSLError, ConnectionError) as exc:
+            fault = transient_kind(exc)
+            if fault and not network_retry:
+                # Issue #45: one retry of a fast network failure (it costs about a second at worst).
+                network_retry = True
+                diagnostics["network_retry"] = fault
+                if fault == "dns":
+                    time.sleep(NETWORK_RETRY_PAUSE)
+                continue
             failure = Problem(connection_error(exc), 502)
             failure.diagnostics = diagnostics
             raise failure

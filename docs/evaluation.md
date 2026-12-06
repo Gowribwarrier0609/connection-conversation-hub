@@ -694,3 +694,51 @@ Automated checks (`tests/test_suggestions.py`, 18 tests): context for both cases
 - **History on:** three questions citing "Conversation note · 2026-11-29" with exact quotes. The headcount question avoids assuming an approved role.
 - **History off:** the banner "History is off. Using contact and company details only." appeared. The questions cited only Contact details or Company details. The rationale of the hiring-preference question reads "It is a stated interest, not a result."
 - **Eli Brooks:** the fixture-only message was shown.
+
+## Issue #45: slow and failed AI calls (timeout retry rejected; fast network failures retried once)
+
+December 4 to 5, 2026. Provider OpenRouter, model `openai/gpt-oss-20b`. Live results below are runs of synthetic notes; raw responses stay local and uncommitted.
+
+**Problem.** In the #30 comparison 2 of 96 calls hit the 35-second timeout and 5 failed on DNS lookup; the user sees an error and retries by hand. #45 asked whether a timeout should be retried, lengthened, or both.
+
+**Data on call latency before the change** (calls that succeeded, single attempts): December 3 median 5.8 s, 90th percentile 13 s, maximum 26 s for a single call (2 of 96 above 20 s); December 5 median 2.6 s, maximum 13.5 s (56 calls). No successful single call in about 150 took longer than 35 s. The slowest calls were mostly on Darkbloom on December 3.
+
+### Forced-timeout experiment (December 5)
+
+The first attempt was limited to 5 seconds so that slow calls would exercise the retry; the retry itself got the normal 35 seconds. Two servers ran the 32 notes once each: retry with the same settings, and retry with reasoning effort `low`.
+
+| | Same-settings retry | Effort `low` retry |
+| --- | --- | --- |
+| Calls that needed the retry | 2 | 6 |
+| Recovered by the retry | 0 | 3 |
+| Failed after the retry too (about 40 to 48 s in total) | 2 | 3 |
+
+- The 3 recoveries finished in 7 to 11 s in total (Darkbloom twice, DeepInfra once): slow but alive calls. At the real 35-second limit such calls do not occur, so this rate overstates what a retry would do in production. The forced 5-second limit oversampled them.
+- The failures were hangs: 4 of 5 never received a response from any provider on either attempt, including two on the low-effort server where a normal call takes about 2 s, so they were not runaway reasoning. The fifth (`n01`) got a reply from a provider not seen before (SiliconFlow) that failed validation, and the corrective call then timed out: a `low` retry can return an invalid reply.
+- In production a hang on the first attempt would cost 35 s and a retry another 35 s, about 70 s before the same error, and 0 of 4 hangs recovered.
+- Only 8 events, on a day when calls were fast (median 1.9 s against 5.8 s on December 3); the two variants cannot be compared on recovery. The provider of a call that never answers is not recorded.
+
+**Decision.** A timeout is not retried. A fast network failure (DNS lookup, connection reset, TLS hiccup) is retried once, after a one-second pause for DNS; it costs about a second at worst. This is tested by unit tests only (`tests/test_network_retry.py`); a real DNS failure cannot be forced live. HTTP errors, a refused connection and a certificate that fails verification are never retried. The diagnostics now record the request start time (a timestamp, never content) so that a failed call can be matched with OpenRouter's Activity page, which shows the provider, status and time of each request.
+
+### Same-day comparison: current 35 seconds against 90 seconds (December 5)
+
+Two servers, each 32 notes x 3 plus `three-statuses` and `unconfirmed-target` x 10 (116 calls each): the control was PR #44's head with the fixed 35-second timeout, option A the #45 build with `OPENROUTER_TIMEOUT_SECONDS=90`.
+
+| | Control (35 s) | Option A (90 s) |
+| --- | --- | --- |
+| Errors, 32 notes x 3 | 15 of 96 | 0 of 96 |
+| Perfect runs | 51 of 81 scored | 53 of 96 |
+| Latency median / 90th percentile / maximum | 5.6 s / 41.6 s / 150 s | 1.3 s / 2.5 s / 16 s |
+| Calls over 35 s | 11 | 0 |
+
+**This is not a fair test of the longer timeout.** The control's first 32 calls all ran on CoreWeave, like option A's; after that its routing moved to Groq, DeepInfra, SiliconFlow and others, while option A finished inside the fast window. Option A had no timeouts, so there was nothing for a longer timeout to turn into a success. Under the rule fixed beforehand (adopt the longer timeout only if it turns at least half of the control's timeouts into successes, with no more than 6 fewer perfect runs and no new failure types), **a longer timeout is not adopted; the timeout stays at 35 seconds.**
+
+What the 232 calls did show:
+- **One provider failed every time.** SiliconFlow returned a structurally invalid reply on 13 of 13 calls, on both attempts (10 on the control, 3 on option A); it also failed in the forced-timeout run. All other providers failed 0 of about 214 calls with a recorded provider. SiliconFlow did not appear in the December 3 routing. That accounts for 13 of the 18 errors. The retry evidently went to the same provider; this is inferred from the pattern, not observed.
+- **Providers differ widely in speed** (median of successful calls): CoreWeave 1.4 s, Groq 1.4 s, AkashML 7.0 s, DeepInfra 12.8 s, Darkbloom 24.3 s.
+- **Long calls were retry chains.** All 10 successful calls over 30 seconds were 2 or 3 calls long (truncation retries of runaway output of about 6,000 tokens, or invalid JSON retried once), not network hangs.
+- **Real no-response failures were rare:** 5 in 232 calls, all on the control: 4 requests where the test runner gave up at 150 seconds, and one 35-second timeout. The 150-second cases suggest the 35-second limit is not a hard cap (Python's timeout applies to each socket read, so a trickle of bytes could keep a call open); this is a hypothesis and was not tested.
+
+### Not claimed
+
+Why some calls never answer or which provider they ran on; whether retrying a failed reply with the failing provider in `provider.ignore` would help; whether a routing change (for example `provider.sort` by latency, which OpenRouter documents as bypassing its default load balancing) would help; whether the 35-second limit can be exceeded by a slow trickle of bytes. Provider mix changes from day to day, so the provider figures above describe December 5 only. No browser check was needed (no UI change).
