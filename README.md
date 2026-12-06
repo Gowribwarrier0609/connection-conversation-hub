@@ -29,7 +29,13 @@ From a clone of this repository, run the server with Python 3.12. The app uses t
 | macOS | `python3.12 app.py --port 8766` |
 | Windows | `py -3.12 app.py --port 8766` |
 
-Open [the local app](http://127.0.0.1:8766). Keep the terminal open while using it and press Ctrl+C to stop it. Run one server per database and keep it on loopback. Each clone has its own local data, stored in `data/local.sqlite3`. To reset to the fictional seed data, stop the server and move or delete that file. The seed deadlines and note dates are set relative to the first launch (deadlines 4, 7 and 12 days ahead), so a new database always shows upcoming deadlines; an existing database keeps the dates it was created with.
+Open [the local app](http://127.0.0.1:8766). Keep the terminal open while using it and press Ctrl+C to stop it. Run one server per database and keep it on loopback. Each clone has its own local data, stored in `data/local.sqlite3`. To reset to the fictional seed data without losing your own, stop the server (Ctrl+C), **move the file aside to a uniquely named backup**, and start the app again; it then creates a fresh database with the fictional seed data. Do not delete the file. On Windows (PowerShell, from the project folder):
+
+```powershell
+Move-Item data\local.sqlite3 "data\local-backup-$(Get-Date -Format yyyyMMdd-HHmmss).sqlite3"
+```
+
+On macOS: `mv data/local.sqlite3 "data/local-backup-$(date +%Y%m%d-%H%M%S).sqlite3"`. To restore your own data later, stop the server, move the fresh `data/local.sqlite3` aside the same way, then move the backup back to `data/local.sqlite3` (for example `Move-Item data\local-backup-20261206-103000.sqlite3 data\local.sqlite3`). Backups stay untracked and are never committed. The seed deadlines and note dates are set relative to the first launch (deadlines 4, 7 and 12 days ahead), so a new database always shows upcoming deadlines; an existing database keeps the dates it was created with.
 
 **Windows tip:** if you clone into a OneDrive folder, OneDrive can lock files and git's automatic cleanup may repeatedly ask "Deletion of directory ... failed. Should I try again?". Clone outside OneDrive (for example into `C:\Users\<you>\Code`) or run `git config gc.auto 0` in the clone.
 

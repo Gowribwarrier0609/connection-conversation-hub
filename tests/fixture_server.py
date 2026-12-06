@@ -1,12 +1,16 @@
 """Browser-testing helper: run the real app with recorded stand-in AI replies. No key, no network, no quota.
 
-    py -3.12 tests/fixture_server.py [--port 8767] [--with-actions] [--with-sent-claim]
+    py -3.12 tests/fixture_server.py [--port 8767] [--with-actions] [--with-sent-claim] [--with-long-history]
+                                           [--with-long-notes [--fail-section N[,N]]] [--print-long-note]
 
 Extraction returns the hand-written 'fixture_response' for the held-out notes in data/heldout_cases.json,
 and conversation suggestions for Maya Chen come from data/suggestion_cases.json (history on or off),
 all passed through the app's real validation. With --with-actions the temporary database also gets fictional tracker
-actions for Maya and Eli, so suggestions can follow up on open and waiting actions. It is NOT a live model, so it shows how proposals are displayed,
-reviewed and approved, not how well a model extracts them. Data lives in a temporary database that is
+actions for Maya and Eli, so suggestions can follow up on open and waiting actions. With --with-long-history it adds the
+fictional contact Priya Nair with nine notes, so older notes can be retrieved (issue #22). It is NOT a live model, so it shows how proposals are displayed,
+reviewed and approved, not how well a model extracts them. With --with-long-notes the long fictional note in
+data/long_note_cases.json is extracted section by section from per-section stand-in replies (issue #21); --fail-section makes the
+listed sections time out, and --print-long-note prints the note so it can be pasted. Data lives in a temporary database that is
 deleted on exit; your real data/local.sqlite3 is never opened. The unit tests reuse fixture_llm().
 """
 import argparse
@@ -45,10 +49,54 @@ FIXTURE_ACTIONS = [
 ]
 ACTION_NOTE_CONTACT = {"maya-1": "maya", "maya-2": "maya", "eli-1": "eli"}
 
+# Fictional contact for --with-long-history (issue #22): nine notes, oldest first, as (days before today, text).
+# The two oldest relevant notes fall outside the newest six: priya-2 holds a promise that has a waiting tracker action,
+# priya-3 holds a promise with no tracker action, and priya-1 is unrelated. Priya works at the same company as Maya, so
+# Maya's notes are there to prove that a colleague's notes stay out.
+PRIYA = ("priya", "northstar", "Priya Nair", "Director of Analytics", "Interested in how pilot results reach leadership")
+PRIYA_NOTES = [
+    (150, "Priya mentioned she is travelling to a conference abroad in the autumn and will have limited availability."),
+    (130, "Priya said she would introduce me to her analytics lead after the summer, once her team's planning settles. No date was agreed."),
+    (100, "Priya asked me to send my pilot report template for leadership. I said I would share it, but we did not set a date."),
+    (80, "We talked about how her team reports pilot results to senior staff. She prefers a one-page summary."),
+    (60, "Priya described how pilot results are reviewed each quarter by an operations group."),
+    (45, "She asked whether I had seen the new dashboard her team built for pilot reporting."),
+    (30, "Priya said her team is evaluating two vendors for pilot reporting and will decide next month."),
+    (20, "We discussed what makes a pilot report useful to leadership. Priya wants fewer charts and clearer decisions."),
+    (10, "Priya said the vendor decision moved to next quarter. She will let me know when it is final."),
+]
+PRIYA_ACTION = ("Wait for Priya to introduce me to her analytics lead", "Priya said she would introduce me to her analytics lead after the summer",
+                "No date was agreed.")
 
 # Set by --with-sent-claim: serve the stand-in reply whose first question says "the outline I sent" (a claim its source does not state),
 # so the browser shows the review warning. The normal 'with-actions' reply is untouched.
 SENT_CLAIM_REPLY = False
+
+
+# Set by --with-long-notes (issue #21): extract the long note in data/long_note_cases.json section by section.
+# FAIL_SECTIONS (1-based, set by --fail-section) are answered with a provider timeout, to show partial results.
+LONG_NOTES = False
+FAIL_SECTIONS = set()
+LONG_NOTES_PATH = app.ROOT / "data" / "long_note_cases.json"
+
+
+def load_long_cases():
+    return json.loads(LONG_NOTES_PATH.read_text(encoding="utf-8"))["cases"]
+
+
+def long_note_reply(note_text, sources, reference_date):
+    """The stand-in reply for one section of a long fictional note, or None if this text is not one of its sections."""
+    for case in load_long_cases():
+        replies = {s["label"]: s["fixture_response"] for s in case["sections"]}
+        for number, section in enumerate(app.split_note(case["text"]), start=1):
+            if app.normalized(section["text"]) == app.normalized(note_text) and section["label"] in replies:
+                if number in FAIL_SECTIONS:
+                    raise app.Problem(app.connection_error(TimeoutError()), 502)
+                result = copy.deepcopy(replies[section["label"]])
+                result["items"] = app.validate_output("extract", result, sources, reference_date)
+                return {**result, "model": MODEL_LABEL, "mode": "fixture", "seconds": 0, "attempts": 1,
+                        "response_mode": "fixture"}
+    return None
 
 
 def load_cases():
@@ -75,6 +123,24 @@ def seed_actions(db):
     return ids
 
 
+def seed_long_history(db, today=None):
+    """Insert Priya Nair, her nine notes and one waiting action whose source note is her second-oldest note (priya-2)."""
+    import datetime as dt
+    today = today or dt.date.today()
+    db.execute("INSERT INTO contacts VALUES(?,?,?,?,?)", PRIYA)
+    for number, (days, note_text) in enumerate(PRIYA_NOTES, start=1):
+        note_id = f"priya-{number}"
+        db.execute("INSERT INTO notes VALUES(?,?,?,?)", (note_id, "priya", (today - dt.timedelta(days=days)).isoformat(), note_text))
+        db.execute("INSERT INTO note_metadata VALUES(?,?)", (note_id, 1))
+    db.execute("INSERT INTO drafts VALUES(?,?,?,?)", ("fixture-actions-priya", "priya", "{}", "approved"))
+    text, evidence, uncertainty = PRIYA_ACTION
+    cursor = db.execute("""INSERT INTO actions(draft_id,text,due_date,evidence,status,company_id,target_contact_id,target_name,
+                           source_note_id,provenance,actor,time_window,uncertainty) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        ("fixture-actions-priya", text, None, evidence, "waiting", "northstar", "priya", "Priya Nair",
+                         "priya-2", "ai_reviewed", "unclear", "", uncertainty))
+    return cursor.lastrowid
+
+
 def resolve_action_ids(items, sources):
     """Replace a placeholder source id 'action:~<text>' with the id of the action source whose text contains <text>."""
     for item in items:
@@ -91,10 +157,22 @@ def fixture_suggestions(sources, reference_date):
     """Stand-in suggestions for Maya: the 'with-actions' reply when the seeded actions are among the sources, else the
     'with-history' reply if notes were supplied, otherwise 'without-history'."""
     ids = [s["id"] for s in sources]
-    if ids[:1] != ["contact:maya"]:
-        raise app.Problem("The fixture server only has suggestions for Maya Chen. Select Maya.", 400)
+    if ids[:1] not in (["contact:maya"], ["contact:priya"]):
+        raise app.Problem("The fixture server only has suggestions for Maya Chen (and Priya Nair with --with-long-history). Select Maya.", 400)
     cases = {c["id"]: c for c in load_suggestion_cases()}
     result = None
+    if ids[0] == "contact:priya":
+        # Issue #22: no notes or actions (history off) -> details only; retrieved older notes (a source carries a reason) ->
+        # the new-rule reply; otherwise the latest-six reply.
+        if not any(i.startswith(("note:", "action:")) for i in ids):
+            key = "long-history-off"
+        else:
+            key = "long-history-retrieval" if any("reason" in s for s in sources) else "long-history-baseline"
+        result = copy.deepcopy(cases[key]["fixture_response"])
+        resolve_action_ids(result["items"], sources)
+        result["items"] = app.validate_output("suggest", result, sources, reference_date)
+        return {**result, "warnings": app.item_warnings(result["items"]), "model": MODEL_LABEL, "mode": "fixture",
+                "seconds": 0, "attempts": 1, "response_mode": "fixture"}
     if any(i.startswith("action:") for i in ids):
         candidate = copy.deepcopy(cases["with-actions-sent-claim" if SENT_CLAIM_REPLY else "with-actions"]["fixture_response"])
         try:
@@ -115,6 +193,10 @@ def fixture_llm(kind, sources, reference_date):
     if kind == "suggest":
         return fixture_suggestions(sources, reference_date)
     note = next(s for s in sources if s["id"] == "input")
+    if LONG_NOTES:
+        reply = long_note_reply(note["text"], sources, reference_date)
+        if reply is not None:
+            return reply
     for case in load_cases():
         if app.normalized(case["text"]) == app.normalized(note["text"]):
             result = copy.deepcopy(case["fixture_response"])
@@ -131,8 +213,16 @@ def make_parser():
     parser.add_argument("--port", type=int, default=8767)
     parser.add_argument("--with-actions", action="store_true",
                         help="seed fictional tracker actions for Maya and Eli (for open-action suggestions)")
+    parser.add_argument("--with-long-history", action="store_true",
+                        help="seed the fictional contact Priya Nair with nine notes and a waiting action (for older-note retrieval)")
     parser.add_argument("--with-sent-claim", action="store_true",
                         help="with --with-actions: serve a stand-in reply that says 'the outline I sent', to see the review warning")
+    parser.add_argument("--with-long-notes", action="store_true",
+                        help="extract the long fictional note (see --print-long-note) section by section from stand-in replies")
+    parser.add_argument("--fail-section", default="",
+                        help="with --with-long-notes: comma-separated section numbers (1-based) that time out, for example 4 or 3,4")
+    parser.add_argument("--print-long-note", action="store_true",
+                        help="print the long fictional note so it can be pasted into the app, then exit")
     return parser
 
 
@@ -141,8 +231,18 @@ def main():
     args = parser.parse_args()
     if args.with_sent_claim and not args.with_actions:
         parser.error("--with-sent-claim needs --with-actions")
-    global SENT_CLAIM_REPLY
+    if args.print_long_note:
+        print(load_long_cases()[0]["text"])
+        return
+    if args.fail_section and not args.with_long_notes:
+        parser.error("--fail-section needs --with-long-notes")
+    try:
+        failing = {int(n) for n in args.fail_section.split(",") if n.strip()}
+    except ValueError:
+        parser.error("--fail-section takes section numbers such as 4 or 3,4")
+    global SENT_CLAIM_REPLY, LONG_NOTES, FAIL_SECTIONS
     SENT_CLAIM_REPLY = args.with_sent_claim
+    LONG_NOTES, FAIL_SECTIONS = args.with_long_notes, failing
     with tempfile.TemporaryDirectory() as temp:
         app.DB = Path(temp) / "fixture.sqlite3"
         app.call_llm = fixture_llm
@@ -152,13 +252,21 @@ def main():
         if args.with_actions:
             with app.connect() as db:
                 seed_actions(db)
+        if args.with_long_history:
+            with app.connect() as db:
+                seed_long_history(db)
         server = app.ThreadingHTTPServer(("127.0.0.1", args.port), app.Handler)
         print(f"FIXTURE SERVER (no live AI): http://127.0.0.1:{args.port}", flush=True)
         print("Temporary database, deleted on exit. Paste a note from data/heldout_cases.json, or select Maya and suggest topics. Ctrl+C to stop.", flush=True)
         if args.with_actions:
             print("Seeded 8 fictional tracker actions for Maya and Eli (--with-actions).", flush=True)
+        if args.with_long_history:
+            print("Seeded the fictional contact Priya Nair with 9 notes and 1 waiting action (--with-long-history).", flush=True)
         if args.with_sent_claim:
             print("Maya's suggestions with history on include 'the outline I sent': expect a review warning (--with-sent-claim).", flush=True)
+        if args.with_long_notes:
+            print("Long-note stand-ins on (--with-long-notes): paste the note printed by --print-long-note, dated 2026-12-01 or earlier"
+                  + (f"; sections {sorted(failing)} will time out." if failing else "."), flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

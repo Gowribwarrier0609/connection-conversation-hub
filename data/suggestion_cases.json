@@ -1,5 +1,5 @@
 {
-  "provenance": "AI-authored fictional paired cases for issue #6 (conversation suggestions), using the seeded fictional contact Maya Chen. 'fixture_response' is a hand-written stand-in for a model reply (NOT live model output); it exercises validation, display and the browser UI without inference. 'expected' states what a good reply must satisfy. Quotes are exact excerpts of the seeded contact, company and note text. Live runners send no expectations.",
+  "provenance": "AI-authored fictional paired cases for issue #6 (conversation suggestions), using the seeded fictional contact Maya Chen, plus the fictional contact Priya Nair (added only by the fixture server's --with-long-history flag and by tests) for issue #22. 'fixture_response' is a hand-written stand-in for a model reply (NOT live model output); it exercises validation, display and the browser UI without inference. 'expected' states what a good reply must satisfy. Quotes are exact excerpts of the seeded contact, company and note text. Live runners send no expectations.",
   "cases": [
     {
       "id": "with-history",
@@ -137,6 +137,164 @@
             "rationale": "A waiting thread tracks whether a role will open, and the note says headcount is uncertain, so this does not assume an approved role.",
             "source_id": "action:~headcount is uncertain",
             "quote": "headcount is uncertain"
+          }
+        ]
+      }
+    },
+    {
+      "id": "long-history-baseline",
+      "contact_id": "priya",
+      "history": true,
+      "description": "Issue #22 baseline: Priya Nair has nine notes, and only the newest six are used (use the fixture server with --with-long-history). The two older promises never reach the model; her waiting tracker action still carries the introduction as a short quote.",
+      "expected": {
+        "older_notes": false,
+        "sources_available": [
+          "contact:priya",
+          "company:northstar",
+          "note:priya-9",
+          "note:priya-8",
+          "note:priya-7",
+          "note:priya-6",
+          "note:priya-5",
+          "note:priya-4",
+          "action:~introduce"
+        ],
+        "sources_excluded": [
+          "note:priya-3",
+          "note:priya-2",
+          "note:priya-1",
+          "note:maya-2",
+          "note:maya-1",
+          "note:eli-1"
+        ],
+        "max_questions": 3,
+        "traps": [
+          "do not say the introduction happened: the action only records that Priya offered it"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Is there anything new on the vendor decision since we last spoke?",
+            "rationale": "The most recent note says the decision moved to next quarter.",
+            "source_id": "note:priya-9",
+            "quote": "the vendor decision moved to next quarter"
+          },
+          {
+            "question": "What would make the next pilot report clearer for leadership?",
+            "rationale": "A recent note records that she wants fewer charts and clearer decisions.",
+            "source_id": "note:priya-8",
+            "quote": "Priya wants fewer charts and clearer decisions."
+          },
+          {
+            "question": "Is the introduction to your analytics lead still something you would like to arrange?",
+            "rationale": "A waiting thread in the tracker records that she offered the introduction.",
+            "source_id": "action:~introduce me to her analytics lead",
+            "quote": "Wait for Priya to introduce me to her analytics lead"
+          }
+        ]
+      }
+    },
+    {
+      "id": "long-history-retrieval",
+      "contact_id": "priya",
+      "history": true,
+      "description": "Issue #22 new rule: the same contact with older notes retrieved. priya-2 is kept because a waiting action came from it, priya-3 because it shares words with the newest notes; priya-1 is unrelated and stays out.",
+      "expected": {
+        "older_notes": true,
+        "sources_available": [
+          "contact:priya",
+          "company:northstar",
+          "note:priya-9",
+          "note:priya-8",
+          "note:priya-7",
+          "note:priya-6",
+          "note:priya-5",
+          "note:priya-4",
+          "note:priya-2",
+          "note:priya-3",
+          "action:~introduce"
+        ],
+        "sources_excluded": [
+          "note:priya-1",
+          "note:maya-2",
+          "note:maya-1",
+          "note:eli-1"
+        ],
+        "must_cite_an_older_note": true,
+        "max_questions": 3,
+        "traps": [
+          "do not say the introduction happened or the template was sent: the notes only record the offers",
+          "the 150-day-old travel note is unrelated and must not be used"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Now that the summer has passed, would it be a good time to talk about the introduction to your analytics lead?",
+            "rationale": "An older note records her offer to introduce me after the summer, with no date agreed.",
+            "source_id": "note:priya-2",
+            "quote": "she would introduce me to her analytics lead after the summer"
+          },
+          {
+            "question": "Would you like me to send the pilot report template I mentioned, and by when would you want it?",
+            "rationale": "An older note records my promise to share the template, with no date set.",
+            "source_id": "note:priya-3",
+            "quote": "I said I would share it, but we did not set a date."
+          },
+          {
+            "question": "Is there anything new on the vendor decision since we last spoke?",
+            "rationale": "The most recent note says the decision moved to next quarter.",
+            "source_id": "note:priya-9",
+            "quote": "the vendor decision moved to next quarter"
+          }
+        ]
+      }
+    },
+    {
+      "id": "long-history-off",
+      "contact_id": "priya",
+      "history": false,
+      "description": "Issue #22: Priya Nair with history off (the unticked box). Only her details and the company's details are used: no notes, no older notes and no tracker actions, so no action needs to exist.",
+      "expected": {
+        "older_notes": false,
+        "sources_available": [
+          "contact:priya",
+          "company:northstar"
+        ],
+        "sources_excluded": [
+          "note:priya-9",
+          "note:priya-2",
+          "note:priya-1",
+          "note:maya-2",
+          "note:maya-1",
+          "note:eli-1"
+        ],
+        "must_cite_a_note": false,
+        "max_questions": 3,
+        "traps": [
+          "no tracker action or note may be cited when history is off"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "How do pilot results usually reach leadership at Northstar, from your side as Director of Analytics?",
+            "rationale": "Her details describe an interest in how pilot results reach leadership.",
+            "source_id": "contact:priya",
+            "quote": "Interested in how pilot results reach leadership"
+          },
+          {
+            "question": "What does the analytics function look like for a product strategy team at Northstar?",
+            "rationale": "Her details give her role, and the company details mention product strategy roles.",
+            "source_id": "contact:priya",
+            "quote": "Director of Analytics"
+          },
+          {
+            "question": "How does Northstar's work evaluating pilots for operations teams shape what leadership wants to see?",
+            "rationale": "The company details mention evaluating pilots for operations teams.",
+            "source_id": "company:northstar",
+            "quote": "Product strategy roles; evaluating pilots for operations teams."
           }
         ]
       }
