@@ -1343,7 +1343,7 @@ History-off contexts hold only two sources (contact and company details), so at 
 | A reply with all one kind gets a soft note; nothing is dropped or retried; no note with a purpose, fewer than three questions or missing kinds | Pass (automated) |
 | Sources that support only one kind give fewer or same-kind questions with nothing invented | Pass in the fixture (`variety-sparse`). Live: Not run |
 | Existing rules and existing replies unchanged | Pass (automated) |
-| Browser check | Pass (checked by hand by the project lead on 2026-12-06 with `py -3.12 tests/fixture_server.py --with-variety`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model; "No specific purpose" throughout). Details below |
+| Browser check | Pass (as recorded in the PR description by its author, checked on 2026-12-06 with `py -3.12 tests/fixture_server.py --with-variety`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model; "No specific purpose" throughout). Details below |
 
 **Browser check, as observed (fixture replies):**
 - **Jordan Lee, history on:** three questions tagged Follow up, Clarify and Their view, from three different sources (the notes of 2026-11-24 and 2026-10-27, and his contact details). No same-kind note.
