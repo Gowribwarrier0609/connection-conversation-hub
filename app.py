@@ -68,7 +68,7 @@ TENTATIVE_RULE = (
 )
 # Wording that signals a future, tentative or conditional promise. It is checked only on items the model returned as
 # completed_context, and a match does two things: it flags the item (_future_promise), which adds an uncertainty note,
-# makes the review default it to Waiting instead of Done, and leaves it unselected; and it decides whether the item
+# makes the review default it to Waiting instead of Done; and it decides whether the item
 # survives the new-extraction filter (drop_completed keeps a completed item only if it is flagged). So it errs
 # towards keeping: a kept item is shown unselected for the user to reject, while a dropped one is lost without a trace (#50).
 # Straight, curly (U+2019) and modifier-letter (U+02BC) apostrophes: notes pasted from email or documents use the
