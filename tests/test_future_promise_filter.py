@@ -50,6 +50,34 @@ class FutureWordingFilterTests(unittest.TestCase):
                 self.assertIn("future or conditional promise", row["uncertainty"])
                 self.assertEqual(out["filtered_completed"], 0)
 
+    def test_curly_and_straight_apostrophes_are_treated_alike(self):
+        # Notes pasted from email or documents use U+2019; the filter must not drop these (reported on PR #51).
+        for mark in ("'", "\u2019", "\u02bc"):
+            for quote in [f"Eli said he{mark}d introduce me to his manager.", f"Maya said she{mark}ll send the deck.",
+                          f"Maya won{mark}t reply.", f"I{mark}d reach out to Maya again next week."]:
+                with self.subTest(quote=quote):
+                    self.assertTrue(app.FUTURE_PROMISE.search(quote))
+                    out = self.extract(quote, [completed(quote)])
+                    self.assertEqual(len(out["draft"]["review"]), 1)
+                    row = out["draft"]["review"][0]
+                    self.assertEqual((row["status"], row["selected"]), ("waiting", False))
+                    self.assertIn("future or conditional promise", row["uncertainty"])
+                    self.assertEqual(out["filtered_completed"], 0)
+
+    def test_contracted_past_regret_is_not_kept(self):
+        for mark in ("'", "\u2019"):
+            for quote in [f"I probably should{mark}ve emailed Maya sooner.", f"She could{mark}ve replied earlier."]:
+                with self.subTest(quote=quote):
+                    out = self.extract(quote, [completed(quote)])
+                    self.assertEqual(out["draft"]["review"], [])
+                    self.assertEqual(out["filtered_completed"], 1)
+
+    def test_curly_apostrophe_does_not_keep_plain_completed_items(self):
+        quote = "Maya\u2019s team answered my question."
+        out = self.extract(quote, [completed(quote)])
+        self.assertEqual(out["draft"]["review"], [])
+        self.assertEqual(out["filtered_completed"], 1)
+
     def test_past_regret_with_should_have_is_not_kept(self):
         for quote in ["I probably should have emailed Maya sooner.", "She could have replied earlier."]:
             with self.subTest(quote=quote):

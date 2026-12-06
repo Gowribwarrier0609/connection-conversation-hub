@@ -31,9 +31,12 @@ OPTIONAL_EXTRACT_FIELDS = {"actor", "time_window"}
 # Wording that signals a future, tentative or conditional promise (used only to warn, never to decide).
 # It also decides which "completed" items survive the new-extraction filter, so it errs towards keeping:
 # a kept item is shown unselected for the user to reject, while a dropped one is lost without a trace (#50).
+# Straight, curly (U+2019) and modifier-letter (U+02BC) apostrophes: notes pasted from email or documents use the
+# curly ones, and the filter must treat "he'd" and "he\u2019d" alike (#50).
+APOSTROPHES = "['\u2019\u02bc]"
 FUTURE_PROMISE = re.compile(
-    r"\b(will|won't|shall|going to|gonna|promised|plans?|planning|intends?|intending|hopes?|hoping|expects?|expecting"
-    r"|wants? to|would|might|may|if|once|unless)\b|\b(?:could|should)\b(?! have)|'(?:ll|d)\b", re.I)
+    r"\b(will|shall|going to|gonna|promised|plans?|planning|intends?|intending|hopes?|hoping|expects?|expecting"
+    r"|wants? to|would|might|may|if|once|unless)\b|\b(?:could|should)\b(?! have|{APOS}ve\b)|\bwon{APOS}t\b|{APOS}(?:ll|d)\b".replace("{APOS}", APOSTROPHES), re.I)
 # Wording that claims a past hire or hiring result (used only to flag a suggestion whose source does not say it).
 PAST_HIRE_CLAIM = re.compile(r"\b(hired|successful(?:ly)? hir\w+|past hires?|previous hires?|new hires?|hiring success)\b", re.I)
 # Suggestions shown per request, and the most a reply may contain before it is rejected as runaway output.
