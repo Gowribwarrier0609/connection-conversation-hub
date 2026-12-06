@@ -622,11 +622,77 @@ module.exports = async function runUIContracts() {
     peopleReply=async(url,body)=>({updated:true,contact:{...fixture.contacts[0],name:body.name}});
     get('contact').value='maya';await get('contact').fire('change');
     await get('edit-contact').fire('click');
-    assert.match(textOf(get('contact-form')),/Changing a contact's company is not available yet/);
+    assert.match(textOf(get('contact-form')),/Choosing another company asks you to confirm first/);
+    assert.equal(labelInput(get('contact-form'),'Company').value,'n');
     labelInput(get('contact-form'),'Name').value='Maya Chen';
     await button(get('contact-form'),'Save').fire('click');
     assert.equal(peopleCalls.at(-1).url,'/api/contact/update');assert.equal(peopleCalls.at(-1).body.contact_id,'maya');assert.equal(peopleCalls.at(-1).body.name,'Maya Chen');
-    passed.push('editing a contact sends only its own fields and says the company cannot change yet');
+    assert.equal(peopleCalls.at(-1).body.company_id,'n');assert.equal(peopleCalls.at(-1).body.confirm_move,undefined);
+    passed.push('editing a contact sends its fields and its current company, with no move');
+    // Issue #47: moving a contact needs a confirmation that says what stays and what changes.
+    const moveReply=(notes,from,to,who)=>async(url,body)=>body.confirm_move===true
+      ?{updated:true,moved:true,pinned_notes:notes,contact:{...fixture.contacts[0],company_id:body.company_id}}
+      :{updated:false,needs_decision:'move_company',contact:{id:body.contact_id,name:who},notes,from,to};
+    peopleReply=moveReply(4,{id:'n',name:'Northstar'},{id:'c',name:'Cedar'},'Maya');
+    await get('edit-contact').fire('click');
+    labelInput(get('contact-form'),'Company').value='c';
+    await button(get('contact-form'),'Save').fire('click');
+    assert.equal(peopleCalls.at(-1).body.confirm_move,undefined);
+    assert.match(textOf(get('contact-form')),/Move Maya from Northstar to Cedar\? 4 saved notes stay credited to Northstar\. New notes count for Cedar, and existing actions keep their company tag\./);
+    assert.equal(get('contact-form').hidden,false);
+    const callsBefore=peopleCalls.length;
+    await button(get('contact-form'),'Confirm move to Cedar').fire('click');
+    assert.equal(peopleCalls.length,callsBefore+1);assert.equal(peopleCalls.at(-1).body.confirm_move,true);assert.equal(peopleCalls.at(-1).body.company_id,'c');
+    assert.equal(get('contact-form').hidden,true);assert.match(get('status').textContent,/now belongs to Cedar\. Their 4 saved notes stay credited to Northstar\./);
+    passed.push('choosing another company asks for confirmation naming the notes that stay, and only the confirmation moves the contact');
+    peopleReply=moveReply(1,{id:'n',name:'Northstar'},{id:'c',name:'Cedar'},'Maya');
+    await get('edit-contact').fire('click');labelInput(get('contact-form'),'Company').value='c';await button(get('contact-form'),'Save').fire('click');
+    assert.match(textOf(get('contact-form')),/1 saved note stays credited to Northstar\./);
+    await button(get('contact-form'),'Cancel').fire('click');
+    peopleReply=moveReply(0,{id:'n',name:'Northstar'},{id:'c',name:'Cedar'},'Maya');
+    await get('edit-contact').fire('click');labelInput(get('contact-form'),'Company').value='c';await button(get('contact-form'),'Save').fire('click');
+    assert.doesNotMatch(textOf(get('contact-form')),/saved notes? stays? credited/);assert.match(textOf(get('contact-form')),/New notes count for Cedar/);
+    const cancelCalls=peopleCalls.length;await button(get('contact-form'),'Cancel').fire('click');
+    assert.equal(peopleCalls.length,cancelCalls);assert.equal(get('contact-form').hidden,true);
+    passed.push('the confirmation reads correctly for one note and for none, and cancelling sends nothing');
+    // The saved notes list shows the company each note is credited to.
+    const savedNotes=fixture.notes;
+    fixture.notes=[{id:'n-now',contact_id:'maya',date:'2026-11-01',text:'Recent conversation.',company_id:'c',company_name:'Cedar'},
+      {id:'n-old',contact_id:'maya',date:'2026-09-01',text:'Older conversation.',company_id:'n',company_name:'Northstar'}];
+    await vm.runInContext('refresh()',context);
+    assert.match(textOf(get('history')),/Recent conversation\./);assert.match(textOf(get('history')),/Credited to Cedar/);assert.match(textOf(get('history')),/Credited to Northstar/);
+    fixture.notes=savedNotes;await vm.runInContext('refresh()',context);
+    passed.push('the saved notes list shows the company each note is credited to');
+    // The duplicate-name prompt offers to move the person instead of adding them twice.
+    const samiraAt=companyId=>({created:false,needs_decision:'duplicate_name',kind:'contact',existing:[{id:'samira',name:'Samira',role:'Manager',company_id:'c',company_name:'Cedar'}]});
+    peopleReply=async(url,body)=>url==='/api/contact/create'?samiraAt()
+      :body.confirm_move===true?{updated:true,moved:true,pinned_notes:1,contact:{...fixture.contacts[1],company_id:body.company_id}}
+      :{updated:false,needs_decision:'move_company',contact:{id:'samira',name:'Samira'},notes:1,from:{id:'c',name:'Cedar'},to:{id:'n',name:'Northstar'}};
+    reset();await get('add-contact').fire('click');
+    labelInput(get('contact-form'),'Name').value='Samira';labelInput(get('contact-form'),'Company').value='n';
+    await button(get('contact-form'),'Save').fire('click');
+    assert.ok(button(get('contact-form'),'Move Samira to Northstar'));assert.ok(button(get('contact-form'),'Yes, use Samira'));
+    await button(get('contact-form'),'Move Samira to Northstar').fire('click');
+    assert.equal(peopleCalls.at(-1).url,'/api/contact/update');
+    assert.deepEqual(peopleCalls.at(-1).body,{contact_id:'samira',name:'Samira',role:'Manager',context:'Samira context',company_id:'n'});
+    assert.match(textOf(get('contact-form')),/Move Samira from Cedar to Northstar\? 1 saved note stays credited to Cedar\./);
+    await button(get('contact-form'),'Confirm move to Northstar').fire('click');
+    assert.equal(peopleCalls.at(-1).body.confirm_move,true);assert.equal(get('contact-form').hidden,true);
+    passed.push('a duplicate at another company offers to move the person, with the same confirmation, and sends their own role and context');
+    await get('add-contact').fire('click');
+    labelInput(get('contact-form'),'Name').value='Samira';labelInput(get('contact-form'),'Company').value='c';
+    await button(get('contact-form'),'Save').fire('click');
+    assert.ok(button(get('contact-form'),'Yes, use Samira'));assert.equal(button(get('contact-form'),'Move Samira'),undefined);
+    await button(get('contact-form'),'Cancel').fire('click');
+    passed.push('no move is offered when the duplicate is already at the chosen company');
+    // Choosing the contact that is already selected, with an unsaved note, no longer says the picker stays.
+    peopleReply=async()=>({created:false,needs_decision:'duplicate_name',kind:'contact',existing:[{id:'maya',name:'Maya',role:'Lead',company_id:'n',company_name:'Northstar'}]});
+    reset();get('contact').value='maya';await get('contact').fire('change');get('note-text').value='An unsaved note.';
+    await get('add-contact').fire('click');labelInput(get('contact-form'),'Name').value='maya';
+    await button(get('contact-form'),'Save').fire('click');await button(get('contact-form'),'Yes, use Maya').fire('click');
+    assert.match(get('status').textContent,/Using the existing contact Maya\./);assert.doesNotMatch(get('status').textContent,/picker stays/);
+    assert.equal(get('note-text').value,'An unsaved note.');
+    passed.push('choosing the contact that is already selected says so plainly and keeps the unsaved note');
     const firstCompany=fixture.companies[0];
     peopleReply=async(url,body)=>({updated:true,company:{...firstCompany,priority:body.priority}});
     await all(get('companies'),el=>el.tagName==='button'&&el.textContent==='Edit')[0].fire('click');

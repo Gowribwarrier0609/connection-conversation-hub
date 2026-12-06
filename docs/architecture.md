@@ -2,7 +2,7 @@
 
 ## Components and records
 
-[`app.py`](../app.py) runs a loopback HTTP server and reads and writes SQLite. The [browser interface](../static/) uses HTML, CSS, and JavaScript. The first launch loads [fictional seed data](../data/synthetic_seed.json).
+[`app.py`](../app.py) runs a loopback HTTP server and reads and writes SQLite. The [browser interface](../static/) uses HTML, CSS, and JavaScript. The first launch loads [fictional seed data](../data/synthetic_seed.json). A saved note counts toward its contact's company unless a row in `note_company` pins it to an earlier one, which happens when the contact moves to another company (issue #47); a database without that table behaves as before.
 
 Companies and contacts provide context for conversation notes. An approved action can link to a company and a target connection separately from the contact on the source note. An uncertain target can remain unlinked. The tracker groups progress into **To do**, **Waiting for response**, and **Done**.
 

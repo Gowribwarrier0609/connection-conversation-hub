@@ -282,7 +282,11 @@ function context() {
     $("history").replaceChildren();
     for (const n of state.notes.filter(x => x.contact_id === c.id)) {
         const item = node("div", undefined, "history-note");
-        item.append(node("strong", `${n.date} · ${c.name}`), node("div", n.text));
+        item.append(node("strong", `${n.date} · ${c.name}`));
+        // Issue #47: the company the note is credited to, which stays the old one after the contact moves.
+        if (n.company_name)
+            item.append(node("div", `Credited to ${n.company_name}`, "small muted"));
+        item.append(node("div", n.text));
         const open = node("button", "Open note", "secondary");
         open.addEventListener("click", () => openNote(n));
         item.append(open);
@@ -1238,7 +1242,7 @@ async function afterPeopleChange() {
         renderReview();
 }
 
-function duplicatePanel(ui, result, onSame, onDifferent) {
+function duplicatePanel(ui, result, onSame, onDifferent, move) {
     const label = result.kind === "company" ? "company" : "person";
     ui.decision.replaceChildren(node(
         "p",
@@ -1250,6 +1254,12 @@ function duplicatePanel(ui, result, onSame, onDifferent) {
             same = node("button", `Yes, use ${found.name}${where ? " (" + where + ")" : ""}`, "secondary");
         same.addEventListener("click", () => onSame(found));
         ui.decision.append(same);
+        // Issue #47: the same person added under another company can be moved there instead of duplicated.
+        if (move && found.company_id && found.company_id !== move.company.id) {
+            const moveButton = node("button", `Move ${found.name} to ${move.company.name}`, "secondary");
+            moveButton.addEventListener("click", () => move.run(found));
+            ui.decision.append(moveButton);
+        }
     }
     const different = node("button", `No, add a different ${label}`, "secondary");
     different.addEventListener("click", () => {
@@ -1261,6 +1271,50 @@ function duplicatePanel(ui, result, onSame, onDifferent) {
         onDifferent();
     });
     ui.decision.append(different);
+}
+
+// Issue #47: moving a contact to another company needs a confirmation that says what stays and what changes.
+function confirmMove(ui, request, result) {
+    const count = result.notes,
+        stays = count ? `${count} saved ${count === 1 ? "note stays" : "notes stay"} credited to ${result.from.name}. ` : "";
+    ui.say("");
+    ui.decision.replaceChildren(node(
+        "p",
+        `Move ${result.contact.name} from ${result.from.name} to ${result.to.name}? ${stays}New notes count for ${result.to.name}, and existing actions keep their company tag.`,
+        "uncertainty"
+    ));
+    const confirm = node("button", `Confirm move to ${result.to.name}`, "secondary");
+    confirm.addEventListener("click", async () => {
+        confirm.disabled = true;
+        try {
+            const done = await api("/api/contact/update", {...request, confirm_move: true});
+            ui.close();
+            await afterPeopleChange();
+            status(`${done.contact.name} now belongs to ${result.to.name}. ${count ? `Their ${count} saved ${count === 1 ? "note stays" : "notes stay"} credited to ${result.from.name}.` : ""}`.trim());
+        }
+        catch (e) {
+            ui.say(e.message, true);
+            confirm.disabled = false;
+        }
+    });
+    ui.decision.append(confirm);
+}
+
+async function moveExistingContact(ui, found, company) {
+    const current = state.contacts.find(x => x.id === found.id) || found,
+        request = {contact_id: found.id, name: current.name, role: current.role || "", context: current.context || "", company_id: company.id};
+    try {
+        const result = await api("/api/contact/update", request);
+        if (result.needs_decision === "move_company")
+            confirmMove(ui, request, result);
+        else {
+            ui.close();
+            await afterPeopleChange();
+        }
+    }
+    catch (e) {
+        ui.say(e.message, true);
+    }
 }
 
 function openNewContactForm() {
@@ -1279,16 +1333,21 @@ function openNewContactForm() {
             const result = await api("/api/contact/create", {...body, confirm_new: confirmNew});
             if (result.needs_decision) {
                 ui.say("");
+                const chosen = state.companies.find(x => x.id === body.company_id);
                 duplicatePanel(
                     ui,
                     result,
                     found => {
                         ui.close();
-                        selectContactIfSafe(found.id, found.name);
+                        if (found.id === currentContact()?.id)
+                            status(`Using the existing contact ${found.name}.`);
+                        else
+                            selectContactIfSafe(found.id, found.name);
                     },
                     () => {
                         confirmNew = true;
-                    }
+                    },
+                    chosen ? {company: chosen, run: found => moveExistingContact(ui, found, chosen)} : undefined
                 );
                 return;
             }
@@ -1313,17 +1372,23 @@ function openEditContactForm() {
         `Edit ${c.name}`,
         [
             {key: "name", label: "Name"},
+            {key: "company_id", label: "Company", type: "select", options: state.companies},
             {key: "role", label: "Role (optional)"},
             {key: "context", label: "Context (optional)", type: "textarea"}
         ],
         c,
         async (body, ui) => {
-            const result = await api("/api/contact/update", {...body, contact_id: c.id});
+            const request = {...body, contact_id: c.id},
+                result = await api("/api/contact/update", request);
+            if (result.needs_decision === "move_company") {
+                confirmMove(ui, request, result);
+                return;
+            }
             ui.close();
             await afterPeopleChange();
             status(`Saved changes to ${result.contact.name}. Saved notes and actions are unchanged.`);
         },
-        `Company: ${company.name}. Changing a contact's company is not available yet.`
+        `Currently at ${company.name}. Choosing another company asks you to confirm first; saved notes stay with the company they were saved under.`
     );
 }
 
