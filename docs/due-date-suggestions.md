@@ -24,7 +24,7 @@ The reference date is the **conversation note's date**, not today. Examples use 
 | end of next month | last day of the following month | 31 Jan 2027 |
 | Friday, on Monday, this Thursday | next such weekday after the note date; the same weekday means a week later | 4 Dec, 7 Dec |
 | next Friday | that weekday in the following Mon–Sun week | 11 Dec |
-| before Christmas (holidays, break) | 23 December (next year's if already past) | 23 Dec |
+| before Christmas, before the Christmas break or holidays (the word "Christmas" is required) | 23 December (next year's if already past) | 23 Dec |
 | before New Year | 30 December (next year's if already past) | 30 Dec |
 
 **No suggestion:** sometime, at some point, soon, closes soon, in the new year, a bare month or season, ranges ("January or February", "Monday or Tuesday"), "a few days" or "a few weeks" (too vague; "a couple of" is 2), "this weekend", "after the holidays", and event triggers ("when recruiting starts"). Only full-phrase matches get a rule, so anything not listed gets none.
