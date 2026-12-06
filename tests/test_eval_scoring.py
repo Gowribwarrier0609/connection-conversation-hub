@@ -215,6 +215,18 @@ class SuggestedDateScoringTests(unittest.TestCase):
         self.assertNotIn("timing_unexpected", self.types(result))
         self.assertTrue(result["perfect"])
 
+    def test_an_accepted_blank_date_is_still_reported_separately(self):
+        # "Date available with one click" is not "date saved": the count stays visible next to the problem counts.
+        result = self.score(time_window="tomorrow")
+        self.assertEqual(result["date_via_suggestion"], 1)
+        self.assertEqual(result["corrections"], 0)
+        self.assertEqual(ev.summarize([result])["date_via_suggestion"], 1)
+
+    def test_an_exact_date_or_a_wrong_date_is_not_counted_as_via_suggestion(self):
+        self.assertEqual(self.score(due_date="2026-11-03")["date_via_suggestion"], 0)
+        self.assertEqual(self.score(due_date="2026-11-09", time_window="tomorrow")["date_via_suggestion"], 0)
+        self.assertEqual(self.score(time_window="next week")["date_via_suggestion"], 0)
+
     def test_the_exact_date_is_still_accepted(self):
         self.assertTrue(self.score(due_date="2026-11-03")["perfect"])
 

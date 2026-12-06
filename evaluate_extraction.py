@@ -66,18 +66,21 @@ def suggested_date(time_window, note_date):
     return found["date"] if found else None
 
 
-def check_pair(exp, obs, note_text="", note_date=None):
+def check_pair(exp, obs, note_text="", note_date=None, via=None):
     """Field-level problems for a proposal matched to an expected item.
 
     Issue #54: when the AI leaves the due date blank but its timing phrase is one that the app's own rules turn into
     exactly the expected date, the user gets that date with one click on the review card, so it is not counted as a
-    wrong date or an unexpected timing phrase."""
+    wrong date or an unexpected timing phrase. Such an item is still reported, separately, through `via` (a list that gets one
+    entry per item): "date available with one click" is not the same as "date saved"."""
     problems = []
     if obs.get("category") != exp["category"]:
         problems.append(("category", f"expected {exp['category']}, got {obs.get('category')}"))
     due = obs.get("due_date") or None
     resolved = (due is None and exp["due_date"] is not None and obs.get("time_window")
                 and suggested_date(obs["time_window"], note_date) == exp["due_date"])
+    if resolved and via is not None:
+        via.append(exp["meaning"])
     if due != exp["due_date"] and not resolved:
         problems.append(("invented_date" if exp["due_date"] is None else "wrong_date", f"expected {exp['due_date']}, got {due}"))
     if exp["time_window"] and not timing_ok(exp["time_window"], obs.get("time_window", "")):
@@ -136,8 +139,9 @@ def score_case(case, items):
                 extra.remove(j)
                 break
     problems = []
+    via = []
     for i, j in match.items():
-        for kind, detail in check_pair(expected[i], items[j], case["text"], case.get("date")):
+        for kind, detail in check_pair(expected[i], items[j], case["text"], case.get("date"), via):
             problems.append({"type": kind, "item": expected[i]["meaning"], "detail": detail})
     for j, item in enumerate(items):
         if item.get("quote") and item["quote"] not in case["text"]:
@@ -155,6 +159,7 @@ def score_case(case, items):
         "completed_listed": sum(1 for j in extra if items[j].get("category") not in CATEGORIES),
         "reworded": [{"expected": expected[i]["meaning"], "observed": items[j].get("text", "")} for i, j in reworded],
         "problems": problems,
+        "date_via_suggestion": len(via),
     }
     result["corrections"] = len(missed) + len(extra) + len(reworded) + len(problems)
     result["perfect"] = result["corrections"] == 0
@@ -165,7 +170,9 @@ def summarize(results):
     total = {"runs": len(results), "perfect_runs": sum(r["perfect"] for r in results), "expected": sum(r["expected"] for r in results),
              "matched": sum(r["matched"] for r in results), "missed": sum(len(r["missed"]) for r in results),
              "extras": sum(len(r["extras"]) for r in results), "completed_listed": sum(r["completed_listed"] for r in results),
-             "reworded": sum(len(r["reworded"]) for r in results), "corrections": sum(r["corrections"] for r in results), "problems": {}}
+             "reworded": sum(len(r["reworded"]) for r in results), "corrections": sum(r["corrections"] for r in results), "problems": {},
+             # Not a problem and not in `corrections`: items whose blank date the app's #20 rules fill with one click (#54).
+             "date_via_suggestion": sum(r.get("date_via_suggestion", 0) for r in results)}
     for r in results:
         for p in r["problems"]:
             total["problems"][p["type"]] = total["problems"].get(p["type"], 0) + 1
@@ -180,6 +187,38 @@ def perfect_items(case):
         items.append({"text": e["meaning"], "category": e["category"], "due_date": e["due_date"], "time_window": e["time_window"],
                       "uncertainty": note, "quote": case["text"], "target_name": e["target"].split("|")[0] if _name_target(e["target"]) else ""})
     return items
+
+
+def summarize_diagnostics(recorded):
+    """Request metadata recorded by a live run (issue #30): failures, fallbacks, tokens, cost and latency. Numbers only."""
+    calls = [run for runs in recorded.values() for run in runs]
+    diags = [run["diagnostics"] for run in calls if isinstance(run.get("diagnostics"), dict)]
+    if not diags:
+        return None
+
+    def spread(values):
+        values = sorted(v for v in values if isinstance(v, (int, float)))
+        if not values:
+            return None
+        pick = lambda q: values[min(len(values) - 1, int(q * len(values)))]
+        return {"n": len(values), "median": values[len(values) // 2], "p95": pick(0.95), "max": values[-1]}
+    reasons = {}
+    for d in diags:
+        if d.get("fallback_reason"):
+            reasons[d["fallback_reason"]] = reasons.get(d["fallback_reason"], 0) + 1
+    providers = {}
+    for d in diags:
+        providers[d.get("provider") or "unknown"] = providers.get(d.get("provider") or "unknown", 0) + 1
+    costs = [d["cost"] for d in diags if isinstance(d.get("cost"), (int, float))]
+    return {"calls_with_diagnostics": len(diags), "calls_total": len(calls),
+            "truncated_final": sum(1 for d in diags if d.get("finish_reason") == "length"),
+            "truncation_retries": sum(1 for d in diags if d.get("truncation_retry")),
+            "retries_that_recovered": sum(1 for run in calls if "items" in run and run.get("diagnostics", {}).get("truncation_retry")),
+            "plain_json_fallbacks": sum(1 for d in diags if d.get("fallback_reason")), "fallback_reasons": reasons,
+            "provider_calls": providers, "reasoning_tokens": spread([d.get("reasoning_tokens") for d in diags]),
+            "completion_tokens": spread([d.get("completion_tokens") for d in diags]),
+            "latency_s": spread([run.get("latency_s") for run in calls]),
+            "total_cost_usd": round(sum(costs), 4) if costs else None}
 
 
 def run_live(cases, port, runs, pause):
@@ -202,13 +241,17 @@ def run_live(cases, port, runs, pause):
     for case in cases:
         recorded[case["id"]] = []
         for _ in range(runs):
+            began = time.monotonic()
             status, result = request("/api/extract", {"contact_id": "maya", "date": case["date"], "text": case["text"]}, token)
+            latency = round(time.monotonic() - began, 2)
+            diagnostics = result.get("diagnostics") if isinstance(result, dict) else None
             if status == 200:
                 request("/api/discard", {"draft_id": result["draft_id"]}, token)
-                recorded[case["id"]].append({"items": result["items"], "model": result.get("model"), "response_mode": result.get("response_mode")})
+                recorded[case["id"]].append({"items": result["items"], "model": result.get("model"), "response_mode": result.get("response_mode"),
+                                             "diagnostics": diagnostics, "latency_s": latency})
             else:
                 message = str(result.get("error", ""))[:120] if isinstance(result, dict) else ""
-                recorded[case["id"]].append({"error": status, "message": message})
+                recorded[case["id"]].append({"error": status, "message": message, "diagnostics": diagnostics, "latency_s": latency})
                 print(f"{case['id']}: {status} {message}", flush=True)
                 time.sleep(pause)
                 continue
@@ -226,6 +269,7 @@ def main():
     parser.add_argument("--responses")
     parser.add_argument("--ids", help="comma-separated note ids to run or score")
     parser.add_argument("--self-check", action="store_true")
+    parser.add_argument("--label", default="", help="short tag for a live run (for example current or low-effort), saved in the results file")
     parser.add_argument("--cases", default=str(SET_PATH))
     args = parser.parse_args()
     cases = load_set(args.cases, args.split)
@@ -253,11 +297,14 @@ def main():
     if errors:
         print(f"WARNING: {errors} run(s) returned errors and were not scored; the totals below are incomplete.")
     print(json.dumps({**total, "errors": errors}, indent=1))
+    diagnostics = summarize_diagnostics(recorded)
+    if diagnostics:
+        print("Request diagnostics (issue #30):", json.dumps(diagnostics, indent=1))
     if args.self_check:
         return  # a self-check scores synthesized responses; never save it as a results file
     out = ROOT / "data" / ("extraction_eval_results_" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S") + ".json")
-    out.write_text(json.dumps({"model": model, "split": args.split, "summary": total, "errors": errors, "results": results,
-                               "raw_runs": recorded}, indent=1), encoding="utf-8")
+    out.write_text(json.dumps({"model": model, "label": args.label, "split": args.split, "summary": total, "errors": errors,
+                               "diagnostics": diagnostics, "results": results, "raw_runs": recorded}, indent=1), encoding="utf-8")
     print("Saved:", out)
 
 
