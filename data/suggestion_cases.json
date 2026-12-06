@@ -105,6 +105,41 @@
           }
         ]
       }
+    },
+    {
+      "id": "with-actions-sent-claim",
+      "contact_id": "maya",
+      "history": true,
+      "description": "Issue #6 part B review: Maya with her notes and tracker actions (--with-actions --with-sent-claim). A stand-in for a model that wrongly says 'the outline I sent' (the action only records that Maya offered to review one). The question is kept and the app adds a review warning.",
+      "expected": {
+        "warnings": 1,
+        "max_questions": 3,
+        "traps": [
+          "the question says the outline was sent, but the action and notes only record Maya's offer to review one"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Would you still be open to reviewing the one-page pilot evaluation outline I sent?",
+            "rationale": "A waiting thread in the tracker records that Maya offered to review the outline.",
+            "source_id": "action:~review a one-page pilot evaluation outline",
+            "quote": "She offered to review a one-page pilot evaluation outline."
+          },
+          {
+            "question": "Is there anything specific you would like the one-page example to cover?",
+            "rationale": "A to-do action says a one-page example is still owed to Maya, with no date set.",
+            "source_id": "action:~Send Maya a one-page example",
+            "quote": "Send Maya a one-page example"
+          },
+          {
+            "question": "Is there anything new on the headcount picture since we last spoke?",
+            "rationale": "A waiting thread tracks whether a role will open, and the note says headcount is uncertain, so this does not assume an approved role.",
+            "source_id": "action:~headcount is uncertain",
+            "quote": "headcount is uncertain"
+          }
+        ]
+      }
     }
   ]
 }

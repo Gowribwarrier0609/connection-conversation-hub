@@ -1,6 +1,6 @@
 """Browser-testing helper: run the real app with recorded stand-in AI replies. No key, no network, no quota.
 
-    py -3.12 tests/fixture_server.py [--port 8767] [--with-actions]
+    py -3.12 tests/fixture_server.py [--port 8767] [--with-actions] [--with-sent-claim]
 
 Extraction returns the hand-written 'fixture_response' for the held-out notes in data/heldout_cases.json,
 and conversation suggestions for Maya Chen come from data/suggestion_cases.json (history on or off),
@@ -44,6 +44,11 @@ FIXTURE_ACTIONS = [
      "We discussed how my consulting background could help scope pilot evaluations.", ""),
 ]
 ACTION_NOTE_CONTACT = {"maya-1": "maya", "maya-2": "maya", "eli-1": "eli"}
+
+
+# Set by --with-sent-claim: serve the stand-in reply whose first question says "the outline I sent" (a claim its source does not state),
+# so the browser shows the review warning. The normal 'with-actions' reply is untouched.
+SENT_CLAIM_REPLY = False
 
 
 def load_cases():
@@ -91,7 +96,7 @@ def fixture_suggestions(sources, reference_date):
     cases = {c["id"]: c for c in load_suggestion_cases()}
     result = None
     if any(i.startswith("action:") for i in ids):
-        candidate = copy.deepcopy(cases["with-actions"]["fixture_response"])
+        candidate = copy.deepcopy(cases["with-actions-sent-claim" if SENT_CLAIM_REPLY else "with-actions"]["fixture_response"])
         try:
             resolve_action_ids(candidate["items"], sources)
             result = candidate
@@ -126,11 +131,18 @@ def make_parser():
     parser.add_argument("--port", type=int, default=8767)
     parser.add_argument("--with-actions", action="store_true",
                         help="seed fictional tracker actions for Maya and Eli (for open-action suggestions)")
+    parser.add_argument("--with-sent-claim", action="store_true",
+                        help="with --with-actions: serve a stand-in reply that says 'the outline I sent', to see the review warning")
     return parser
 
 
 def main():
-    args = make_parser().parse_args()
+    parser = make_parser()
+    args = parser.parse_args()
+    if args.with_sent_claim and not args.with_actions:
+        parser.error("--with-sent-claim needs --with-actions")
+    global SENT_CLAIM_REPLY
+    SENT_CLAIM_REPLY = args.with_sent_claim
     with tempfile.TemporaryDirectory() as temp:
         app.DB = Path(temp) / "fixture.sqlite3"
         app.call_llm = fixture_llm
@@ -145,6 +157,8 @@ def main():
         print("Temporary database, deleted on exit. Paste a note from data/heldout_cases.json, or select Maya and suggest topics. Ctrl+C to stop.", flush=True)
         if args.with_actions:
             print("Seeded 8 fictional tracker actions for Maya and Eli (--with-actions).", flush=True)
+        if args.with_sent_claim:
+            print("Maya's suggestions with history on include 'the outline I sent': expect a review warning (--with-sent-claim).", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

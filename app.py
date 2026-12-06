@@ -32,6 +32,8 @@ OPTIONAL_EXTRACT_FIELDS = {"actor", "time_window"}
 FUTURE_PROMISE = re.compile(r"\b(will|won't|shall|going to|promised|plans? to|would|might|may|if|once|unless)\b|'ll\b", re.I)
 # Wording that claims a past hire or hiring result (used only to flag a suggestion whose source does not say it).
 PAST_HIRE_CLAIM = re.compile(r"\b(hired|successful(?:ly)? hir\w+|past hires?|previous hires?|new hires?|hiring success)\b", re.I)
+# Wording that claims something was sent, shared or received (used only to flag a suggestion whose source does not say it; issue #6 part B review).
+SENT_CLAIM = re.compile(r"\b(?:i|you|we)(?:['\u2019]ve|\s+have)?(?:\s+(?:already|just|previously|recently))?\s+(?:sent|shared|received)\b", re.I)
 # Suggestions shown per request, and the most a reply may contain before it is rejected as runaway output.
 MAX_SUGGESTIONS = 3
 MAX_SUGGESTION_REPLY = 5
@@ -397,6 +399,8 @@ def item_warnings(items):
             warnings.append("An unsupported AI date was cleared; review timing before approving.")
         if item.pop("_past_hire_claim", False):
             warnings.append("Check this question: it mentions a past hire or hiring result that its source does not state. " + item["question"])
+        if item.pop("_sent_claim", False):
+            warnings.append("Check this question: it says something was sent, shared or received that its source does not state. " + item["question"])
     return warnings
 
 
@@ -445,6 +449,8 @@ def validate_output(kind, result, sources, reference_date=None):
             claim = PAST_HIRE_CLAIM.search(question + " " + item["rationale"])
             if claim and not PAST_HIRE_CLAIM.search(source_map[source_id]):
                 item["_past_hire_claim"] = True  # flag for review; the question itself is not rejected
+            if SENT_CLAIM.search(question + " " + item["rationale"]) and not SENT_CLAIM.search(source_map[source_id]):
+                item["_sent_claim"] = True  # same: flagged for review, never dropped or retried
     return items
 
 
