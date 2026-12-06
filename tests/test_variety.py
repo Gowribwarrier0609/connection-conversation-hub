@@ -128,7 +128,7 @@ class PromptTests(Base):
                 for phrase in ("follow_up (builds on", "clarify (asks about", "perspective (an open question", "next_step (asks about",
                                "Prefer a mix of kinds rather than three of the same kind", "do not draw all three questions from one source",
                                "never invent context to add variety", "return fewer questions if the sources support only one kind",
-                               "Every item must cite a supplied source_id with an exact supporting quote", "Return at most three questions",
+                               "Every item must cite a supplied source_id with an exact supporting quote", "Return at most five questions: the app keeps the first three that do not use a marked topic",  # topics are passed here, so the five-question wording (part C review)
                                "never present it as a past hire", "DO NOT RAISE"):
                     self.assertIn(phrase, system)
 
