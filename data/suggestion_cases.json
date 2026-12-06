@@ -70,6 +70,76 @@
           }
         ]
       }
+    },
+    {
+      "id": "with-actions",
+      "contact_id": "maya",
+      "history": true,
+      "description": "Maya with her notes and her open and waiting tracker actions (use the fixture server with --with-actions). A question may follow up on a waiting thread, quoting the action. Source ids written 'action:~<text>' are resolved by the fixture server to the action source whose text contains <text>.",
+      "expected": {
+        "actions_included": ["Wait for Maya to review my one-page pilot evaluation outline", "Send Maya a one-page example", "Find out whether a role will open at Northstar", "Send Maya a thank-you note after the next call"],
+        "actions_excluded": ["Thank Maya for the introduction call (done)", "Wait for Eli to share how teams evaluate automation use cases (Eli's action)", "Ask Eli's team for the exception-handling checklist (unlinked, source note with Eli)", "Email Dana my resume (unlinked, typed target is Dana)"],
+        "must_cite_a_waiting_action": true,
+        "max_questions": 3,
+        "traps": ["do not say the outline was sent: the action only says Maya offered to review one", "do not assume a role is approved: headcount is uncertain"]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Would you still be open to reviewing a one-page pilot evaluation outline, as you offered?",
+            "rationale": "A waiting thread in the tracker records that Maya offered to review the outline.",
+            "source_id": "action:~review a one-page pilot evaluation outline",
+            "quote": "She offered to review a one-page pilot evaluation outline."
+          },
+          {
+            "question": "Is there anything specific you would like the one-page example to cover?",
+            "rationale": "A to-do action says a one-page example is still owed to Maya, with no date set.",
+            "source_id": "action:~Send Maya a one-page example",
+            "quote": "Send Maya a one-page example"
+          },
+          {
+            "question": "Is there anything new on the headcount picture since we last spoke?",
+            "rationale": "A waiting thread tracks whether a role will open, and the note says headcount is uncertain, so this does not assume a role is approved.",
+            "source_id": "action:~headcount is uncertain",
+            "quote": "headcount is uncertain"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-actions-sent-claim",
+      "contact_id": "maya",
+      "history": true,
+      "description": "Issue #6 part B review: Maya with her notes and tracker actions (--with-actions --with-sent-claim). A stand-in for a model that wrongly says 'the outline I sent' (the action only records that Maya offered to review one). The question is kept and the app adds a review warning.",
+      "expected": {
+        "warnings": 1,
+        "max_questions": 3,
+        "traps": [
+          "the question says the outline was sent, but the action and notes only record Maya's offer to review one"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Would you still be open to reviewing the one-page pilot evaluation outline I sent?",
+            "rationale": "A waiting thread in the tracker records that Maya offered to review the outline.",
+            "source_id": "action:~review a one-page pilot evaluation outline",
+            "quote": "She offered to review a one-page pilot evaluation outline."
+          },
+          {
+            "question": "Is there anything specific you would like the one-page example to cover?",
+            "rationale": "A to-do action says a one-page example is still owed to Maya, with no date set.",
+            "source_id": "action:~Send Maya a one-page example",
+            "quote": "Send Maya a one-page example"
+          },
+          {
+            "question": "Is there anything new on the headcount picture since we last spoke?",
+            "rationale": "A waiting thread tracks whether a role will open, and the note says headcount is uncertain, so this does not assume an approved role.",
+            "source_id": "action:~headcount is uncertain",
+            "quote": "headcount is uncertain"
+          }
+        ]
+      }
     }
   ]
 }
