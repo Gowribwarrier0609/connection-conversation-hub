@@ -645,3 +645,12 @@ button: focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vi
     border: 1px solid #cad5c9;
     border-radius: 999px
 }
+
+.kind-tag {
+    display: inline-block;
+    padding: 1px 9px;
+    margin-bottom: 4px;
+    border: 1px solid #cad5c9;
+    border-radius: 999px;
+    font-size: .8em
+}

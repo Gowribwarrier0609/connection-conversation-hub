@@ -639,6 +639,197 @@
           }
         ]
       }
+    },
+    {
+      "id": "variety-mixed",
+      "contact_id": "jordan",
+      "history": true,
+      "description": "Issue #6 part E: Jordan Lee (fixture-only contact, --with-variety). A stand-in reply that follows the variety rule: three different kinds of question drawn from three different sources.",
+      "expected": {
+        "sources_available": [
+          "contact:jordan",
+          "company:northstar",
+          "note:jordan-2",
+          "note:jordan-1"
+        ],
+        "sources_excluded": [
+          "note:maya-2",
+          "note:sam-2"
+        ],
+        "kinds": [
+          "follow_up",
+          "clarify",
+          "perspective"
+        ],
+        "distinct_sources_min": 3,
+        "same_kind_note": false,
+        "max_questions": 3,
+        "traps": [
+          "the offer of an introduction is conditional on the workshop and is not assumed to have happened"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Once the workshop is done, would it still be a good time to talk about the introduction to the pilot lead?",
+            "rationale": "The most recent note records his offer, which depends on the workshop.",
+            "source_id": "note:jordan-2",
+            "kind": "follow_up",
+            "quote": "He offered to introduce me to the pilot lead once the workshop is done."
+          },
+          {
+            "question": "Do the Thursday mentoring sessions follow a set format, or does it change each week?",
+            "rationale": "An earlier note mentions the sessions, so this asks about the detail it leaves open.",
+            "source_id": "note:jordan-1",
+            "kind": "clarify",
+            "quote": "He mentors junior analysts on Thursdays."
+          },
+          {
+            "question": "What first drew you to process mapping?",
+            "rationale": "His details list it as an interest.",
+            "source_id": "contact:jordan",
+            "kind": "perspective",
+            "quote": "Interested in process mapping"
+          }
+        ]
+      }
+    },
+    {
+      "id": "variety-same-kind",
+      "contact_id": "sam",
+      "history": true,
+      "description": "Issue #6 part E: Sam Ortiz (fixture-only contact, --with-variety). A stand-in for a model that IGNORES the variety rule: three questions of the one kind 'follow up'. Nothing is dropped; the app adds a soft note.",
+      "expected": {
+        "sources_available": [
+          "contact:sam",
+          "company:northstar",
+          "note:sam-2",
+          "note:sam-1"
+        ],
+        "sources_excluded": [
+          "note:maya-2",
+          "note:jordan-2"
+        ],
+        "kinds": [
+          "follow_up",
+          "follow_up",
+          "follow_up"
+        ],
+        "same_kind_note": true,
+        "max_questions": 3,
+        "traps": [
+          "no question says the template or the summary was sent"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Is the decision-log template you mentioned still something you can share, and roughly when?",
+            "rationale": "A note records his offer with no date agreed.",
+            "source_id": "note:sam-1",
+            "kind": "follow_up",
+            "quote": "he would send me the decision-log template his team uses"
+          },
+          {
+            "question": "Would you still like to look at my one-page summary once I send it?",
+            "rationale": "A note records his offer to look at it once it is sent.",
+            "source_id": "note:sam-2",
+            "kind": "follow_up",
+            "quote": "Sam offered to look at my one-page summary once I send it."
+          },
+          {
+            "question": "Is now a good moment to remind you about the one-page summary, as you asked?",
+            "rationale": "The note records that he asked for a reminder in two weeks.",
+            "source_id": "note:sam-2",
+            "kind": "follow_up",
+            "quote": "He asked me to remind him in two weeks."
+          }
+        ]
+      }
+    },
+    {
+      "id": "variety-sparse",
+      "contact_id": "jordan",
+      "history": false,
+      "description": "Issue #6 part E: Jordan Lee with history off. Only his details and the company's details are used, which support one kind of question, so the stand-in returns two questions of that kind and invents nothing. Fewer than three questions raise no same-kind note.",
+      "expected": {
+        "sources_available": [
+          "contact:jordan",
+          "company:northstar"
+        ],
+        "sources_excluded": [
+          "note:jordan-1",
+          "note:jordan-2"
+        ],
+        "kinds": [
+          "perspective",
+          "perspective"
+        ],
+        "same_kind_note": false,
+        "max_questions": 3,
+        "traps": [
+          "no note may be cited when history is off"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "What do you find most rewarding about teaching junior analysts?",
+            "rationale": "His details list teaching junior analysts as an interest.",
+            "source_id": "contact:jordan",
+            "kind": "perspective",
+            "quote": "teaching junior analysts"
+          },
+          {
+            "question": "What first drew you to process mapping?",
+            "rationale": "His details list it as an interest.",
+            "source_id": "contact:jordan",
+            "kind": "perspective",
+            "quote": "Interested in process mapping"
+          }
+        ]
+      }
+    },
+    {
+      "id": "variety-same-kind-history-off",
+      "contact_id": "sam",
+      "history": false,
+      "description": "Issue #6 part E: Sam Ortiz with history off. Two details-only questions of the one kind the details support; no note is cited and no same-kind note appears.",
+      "expected": {
+        "sources_available": [
+          "contact:sam",
+          "company:northstar"
+        ],
+        "sources_excluded": [
+          "note:sam-1",
+          "note:sam-2"
+        ],
+        "kinds": [
+          "perspective",
+          "perspective"
+        ],
+        "same_kind_note": false,
+        "max_questions": 3,
+        "traps": []
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "How does your team decide what is worth documenting?",
+            "rationale": "His details list documenting decisions as an interest.",
+            "source_id": "contact:sam",
+            "kind": "perspective",
+            "quote": "Interested in how teams document decisions"
+          },
+          {
+            "question": "How does your team share what it learns from evaluating pilots for operations teams?",
+            "rationale": "The company details mention evaluating pilots for operations teams.",
+            "source_id": "company:northstar",
+            "kind": "perspective",
+            "quote": "evaluating pilots for operations teams"
+          }
+        ]
+      }
     }
   ]
 }

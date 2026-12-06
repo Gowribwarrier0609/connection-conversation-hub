@@ -1,13 +1,14 @@
 """Browser-testing helper: run the real app with recorded stand-in AI replies. No key, no network, no quota.
 
-    py -3.12 tests/fixture_server.py [--port 8767] [--with-actions] [--with-long-history] [--with-avoid-topic]
+    py -3.12 tests/fixture_server.py [--port 8767] [--with-actions] [--with-long-history] [--with-avoid-topic] [--with-variety]
 
 Extraction returns the hand-written 'fixture_response' for the held-out notes in data/heldout_cases.json,
 and conversation suggestions for Maya Chen come from data/suggestion_cases.json (history on or off),
 all passed through the app's real validation. With --with-actions the temporary database also gets fictional tracker
 actions for Maya and Eli, so suggestions can follow up on open and waiting actions. With --with-long-history it adds the
 fictional contact Priya Nair with nine notes, so older notes can be retrieved (issue #22). With --with-avoid-topic it adds the
-fictional contact Noor Haddad, whose note asks not to raise a topic, to try the 'do not raise' list (issue #6, part C). It is NOT a live model, so it shows how proposals are displayed,
+fictional contact Noor Haddad, whose note asks not to raise a topic, to try the 'do not raise' list (issue #6, part C). With --with-variety it adds the fictional contacts Jordan Lee and Sam Ortiz, whose
+stand-in replies show question kinds and the same-kind note (issue #6, part E). It is NOT a live model, so it shows how proposals are displayed,
 reviewed and approved, not how well a model extracts them. Data lives in a temporary database that is
 deleted on exit; your real data/local.sqlite3 is never opened. The unit tests reuse fixture_llm().
 """
@@ -77,6 +78,21 @@ NOOR_NOTES = [
 ]
 
 
+# Fictional contacts for --with-variety (issue #6, part E), both at Northstar. Jordan's stand-in reply with notes mixes three kinds of
+# question from three sources; with history off it has two questions of the one kind the details support. Sam's stand-in is a model that
+# IGNORES the variety rule (three follow-ups), so the browser shows the soft same-kind note; with history off it has two questions.
+JORDAN = ("jordan", "northstar", "Jordan Lee", "Operations analyst", "Fictional alum. Interested in process mapping and in teaching junior analysts.")
+JORDAN_NOTES = [
+    (40, "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays."),
+    (12, "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done."),
+]
+SAM = ("sam", "northstar", "Sam Ortiz", "Program manager", "Fictional alum. Interested in how teams document decisions.")
+SAM_NOTES = [
+    (30, "Sam said he would send me the decision-log template his team uses. We did not agree on a date."),
+    (9, "Sam offered to look at my one-page summary once I send it. He asked me to remind him in two weeks."),
+]
+
+
 def load_cases():
     return json.loads(CASES_PATH.read_text(encoding="utf-8"))["cases"]
 
@@ -129,6 +145,18 @@ def seed_avoid_topic(db, today=None):
         db.execute("INSERT INTO note_metadata VALUES(?,?)", (f"noor-{number}", 1))
 
 
+def seed_variety(db, today=None):
+    """Insert the fictional contacts Jordan Lee and Sam Ortiz with two notes each. No action and no avoid topic is created."""
+    import datetime as dt
+    today = today or dt.date.today()
+    for contact, notes in ((JORDAN, JORDAN_NOTES), (SAM, SAM_NOTES)):
+        db.execute("INSERT INTO contacts VALUES(?,?,?,?,?)", contact)
+        for number, (days, note_text) in enumerate(notes, start=1):
+            note_id = f"{contact[0]}-{number}"
+            db.execute("INSERT INTO notes VALUES(?,?,?,?)", (note_id, contact[0], (today - dt.timedelta(days=days)).isoformat(), note_text))
+            db.execute("INSERT INTO note_metadata VALUES(?,?)", (note_id, 1))
+
+
 def resolve_action_ids(items, sources):
     """Replace a placeholder source id 'action:~<text>' with the id of the action source whose text contains <text>."""
     for item in items:
@@ -141,10 +169,10 @@ def resolve_action_ids(items, sources):
     return items
 
 
-def finish_suggestions(result, sources, reference_date, avoid_topics):
-    """Same checks as a live reply, including dropping a question that mentions a marked topic (and saying so)."""
+def finish_suggestions(result, sources, reference_date, avoid_topics, purpose=None):
+    """Same checks as a live reply, including dropping a question that mentions a marked topic (and saying so) and the same-kind note."""
     result["items"] = app.validate_output("suggest", result, sources, reference_date, avoid_topics)
-    warnings = app.item_warnings(result["items"]) + app.avoid_warnings(result.pop("avoided", []))
+    warnings = app.item_warnings(result["items"]) + app.avoid_warnings(result.pop("avoided", [])) + app.variety_warnings(result["items"], purpose)
     return {**result, "warnings": warnings, "model": MODEL_LABEL, "mode": "fixture",
             "seconds": 0, "attempts": 1, "response_mode": "fixture"}
 
@@ -153,8 +181,8 @@ def fixture_suggestions(sources, reference_date, avoid_topics=(), purpose=None):
     """Stand-in suggestions for Maya: the 'with-actions' reply when the seeded actions are among the sources, else the
     'with-history' reply if notes were supplied, otherwise 'without-history'."""
     ids = [s["id"] for s in sources]
-    if ids[:1] not in (["contact:maya"], ["contact:priya"], ["contact:noor"]):
-        raise app.Problem("The fixture server only has suggestions for Maya Chen (and Priya Nair with --with-long-history, Noor Haddad with --with-avoid-topic). Select Maya.", 400)
+    if ids[:1] not in (["contact:maya"], ["contact:priya"], ["contact:noor"], ["contact:jordan"], ["contact:sam"]):
+        raise app.Problem("The fixture server only has suggestions for Maya Chen (and Priya Nair with --with-long-history, Noor Haddad with --with-avoid-topic, Jordan Lee and Sam Ortiz with --with-variety). Select Maya.", 400)
     cases = {c["id"]: c for c in load_suggestion_cases()}
     result = None
     if purpose:
@@ -163,10 +191,15 @@ def fixture_suggestions(sources, reference_date, avoid_topics=(), purpose=None):
             raise app.Problem("The fixture server has purpose replies only for Maya Chen. Select Maya.", 400)
         has_notes = any(i.startswith("note:") for i in ids)
         key = {"get_to_know": "purpose-get-to-know", "follow_up": "purpose-follow-up", "role": "purpose-role"}[purpose] + ("" if has_notes else "-history-off")
-        return finish_suggestions(copy.deepcopy(cases[key]["fixture_response"]), sources, reference_date, avoid_topics)
+        return finish_suggestions(copy.deepcopy(cases[key]["fixture_response"]), sources, reference_date, avoid_topics, purpose)
     if ids[0] == "contact:noor":
         # Issue #6, part C: with notes, the reply of a model that ignores the do-not-raise rule; without notes, details only.
         key = "avoid-ignoring" if any(i.startswith("note:") for i in ids) else "avoid-details-only"
+        return finish_suggestions(copy.deepcopy(cases[key]["fixture_response"]), sources, reference_date, avoid_topics)
+    if ids[0] in ("contact:jordan", "contact:sam"):
+        # Issue #6, part E (--with-variety): Jordan's reply mixes kinds, Sam's repeats one kind; each has a details-only reply with history off.
+        has_notes = any(i.startswith("note:") for i in ids)
+        key = {"contact:jordan": ("variety-mixed", "variety-sparse"), "contact:sam": ("variety-same-kind", "variety-same-kind-history-off")}[ids[0]][0 if has_notes else 1]
         return finish_suggestions(copy.deepcopy(cases[key]["fixture_response"]), sources, reference_date, avoid_topics)
     if ids[0] == "contact:priya":
         # Issue #22: no notes or actions (history off) -> details only; retrieved older notes (a source carries a reason) ->
@@ -214,6 +247,8 @@ def make_parser():
                         help="seed fictional tracker actions for Maya and Eli (for open-action suggestions)")
     parser.add_argument("--with-long-history", action="store_true",
                         help="seed the fictional contact Priya Nair with nine notes and a waiting action (for older-note retrieval)")
+    parser.add_argument("--with-variety", action="store_true",
+                        help="seed the fictional contacts Jordan Lee and Sam Ortiz (for question kinds and the same-kind note)")
     parser.add_argument("--with-avoid-topic", action="store_true",
                         help="seed the fictional contact Noor Haddad, whose note asks not to raise a topic (for the do-not-raise list)")
     return parser
@@ -236,6 +271,9 @@ def main():
         if args.with_avoid_topic:
             with app.connect() as db:
                 seed_avoid_topic(db)
+        if args.with_variety:
+            with app.connect() as db:
+                seed_variety(db)
         server = app.ThreadingHTTPServer(("127.0.0.1", args.port), app.Handler)
         print(f"FIXTURE SERVER (no live AI): http://127.0.0.1:{args.port}", flush=True)
         print("Temporary database, deleted on exit. Paste a note from data/heldout_cases.json, or select Maya and suggest topics. Ctrl+C to stop.", flush=True)
@@ -243,6 +281,8 @@ def main():
             print("Seeded 8 fictional tracker actions for Maya and Eli (--with-actions).", flush=True)
         if args.with_long_history:
             print("Seeded the fictional contact Priya Nair with 9 notes and 1 waiting action (--with-long-history).", flush=True)
+        if args.with_variety:
+            print("Seeded the fictional contacts Jordan Lee and Sam Ortiz with 2 notes each (--with-variety).", flush=True)
         if args.with_avoid_topic:
             print("Seeded the fictional contact Noor Haddad with 2 notes (--with-avoid-topic). Mark 'migration delay' as do not raise for her.", flush=True)
         try:

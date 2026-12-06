@@ -139,6 +139,16 @@ module.exports = async function runUIContracts() {
   shown=await runSuggest(detailSources,oneQuestion,[],{purpose:'role',purpose_label:'Ask about a role or application',avoided_topics:['the reorg']});
   assert.equal(suggestBodies.at(-1).purpose,'role');assert.match(shown,/Purpose: Ask about a role or application\./);assert.match(shown,/Avoiding 1 topic/);
   get('purpose').value='';passed.push('the optional purpose is sent only when chosen and shown above the questions, with the follow-up notice');
+  // Issue #6, part E: question kinds and the same-kind note.
+  const kindQuestions=[{question:'Q one?',kind:'follow_up',rationale:'R.',source_id:'contact:maya',quote:'Maya context'},{question:'Q two?',kind:'clarify',rationale:'R.',source_id:'contact:maya',quote:'Maya context'},{question:'Q three?',kind:'perspective',rationale:'R.',source_id:'contact:maya',quote:'Maya context'},{question:'Q four?',kind:'next_step',rationale:'R.',source_id:'contact:maya',quote:'Maya context'}];
+  shown=await runSuggest(detailSources,kindQuestions,[]);
+  for(const label of ['Follow up','Clarify','Their view','Next step'])assert.ok(shown.includes(label),label);
+  shown=await runSuggest(detailSources,[{...kindQuestions[0],kind:undefined},{...kindQuestions[1],kind:'unknown_kind'}],[]);
+  assert.doesNotMatch(shown,/Follow up|Clarify|Their view|Next step/);
+  shown=await runSuggest(detailSources,oneQuestion,[]);assert.doesNotMatch(shown,/Follow up|Clarify|Their view|Next step/,'an older reply without kinds shows no tag');
+  shown=await runSuggest(detailSources,kindQuestions.slice(0,1).concat(kindQuestions.slice(0,1),kindQuestions.slice(0,1)),['All three questions are the same kind (follow up). Check whether another angle is worth asking.']);
+  assert.match(shown,/All three questions are the same kind \(follow up\)\. Check whether another angle is worth asking\./);
+  passed.push('question kinds show as small tags (unknown or missing kinds show none) and the same-kind note is displayed');
   assert.ok(fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8').includes('Include prior conversation history and open actions'));passed.push('the history checkbox mentions open actions');
   fixture.notes=[{id:'saved-note',contact_id:'maya',date:'2026-11-01',text:'Saved synthetic conversation.'}];
   const savedDraft={id:'review-maya',contact_id:'maya',input:{date:'2026-11-01',text:'Saved synthetic conversation.'},result:{items:[],model:'fixture'},review:[

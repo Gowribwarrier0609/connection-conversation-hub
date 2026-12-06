@@ -896,6 +896,9 @@ $("save-note").addEventListener(
     })
 );
 
+// Question kinds (issue #6, part E): the label is the model's own claim, shown as a small tag; replies without one show no tag.
+const KIND_LABELS = {follow_up: "Follow up", clarify: "Clarify", perspective: "Their view", next_step: "Next step"};
+
 // Readable name for a retrieved source (contact:<id>, company:<id>, note:<id>, action:<id>).
 const SOURCE_KINDS = {contact: "Contact details", company: "Company details", note: "Conversation note"};
 const ACTION_STATUS_LABELS = {waiting: "Waiting for response", open: "To do"};
@@ -952,6 +955,8 @@ $("suggest").addEventListener(
                     source = result.sources.find(s => s.id === item.source_id) || {id: item.source_id},
                     sourceLink = node("a", sourceLabel(source), "source");
                 sourceLink.href = "#evidence-" + item.source_id;
+                if (KIND_LABELS[item.kind])
+                    card.append(node("span", KIND_LABELS[item.kind], "kind-tag"));
                 card.append(
                     node("h4", item.question),
                     node("p", item.rationale, "small muted"),
