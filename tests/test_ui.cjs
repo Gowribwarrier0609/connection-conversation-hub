@@ -24,11 +24,12 @@ module.exports = async function runUIContracts() {
       {id:2,text:'Await query response',company_id:'c',company_name:'Cedar',target_contact_id:'samira',target_name:'Samira',source_contact_name:'Samira',status:'waiting',due_date:null,evidence:'Asked',source_note:'Asked',source_date:'2026-11-02'}]};
   let suggestionResolve, failStatus=false, confirmResult=true, failExtraction=false, failSave=false;
   const captureRequests=[];
-  const timers=[];let suggestDateReply=async()=>({suggestion:null});
+  let holdExtract=null,planFail=false,planReply={long:true,sections:['a','b'],seconds_limit:180};const planRequests=[];
+  const dateRequests=[];const timers=[];let suggestDateReply=async()=>({suggestion:null});
   const peopleCalls=[];let peopleReply=async()=>({});
   const fetch=async(url,options)=>{
     if(url.startsWith('/api/contact/')||url.startsWith('/api/company/')){const body=JSON.parse(options.body);peopleCalls.push({url,body});const out=await peopleReply(url,body);return out.__error?{ok:false,json:async()=>({error:out.__error})}:{ok:true,json:async()=>out};}
-    if(url==='/api/suggest-date')return {ok:true,json:async()=>await suggestDateReply(JSON.parse(options.body))};
+    if(url==='/api/suggest-date'){const body=JSON.parse(options.body);dateRequests.push(body);return {ok:true,json:async()=>await suggestDateReply(body)};}
     if(url.startsWith('/api/state'))return {ok:true,json:async()=>structuredClone(fixture)};
     if(url==='/api/suggest')return await new Promise(resolve=>suggestionResolve=resolve);
     if(url==='/api/action-status'){
@@ -39,6 +40,7 @@ module.exports = async function runUIContracts() {
     }
     if(['/api/save-note','/api/extract','/api/manual-draft','/api/approve'].includes(url)){
       const body=JSON.parse(options.body);captureRequests.push({url,body});
+      if(url==='/api/extract'&&holdExtract)await holdExtract;
       if(url==='/api/save-note'){
         if(failSave)return {ok:false,json:async()=>({error:'Synthetic note save failure'})};
         const exists=fixture.notes.some(n=>n.contact_id===body.contact_id&&n.date===body.date&&n.text===body.text.trim());
@@ -58,6 +60,7 @@ module.exports = async function runUIContracts() {
       fixture.pending_drafts=[structuredClone(draft)];
       return {ok:true,json:async()=>({draft})};
     }
+    if(url==='/api/note-plan'){planRequests.push(JSON.parse(options.body));if(planFail)return {ok:false,json:async()=>({error:'Synthetic plan failure'})};return {ok:true,json:async()=>planReply};}
     throw Error('Unexpected mocked request '+url);
   };
   const makeContext=()=>vm.createContext({document:{getElementById:get,createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})},window:{addEventListener(){}},setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout:id=>{if(id)timers[id-1]=null;},fetch,structuredClone,confirm:()=>confirmResult,console});
@@ -93,6 +96,10 @@ module.exports = async function runUIContracts() {
   for(const expected of ['No conversation notes are recorded for this contact. Using contact and company details and your tracker actions.','Including 2 open or waiting actions from your tracker.','Waiting for response · tracker action · from note 2026-11-11 · used by a question','To do · tracker action · not cited'])assert.ok(shown.includes(expected),expected);
   assert.ok(!shown.includes('Using contact and company details only.'));passed.push('suggestions label tracker actions by status and say how many were used');
   shown=await runSuggest([...detailSources,actionSources[2]],oneQuestion,[]);assert.ok(shown.includes('Including 1 open or waiting action from your tracker.'));passed.push('a single action is counted in the singular');
+  const olderSources=[...detailSources,{id:'note:p-9',date:'2026-11-24',text:'Priya said the vendor decision moved to next quarter.'},{id:'note:p-2',date:'2026-07-27',text:'Priya said she would introduce me to her analytics lead after the summer.',reason:'Source of your waiting action: "Wait for Priya to introduce me to her analytics lead"'}];
+  shown=await runSuggest(olderSources,[{question:'Would now be a good time for the introduction?',rationale:'An older note records the offer.',source_id:'note:p-2',quote:'she would introduce me to her analytics lead after the summer'}],[]);
+  assert.ok(shown.includes('Why this older note was included: Source of your waiting action: "Wait for Priya to introduce me to her analytics lead"'));
+  assert.equal(shown.split('Why this older note was included').length-1,1);passed.push('an older note shows why it was included and recent notes show no reason');
   const sentWarning='Check this question: it says something was sent, shared or received that its source does not state. Would you still be open to reviewing the one-page pilot evaluation outline I sent?';
   shown=await runSuggest(actionSources,[{...actionQuestion[0],question:'Would you still be open to reviewing the one-page pilot evaluation outline I sent?'}],[sentWarning]);
   assert.ok(shown.includes(sentWarning));assert.ok(shown.includes('outline I sent?'),'the flagged question is still shown');passed.push('a sent, shared or received claim is shown as a review warning and the question is kept');
@@ -328,6 +335,146 @@ module.exports = async function runUIContracts() {
   await editTiming('sometime');
   assert.equal(dueDate(),'2026-12-23');assert.equal(dueField().value,'2026-12-23');assert.equal(suggestionBox().hidden,true);
   passed.push('a date the user already accepted is kept when the timing text is edited');
+  }
+  // Issue #21: a long note is reviewed section by section.
+  {
+  const row=(index,text,extra)=>({index,text,selected:true,company_id:'n',target_contact_id:'maya',target_name:'Maya',status:'open',due_date:null,time_window:'',...extra});
+  context.sectionedDraft={id:'long-review',contact_id:'maya',input:{date:'2026-12-01',text:'A long note.'},result:{items:[],complete:false,mode:'fixture',model:'fixture',
+    warnings:['Stopped after 2026-11-24 Follow-up call: 2 timeouts in a row. Later sections were not extracted.','Possible duplicate across sections: "Await Dana\'s email" (Nov 17) and "Await Dana\'s answer" (Recap). Both are kept; untick one if they are the same task.'],
+    sections:[{label:'2026-11-03 Coffee chat',status:'ok',items:2,reference_date:'2026-11-03'},{label:'Nov 17 Dana',status:'ok',items:1,reference_date:'2026-12-01'},
+      {label:'2026-11-24 Follow-up call',status:'failed',items:0,reference_date:'2026-11-24',message:'OpenRouter did not respond'},{label:'Recap',status:'not run',items:0,reference_date:'2026-11-30'}]},
+    review:[row(0,'Send the summary',{section:'2026-11-03 Coffee chat (also in: Recap)',reference_date:'2026-11-03',time_window:'this week'}),
+      row(1,'Await Dana\'s email',{section:'Nov 17 Dana',reference_date:'2026-12-01',possible_duplicate_of:'Await Dana\'s answer (Recap)'}),
+      row(null,'Added by hand',{})]};
+  vm.runInContext('showReview(sectionedDraft)',context);
+  const review=textOf(get('review'));
+  assert.ok(review.includes('Sections of this note (4)'));
+  for(const expected of ['2026-11-03 Coffee chat · 2 proposals · read against 2026-11-03','Nov 17 Dana · 1 proposal · read against 2026-12-01','2026-11-24 Follow-up call · failed · read against 2026-11-24 · OpenRouter did not respond','Recap · not run · read against 2026-11-30',
+    'Stopped after 2026-11-24 Follow-up call: 2 timeouts in a row.','Possible duplicate across sections'])assert.ok(review.includes(expected),expected);
+  assert.ok(review.includes('From: 2026-11-03 Coffee chat (also in: Recap) · timing read against 2026-11-03'));
+  assert.ok(review.includes('From: Nov 17 Dana · timing read against 2026-12-01'));
+  assert.ok(review.includes('Possible duplicate of: Await Dana\'s answer (Recap)'));
+  assert.equal(review.split('From: ').length-1,2,'a row added by hand has no section tag');
+  assert.equal(review.split('Possible duplicate of:').length-1,1);
+  passed.push('a sectioned review shows each proposal\'s section and reading date, the duplicate badge, the sections panel and the partial-result warnings');
+  const cards=get('review').children.filter(el=>el.className==='item');
+  const timing=cards[0].children.find(el=>el.textContent==='Timing as written (optional; keep the date blank if no exact day was agreed)').children[0];
+  timing.value='this week';dateRequests.length=0;await timing.fire('input');await timers.filter(Boolean).at(-1)();
+  assert.deepEqual(dateRequests.at(-1),{time_window:'this week',date:'2026-11-03'});
+  const manualTiming=cards[2].children.find(el=>el.textContent==='Timing as written (optional; keep the date blank if no exact day was agreed)').children[0];
+  manualTiming.value='next week';await manualTiming.fire('input');await timers.filter(Boolean).at(-1)();
+  assert.deepEqual(dateRequests.at(-1),{time_window:'next week',date:'2026-12-01'});
+  passed.push('the date suggestion is read against the proposal\'s own section date, and against the note date for a row added by hand');
+  context.shortDraft={id:'short-review',contact_id:'maya',input:{date:'2026-12-01',text:'A short note.'},result:{items:[],complete:true,mode:'fixture',model:'fixture'},review:[row(0,'Send it',{})]};
+  vm.runInContext('showReview(shortDraft)',context);
+  const shortReview=textOf(get('review'));
+  assert.ok(!shortReview.includes('Sections of this note')&&!shortReview.includes('From: ')&&!shortReview.includes('timing read against'));
+  passed.push('a short note\'s review has no section tags or sections panel');
+  vm.runInContext('draft=null;reviewDirty=false',context);
+  }
+  // Issue #21 browser check: a note the server reports as already saved must show the Suggest button, whatever its spacing.
+  {
+  const savedText='2026-11-03 Coffee chat with Maya\n\nWe met at the cafe. I will send the outline by Friday.\nShe will check with her manager.';
+  const before={notes:fixture.notes,text:get('note-text').value,date:get('note-date').value,contact:get('contact').value};
+  vm.runInContext('draft=null;noteDirty=false;reviewDirty=false',context);
+  fixture.notes=[{id:'spacing-note',contact_id:'maya',date:'2026-12-01',text:savedText}];
+  get('contact').value='maya';get('note-date').value='2026-12-01';
+  await vm.runInContext('refresh()',context);
+  get('contact').value='maya';get('note-date').value='2026-12-01';
+  const flow=text=>{get('note-text').value=text;vm.runInContext('updateCaptureFlow()',context);return {next:get('saved-note-next').hidden,save:get('save-note').disabled,extract:get('extract').disabled};};
+  const variants={
+    'the same text':savedText,
+    'a trailing space on a line':savedText.replace('cafe. ','cafe.  ').replace('\n\n',' \n\n'),
+    'an extra blank line':savedText.replace('\n\n','\n\n\n'),
+    'Windows line endings':savedText.replace(/\n/g,'\r\n'),
+    'spaces and blank lines around the note':'\n\n  '+savedText+'  \n\n',
+    'tabs and a non-breaking space':savedText.replace('We met','We\tmet').replace('send the','send\u00a0the'),
+    'different capitals':savedText.toUpperCase(),
+    'a byte-order mark and zero-width characters around the note':'\ufeff\u200b'+savedText+'\u200d\ufeff'};
+  for(const [name,text] of Object.entries(variants)){
+    const shown=flow(text);
+    assert.deepEqual(shown,{next:false,save:true,extract:false},name);
+  }
+  // A genuinely different note, date or contact is still not saved: Save stays available and there is no Suggest button.
+  assert.deepEqual(flow(savedText.replace('Friday','Monday')),{next:true,save:false,extract:true});
+  assert.deepEqual(flow(''),{next:true,save:false,extract:true});
+  get('note-text').value=savedText;get('note-date').value='2026-12-02';vm.runInContext('updateCaptureFlow()',context);
+  assert.equal(get('saved-note-next').hidden,true);
+  get('note-date').value='2026-12-01';get('contact').value='samira';vm.runInContext('updateCaptureFlow()',context);
+  assert.equal(get('saved-note-next').hidden,true);
+  passed.push('a note the server would report as already saved shows the Suggest button despite spacing, line-ending, tab or capital differences; a different note, date or contact does not');
+  // The browser rule mirrors the server's normalized(): the same table is checked in tests/test_app.py.
+  const rule=[['  Hello   World  ','hello world'],['A\r\nB','a b'],['a\x85b','a b'],['a\x1cb','a b'],['a\u00a0b','a b'],['a\u3000b','a b'],['Stra\u00dfe','strasse'],
+    ['a\ufeffb','a\ufeffb'],['TAB\tsep','tab sep'],['a\u200bb','a\u200bb'],['',''],['\ufeffHello','hello'],['\u200b \ufeff Hello \u200d','hello'],['hello\ufeff','hello'],['\u200e\u2060A  B','a b']];
+  for(const [raw,expected] of rule){context.noteRuleInput=raw;assert.equal(vm.runInContext('normalizeNote(noteRuleInput)',context),expected,JSON.stringify(raw));}
+  passed.push('the browser\'s note comparison rule gives the same results as the server\'s for whitespace, capitals and the sharp s');
+  fixture.notes=before.notes;get('note-text').value=before.text;get('note-date').value=before.date;get('contact').value=before.contact;
+  await vm.runInContext('refresh()',context);
+  }
+  // Issue #21: a long note says how it will be read while it waits, and the button cannot be pressed twice.
+  {
+  const before={notes:fixture.notes,text:get('note-text').value,date:get('note-date').value,contact:get('contact').value};
+  const longText=('A sentence about a long conversation. '.repeat(120)).trim()+'\n\n'+('Another sentence about the same call. '.repeat(120)).trim();
+  const shortText='A short saved note. I will send the outline.';
+  const tick=async()=>{for(let n=0;n<5;n++)await new Promise(resolve=>setImmediate(resolve));};
+  const prepare=async text=>{
+    await tick();  // let any refresh started earlier finish, so it cannot overwrite the notes set below
+    vm.runInContext('draft=null;noteDirty=false;reviewDirty=false',reloaded);
+    fixture.notes=[{id:'progress-note',contact_id:'maya',date:'2026-12-01',text}];fixture.pending_drafts=[];
+    get('contact').value='maya';get('note-date').value='2026-12-01';await vm.runInContext('refresh()',reloaded);await tick();
+    get('contact').value='maya';get('note-date').value='2026-12-01';get('note-text').value=text;vm.runInContext('updateCaptureFlow()',reloaded);
+    captureRequests.length=0;planRequests.length=0;
+  };
+  const progress=()=>get('extract-progress');
+  const extractRequests=()=>captureRequests.filter(r=>r.url==='/api/extract').length;
+  assert.ok(longText.length>4000);
+  await prepare(longText);
+  planFail=false;planReply={long:true,sections:['s1','s2','s3','s4','s5','s6'],seconds_limit:180};
+  let release;holdExtract=new Promise(resolve=>release=resolve);
+  const first=get('extract').fire('click');await tick();
+  assert.equal(planRequests.length,1);assert.equal(planRequests[0].text,longText);
+  assert.equal(progress().hidden,false);
+  assert.match(progress().textContent,/This note is long: extracting it in 6 sections\./);assert.match(progress().textContent,/up to about 3 minutes/);assert.match(progress().textContent,/nothing is saved until you approve/);
+  assert.equal(get('extract').disabled,true);assert.equal(get('save-note').disabled,true);assert.equal(get('manual-review').disabled,true);assert.equal(get('note-text').disabled,true);
+  const second=get('extract').fire('click');await tick();
+  assert.equal(extractRequests(),1,'a second press while it waits sends nothing');assert.equal(planRequests.length,1);
+  release();await first;await second;holdExtract=null;
+  assert.equal(extractRequests(),1);assert.equal(progress().hidden,true);assert.equal(progress().textContent,'');
+  passed.push('a long note says it is extracting in N sections and for about 3 minutes while it waits, the buttons stay disabled, a second press sends nothing, and the message goes away');
+
+  // The plan could not be fetched: a general message, and extraction still goes ahead.
+  await prepare(longText);planFail=true;holdExtract=new Promise(resolve=>release=resolve);
+  const unplanned=get('extract').fire('click');await tick();
+  assert.match(progress().textContent,/This note is long and may be extracted in several sections\. This can take up to about 3 minutes\./);
+  release();await unplanned;holdExtract=null;planFail=false;
+  assert.equal(extractRequests(),1);assert.equal(progress().hidden,true);
+  passed.push('if the plan cannot be fetched, a general long-note message is shown and extraction still runs');
+
+  // A long note that is not split (one section) has no message, but still extracts.
+  await prepare(longText);planReply={long:false,sections:[],seconds_limit:180};
+  await get('extract').fire('click');
+  assert.equal(planRequests.length,1);assert.equal(progress().hidden,true);assert.equal(extractRequests(),1);
+  passed.push('a long note that will be one request shows no section message');
+
+  // A short note is unchanged: no plan request, no message, one extraction request.
+  await prepare(shortText);planReply={long:true,sections:['a','b'],seconds_limit:180};
+  holdExtract=new Promise(resolve=>release=resolve);
+  const shortRun=get('extract').fire('click');await tick();
+  assert.equal(planRequests.length,0);assert.equal(progress().hidden,true);assert.equal(progress().textContent,'');
+  release();await shortRun;holdExtract=null;
+  assert.equal(planRequests.length,0);assert.equal(extractRequests(),1);assert.equal(progress().hidden,true);
+  passed.push('a short note sends no plan request and shows no message');
+
+  // An extraction that fails clears the message too.
+  await prepare(longText);planReply={long:true,sections:['a','b','c'],seconds_limit:180};failExtraction=true;
+  await get('extract').fire('click');
+  assert.equal(progress().hidden,true);assert.equal(progress().textContent,'');assert.equal(get('extract').disabled,false);
+  failExtraction=false;
+  passed.push('a failed extraction clears the long-note message and frees the button');
+
+  vm.runInContext('draft=null;noteDirty=false;reviewDirty=false',reloaded);
+  fixture.notes=before.notes;fixture.pending_drafts=[];get('note-text').value=before.text;get('note-date').value=before.date;get('contact').value=before.contact;
+  await vm.runInContext('refresh()',reloaded);
   }
   // Issue #38: add and edit contacts and companies.
   {
