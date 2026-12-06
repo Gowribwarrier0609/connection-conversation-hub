@@ -24,10 +24,12 @@ module.exports = async function runUIContracts() {
       {id:2,text:'Await query response',company_id:'c',company_name:'Cedar',target_contact_id:'samira',target_name:'Samira',source_contact_name:'Samira',status:'waiting',due_date:null,evidence:'Asked',source_note:'Asked',source_date:'2026-11-02'}]};
   let suggestionResolve, failStatus=false, confirmResult=true, failExtraction=false, failSave=false;
   const captureRequests=[];const avoidRequests=[];const suggestBodies=[];
+  const ratings=[];let failRating=false;
   let holdExtract=null,planFail=false,planReply={long:true,sections:['a','b'],seconds_limit:180};const planRequests=[];
   const dateRequests=[];const timers=[];let suggestDateReply=async()=>({suggestion:null});
   const peopleCalls=[];let peopleReply=async()=>({});
   const fetch=async(url,options)=>{
+    if(url==='/api/topic-feedback'){if(failRating)return {ok:false,json:async()=>({error:'Synthetic rating failure'})};ratings.push(JSON.parse(options.body));return {ok:true,json:async()=>({saved:true})};}
     if(url.startsWith('/api/contact/')||url.startsWith('/api/company/')){const body=JSON.parse(options.body);peopleCalls.push({url,body});const out=await peopleReply(url,body);return out.__error?{ok:false,json:async()=>({error:out.__error})}:{ok:true,json:async()=>out};}
     if(url==='/api/suggest-date'){const body=JSON.parse(options.body);dateRequests.push(body);return {ok:true,json:async()=>await suggestDateReply(body)};}
     if(url.startsWith('/api/state'))return {ok:true,json:async()=>structuredClone(fixture)};
@@ -395,6 +397,32 @@ module.exports = async function runUIContracts() {
   await editTiming('sometime');
   assert.equal(dueDate(),'2026-12-23');assert.equal(dueField().value,'2026-12-23');assert.equal(suggestionBox().hidden,true);
   passed.push('a date the user already accepted is kept when the timing text is edited');
+  }
+  {
+    // Feedback is optional and never regenerates a question or approves an action.
+    const beforeActions=fixture.actions.length;
+    const pendingRatingTopics=get('suggest').fire('click');
+    await new Promise(resolve=>setImmediate(resolve));
+    suggestionResolve({ok:true,json:async()=>({items:[{question:'How are pilots evaluated?',rationale:'Synthetic',source_id:'contact:maya',quote:'Synthetic',feedback_id:'topic-feedback-1'}],sources:[],model:'fixture',seconds:0})});
+    await pendingRatingTopics;
+    const walk=el=>[el,...(el.children||[]).flatMap(walk)];
+    const useful=walk(get('suggestions')).find(el=>el.textContent==='Useful');
+    const notUseful=walk(get('suggestions')).find(el=>el.textContent==='Not useful');
+    assert.ok(useful);assert.equal(ratings.length,0);
+    await useful.fire('click');
+    assert.deepEqual(ratings[0],{feedback_id:'topic-feedback-1',rating:'useful'});
+    await notUseful.fire('click');
+    assert.equal(ratings[1].rating,'not_useful');
+    assert.equal(fixture.actions.length,beforeActions);
+    passed.push('optional topic ratings save the displayed question id and can be changed without tracker changes');
+    failRating=true;await useful.fire('click');failRating=false;
+    assert.match(textOf(get('suggestions')),/Rating was not saved/);
+    assert.equal(useful.disabled,false);assert.equal(notUseful.disabled,false);
+    passed.push('failed topic rating keeps controls available and explains the failure');
+    const approvals=captureRequests.filter(r=>r.url==='/api/approve');
+    assert.ok(approvals.some(r=>r.body.review_items.length>r.body.items.length));
+    for(const r of approvals)assert.deepEqual(r.body.review_items.filter(i=>i.selected!==false),r.body.items);
+    passed.push('approval sends full review for feedback but only selected rows as tracker items');
   }
   // Issue #21: a long note is reviewed section by section.
   {

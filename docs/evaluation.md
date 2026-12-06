@@ -479,6 +479,85 @@ assistance from Codex (OpenAI), under the direction of the project author.
 
 Earlier "SQLite ResourceWarnings remain (#13)" entries above are historical records of runs on Python 3.15 before this fix.
 
+
+## Issue #18: local review feedback and optional topic ratings
+
+December 3, 2026, working tree `feature/18-local-feedback`, based on main
+`445f561` (including #23 guidance and #20 date suggestions). Two additive tables
+store approval feedback and optional topic ratings. Approval feedback is atomic
+with tracker writes, distinguishes AI removals/unselected items and manual
+additions, and retains original/reviewed/approved values. Rating a question does
+not call AI or change the tracker. Feedback is not included in state responses.
+
+`export_feedback.py` exports synthetic structural replacements, not original
+wording: counts, allowed categories and field-change patterns remain for local
+analysis, while text, dates, identifiers and model names are replaced. This is
+not a semantic-quality dataset. See [local feedback](local-feedback.md) for exact
+storage, retention, compatibility limits, the command and browser checklist.
+No actual workspace database or user feedback was read for implementation/testing.
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| Python suite | Pass: 114 tests | `python3 -m unittest discover -s tests -v`, Python 3.15.2; existing mocked HTTPError cleanup warnings occur on this interpreter |
+| New backend tests | Pass: 9 tests | Original/edited/excluded/removed/manual records; rollback and duplicate approval; save/discard; legacy payload; metadata mismatch rejection; additive migration preserving existing records; server-backed rating changes; export privacy and overwrite refusal |
+| UI contracts | Pass: 42 checks | Includes optional rating controls, rating failure recovery and full-review metadata alongside selected-only actions; mocked DOM, not browser rendering |
+| HTTP acceptance | Pass: 11 checks | Temporary synthetic DB and mocked AI; verifies persisted approval feedback and rating updates via real loopback HTTP |
+| Browser acceptance | Not tested | Follow the checklist in `docs/local-feedback.md`; no agent browser testing claimed |
+| Live inference | Not tested | No quota used; not needed for automated feedback verification |
+
+The browser check remains outstanding. Issue #31's completed-item filter is on a
+separate open PR; this branch does not incorporate or alter it. Reconcile any
+concurrent approval/schema changes before merge. Existing model-category semantics
+and suggested-date acceptance behavior are preserved.
+
+Codex implemented the code and tests and ran the automated checks. Drafted with
+assistance from Codex (OpenAI), under the direction of the project author.
+### Issue #18 review follow-up — December 6, 2026
+
+Merged main `925574b` into the feedback branch, preserving both branches' architecture
+and evaluation documentation. This incorporates the completed-item filter and the
+Maya topic fixtures from #40, superseding the initial branch limitations above.
+Clarified the manual-row ordering invariant and the browser rating checklist;
+local imports and excess whitespace were cleaned up.
+
+| Check | Result |
+| --- | --- |
+| Python suite | Pass: 140 tests, Python 3.15.2 |
+| Isolated UI contracts | Pass: 45 checks; mocked DOM, not browser validation |
+| HTTP acceptance | Pass: 11 checks; synthetic database, mocked AI, loopback only |
+| Whitespace check | `git diff --check` passed |
+| Browser review | Harshita reported edited/excluded/removed/manual action checks passing at `678fd92` on December 4; topic-rating browser verification remains pending on this updated branch |
+| Live inference | None run |
+
+Topic buttons and suggestions are not restored after reload. Persisted votes must
+be checked in the synthetic database. Unrated snapshots are held only in memory,
+expire after 24 hours or eviction beyond 1,000 entries, and are lost on restart;
+already recorded ratings remain in SQLite. See the updated local-feedback checklist.
+
+Follow-up edits and verification performed with assistance from Codex (OpenAI).
+
+### Issue #18 refresh after main advanced — December 6, 2026
+
+Refreshed the feedback branch with main `870392a`. Preserved the independent
+feedback and main evaluation sections, the local-review disclosure and updated
+history/open-actions label in HTML, and both sets of UI checks (ratings plus
+long-note and contact/company functionality).
+
+Fresh offline checks: 414 Python tests, 70 mocked-DOM UI checks, 11 loopback HTTP
+acceptance checks, and the 32-case scorer self-check passed. Whitespace checks
+passed. Synthetic data only; no new browser or live AI run was performed.
+
+[Harshita approved the earlier refreshed revision `ebb2610`](https://github.com/Gowribwarrier0609/connection-conversation-hub/pull/43)
+after browser testing on December 6 (Windows 11, Python 3.12.10, Chrome, fixture
+server). She reported Useful/Not useful updates persisted in the temporary database,
+unrated topics created no rows, tracker actions stayed at zero, and reload cleared
+the controls while votes remained stored. This is her reported evidence for that
+revision, not browser validation of the latest merge.
+
+**Browser check of the latest head `d512931` by the project lead (2026-12-06; fixture server, synthetic data, no AI; browser and operating system not recorded): Pass.** Maya Chen, the held-out note `three-statuses` dated 2026-11-02, saved and then given **Suggest follow-ups with AI**: 3 proposals and the line saying review choices are recorded locally. One proposal was edited and another unticked, then approved: only the selected actions entered the tracker. In **Suggest conversation topics**, **Useful** and then **Not useful** on the same question showed "Saved locally: Not useful. You can change your rating."; after a reload the suggestions and button states were gone, as documented, and the tracker was unchanged. This replaces "not browser validation of the latest merge" above for `d512931` only; Harshita's check at `ebb2610` stays her own record. The database-level checks (every disposition, one row per rated question, no row for an unrated question, an edit stored beside its original, the synthetic export containing none of the original words and refusing to overwrite or write outside `data/`) were run offline on synthetic data by the reviewer's assistant (Claude Code), not in the browser.
+
+Refresh and verification performed with assistance from Codex (OpenAI).
+
 ## Issue #29: timing phrase checked against the whole note
 
 **Change.** `validate_output` kept a model's timing phrase only if it appeared in the one sentence the model quoted as evidence. It now keeps it when it appears as whole words anywhere in the user's note (case and extra whitespace ignored), and still removes it, with the same note to the user, when it is absent from the note or present only in the contact context the app adds. A phrase inside copied text within the note counts as the note (known limitation, pinned by a test). Prompt changes and due-date validation are unchanged and out of scope.
