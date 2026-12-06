@@ -20,6 +20,8 @@ import time
 import urllib.error
 import urllib.request
 
+from due_suggestions import suggest_due_date
+
 ROOT = Path(__file__).resolve().parent
 SET_PATH = ROOT / "data" / "extraction_eval_set.json"
 THRESHOLD = 0.6
@@ -58,13 +60,28 @@ def _name_target(target):
     return bool(target) and not target.startswith(("unlinked:", "company:"))
 
 
-def check_pair(exp, obs, note_text=""):
-    """Field-level problems for a proposal matched to an expected item."""
+def suggested_date(time_window, note_date):
+    """The date the app's own rules (issue #20) would offer for this timing phrase, or None."""
+    found = suggest_due_date(time_window, note_date) if note_date else None
+    return found["date"] if found else None
+
+
+def check_pair(exp, obs, note_text="", note_date=None, via=None):
+    """Field-level problems for a proposal matched to an expected item.
+
+    Issue #54: when the AI leaves the due date blank but its timing phrase is one that the app's own rules turn into
+    exactly the expected date, the user gets that date with one click on the review card, so it is not counted as a
+    wrong date or an unexpected timing phrase. Such an item is still reported, separately, through `via` (a list that gets one
+    entry per item): "date available with one click" is not the same as "date saved"."""
     problems = []
     if obs.get("category") != exp["category"]:
         problems.append(("category", f"expected {exp['category']}, got {obs.get('category')}"))
     due = obs.get("due_date") or None
-    if due != exp["due_date"]:
+    resolved = (due is None and exp["due_date"] is not None and obs.get("time_window")
+                and suggested_date(obs["time_window"], note_date) == exp["due_date"])
+    if resolved and via is not None:
+        via.append(exp["meaning"])
+    if due != exp["due_date"] and not resolved:
         problems.append(("invented_date" if exp["due_date"] is None else "wrong_date", f"expected {exp['due_date']}, got {due}"))
     if exp["time_window"] and not timing_ok(exp["time_window"], obs.get("time_window", "")):
         in_text = _strip_preposition(_norm(exp["time_window"])) in _norm(obs.get("text"))
@@ -74,7 +91,7 @@ def check_pair(exp, obs, note_text=""):
     if window:
         if note_text and window not in _norm(note_text):
             problems.append(("timing_not_in_note", f"timing '{obs.get('time_window')}' does not appear in the note"))
-        elif not exp["time_window"]:
+        elif not exp["time_window"] and not resolved:
             problems.append(("timing_unexpected", f"timing '{obs.get('time_window')}' given but none was expected"))
     note = _norm(obs.get("uncertainty"))
     if exp["condition_keywords"]:
@@ -122,8 +139,9 @@ def score_case(case, items):
                 extra.remove(j)
                 break
     problems = []
+    via = []
     for i, j in match.items():
-        for kind, detail in check_pair(expected[i], items[j], case["text"]):
+        for kind, detail in check_pair(expected[i], items[j], case["text"], case.get("date"), via):
             problems.append({"type": kind, "item": expected[i]["meaning"], "detail": detail})
     for j, item in enumerate(items):
         if item.get("quote") and item["quote"] not in case["text"]:
@@ -141,6 +159,7 @@ def score_case(case, items):
         "completed_listed": sum(1 for j in extra if items[j].get("category") not in CATEGORIES),
         "reworded": [{"expected": expected[i]["meaning"], "observed": items[j].get("text", "")} for i, j in reworded],
         "problems": problems,
+        "date_via_suggestion": len(via),
     }
     result["corrections"] = len(missed) + len(extra) + len(reworded) + len(problems)
     result["perfect"] = result["corrections"] == 0
@@ -151,7 +170,9 @@ def summarize(results):
     total = {"runs": len(results), "perfect_runs": sum(r["perfect"] for r in results), "expected": sum(r["expected"] for r in results),
              "matched": sum(r["matched"] for r in results), "missed": sum(len(r["missed"]) for r in results),
              "extras": sum(len(r["extras"]) for r in results), "completed_listed": sum(r["completed_listed"] for r in results),
-             "reworded": sum(len(r["reworded"]) for r in results), "corrections": sum(r["corrections"] for r in results), "problems": {}}
+             "reworded": sum(len(r["reworded"]) for r in results), "corrections": sum(r["corrections"] for r in results), "problems": {},
+             # Not a problem and not in `corrections`: items whose blank date the app's #20 rules fill with one click (#54).
+             "date_via_suggestion": sum(r.get("date_via_suggestion", 0) for r in results)}
     for r in results:
         for p in r["problems"]:
             total["problems"][p["type"]] = total["problems"].get(p["type"], 0) + 1

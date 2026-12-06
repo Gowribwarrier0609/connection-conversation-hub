@@ -695,6 +695,28 @@ Automated checks (`tests/test_suggestions.py`, 18 tests): context for both cases
 - **History off:** the banner "History is off. Using contact and company details only." appeared. The questions cited only Contact details or Company details. The rationale of the hiring-preference question reads "It is a stated interest, not a result."
 - **Eli Brooks:** the fixture-only message was shown.
 
+## Issue #54: which timing phrases get a date, and the scorer (December 5, 2026)
+
+**Situation.** The model may fill a due date only for an explicit date or "today"/"tomorrow"; the validator rejects any other date it computes. Relative phrases are handled by the #20 rules in code, which offer a date with one click on the review card. Of 31 test phrases (note on a Monday) 12 were recognised. Misses that are fully deterministic: "exactly one week from today", "a week from today", "two weeks from now", "a week from Friday", "tomorrow morning", "end of next week", "the week after next", "within two weeks", "later this week", "early next week", and "the day after tomorrow", which had a rule that could never match because a leading "the" was not stripped.
+
+**Change** (code only, no model change, no live calls). `due_suggestions.py` now ignores a leading "the", "exactly", "first thing" and similar, and a time-of-day suffix; adds "today/tonight/end of day", "N units from today/now/tomorrow/a weekday", "within N units", "later this week", "end of next week", "early/start of next week" and "the week after next"; and accepts "this coming Friday". "A few days/weeks" still gets no suggestion (an earlier #20 decision). 44 phrases with expected dates for three note weekdays, 27 vague phrases that must stay empty, and a check that every rule is reachable are in `tests/test_timing_coverage.py`; with the old rules 41 of those checks fail.
+
+**Scorer.** A blank due date whose timing phrase resolves, through the app's own rules, to exactly the expected date is no longer counted as `wrong_date` or `timing_unexpected`, because the user gets that date with one click. Re-scoring the saved live runs (no new calls):
+
+| Saved run | Perfect runs, old to new scorer | `wrong_date` | `timing_unexpected` | Items with the date only via suggestion |
+| --- | --- | --- | --- | --- |
+| Dec 4, #41 head, unchanged prompt | 57/93 to 58/93 | 1 to 0 | 2 to 1 | 1 |
+| Dec 4, same-day control | 55/96 to 55/96 | 0 to 0 | 1 to 1 | 0 |
+| Dec 4, tentative-wish prompt (#49) | 59/95 to 61/95 | 4 to 2 | 2 to 0 | 2 |
+| Dec 5, control (#44) | 51/81 to 51/81 | 0 to 0 | 0 to 0 | 0 |
+| Dec 5, 90-second timeout (#45) | 53/96 to 53/96 | 0 to 0 | 3 to 3 | 0 |
+
+**What the last column means (added after review).** The new scorer treats "the date is one click away" as acceptable, which is not the same as "the date was saved": the user has to click "Use this date". The scorer now reports those items separately (`date_via_suggestion`, shown in the summary next to the problem counts and not counted as a problem), so the improvement is not read as the model filling the date. On the strict basis (date saved by the model) the "new" perfect-run figures fall back to the "old" ones. The re-scored numbers above were produced with the scorer at this PR's head and the #20 rules in `due_suggestions.py` as they stand in this PR; they depend on the app's rules and will change if those rules change.
+
+**What remains.** Two `wrong_date` problems in the tentative-wish run (0 in its control): in both the model left the due date and the timing field blank and dropped "tomorrow" from the item text (`multiple-statuses`, `n04-firm-and-tentative`). No rule can help, because the phrase is gone from every field. 2 of 95 runs; one model, one day. A warning when the evidence quote holds a recognised timing phrase but the timing field is blank is the obvious backstop and is not part of this change.
+
+**Browser check.** Tests 1 to 5 on the fixture server passed, checked by the project lead on 2026-12-05 (browser and operating system not recorded here). The suggestion line and "Use this date" are unchanged code, so only the data differ. The weekend and "later this week" edge cases and a cap on very large counts (for example "99 weeks from today") were reviewed and left as they are for now.
+
 ## Issue #49: tentative wishes are proposed with an uncertainty note
 
 December 4, 2026. Provider OpenRouter, model `openai/gpt-oss-20b`, temperature 0.2 (unchanged). All results below are live runs of synthetic notes through `evaluate_extraction.py`; raw responses stay local and uncommitted.
