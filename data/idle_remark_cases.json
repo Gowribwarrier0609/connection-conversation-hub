@@ -1,0 +1,159 @@
+{
+ "provenance": "AI-authored fictional guard notes for issue #55 (idle remarks by someone else). Labels drafted by Claude Code from the project lead's decision of 2026-12-05 (an idle remark naming a specific step is proposed as a tentative item) BEFORE any live run, and confirmed by the project lead on 2026-12-05 after reading them. Three notes expect a tentative item; four expect nothing. Not real conversations. Split 'guard' is not part of the 32-note evaluation set.",
+ "rules": [
+  "A future need or intention is an action, including tentative or mutual ones; record tentativeness in the uncertainty note.",
+  "A wish with nothing agreed is still proposed as an action, with the timing kept, the due date blank and an uncertainty note.",
+  "Past-tense completed actions produce nothing; a completed item the AI lists counts as an extra.",
+  "The AI due date is blank unless the note states a date or says today or tomorrow; suggested dates belong to issue #20.",
+  "When in doubt, propose the item with an uncertainty note; the user can untick it."
+ ],
+ "cases": [
+  {
+   "id": "g55-pos-case-study",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "idle_remark_cases.json",
+   "tags": [
+    "idle-remark"
+   ],
+   "text": "Priya mentioned that a short case-study write-up could be a good conversation starter, but we did not agree on anything.",
+   "expected": [
+    {
+     "meaning": "Consider writing a short case study",
+     "category": "next_action",
+     "keywords": [
+      "case"
+     ],
+     "due_date": null,
+     "time_window": "",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Priya",
+     "uncertainty_expected": true,
+     "uncertainty_reason": "Priya's passing remark; nothing agreed"
+    }
+   ],
+   "must_not": [],
+   "reason": "an idle remark by someone else that names a specific step, with nothing agreed, is proposed as a tentative item (#55)",
+   "label_status": "drafted by Claude Code for issue #55 before any run; confirmed by the project lead 2026-12-05"
+  },
+  {
+   "id": "g55-pos-summary",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "idle_remark_cases.json",
+   "tags": [
+    "idle-remark"
+   ],
+   "text": "Eli said a one-page summary of my project would be handy sometime, but neither of us committed to anything.",
+   "expected": [
+    {
+     "meaning": "Consider preparing a one-page project summary",
+     "category": "next_action",
+     "keywords": [
+      "summary"
+     ],
+     "due_date": null,
+     "time_window": "sometime",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Eli",
+     "uncertainty_expected": true,
+     "uncertainty_reason": "Eli's passing remark; nothing agreed"
+    }
+   ],
+   "must_not": [],
+   "reason": "an idle remark by someone else that names a specific step, with nothing agreed, is proposed as a tentative item (#55)",
+   "label_status": "drafted by Claude Code for issue #55 before any run; confirmed by the project lead 2026-12-05"
+  },
+  {
+   "id": "g55-pos-toolkit",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "idle_remark_cases.json",
+   "tags": [
+    "idle-remark"
+   ],
+   "text": "Maya said it might be useful someday if I looked at the open-source evaluation toolkit, but we did not agree on anything.",
+   "expected": [
+    {
+     "meaning": "Consider looking at the open-source evaluation toolkit",
+     "category": "next_action",
+     "keywords": [
+      "toolkit"
+     ],
+     "due_date": null,
+     "time_window": "someday",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Maya",
+     "uncertainty_expected": true,
+     "uncertainty_reason": "Maya's passing remark; nothing agreed"
+    }
+   ],
+   "must_not": [],
+   "reason": "an idle remark by someone else that names a specific step, with nothing agreed, is proposed as a tentative item (#55)",
+   "label_status": "drafted by Claude Code for issue #55 before any run; confirmed by the project lead 2026-12-05"
+  },
+  {
+   "id": "g55-neg-no-step",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "idle_remark_cases.json",
+   "tags": [
+    "idle-remark",
+    "no-item"
+   ],
+   "text": "Priya said the summer has been busy and that hiring feels slow this year. We did not agree on anything.",
+   "expected": [],
+   "must_not": [],
+   "reason": "no step is named",
+   "label_status": "drafted by Claude Code for issue #55 before any run; confirmed by the project lead 2026-12-05"
+  },
+  {
+   "id": "g55-neg-prediction",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "idle_remark_cases.json",
+   "tags": [
+    "idle-remark",
+    "no-item"
+   ],
+   "text": "Jordan said the team's roadmap might change next quarter, and nobody committed to anything.",
+   "expected": [],
+   "must_not": [],
+   "reason": "a prediction about someone else; no step for the user",
+   "label_status": "drafted by Claude Code for issue #55 before any run; confirmed by the project lead 2026-12-05"
+  },
+  {
+   "id": "g55-neg-declined",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "idle_remark_cases.json",
+   "tags": [
+    "idle-remark",
+    "no-item"
+   ],
+   "text": "Eli said a portfolio would not be useful for this role, so there is nothing to prepare.",
+   "expected": [],
+   "must_not": [],
+   "reason": "a step named and declined",
+   "label_status": "drafted by Claude Code for issue #55 before any run; confirmed by the project lead 2026-12-05"
+  },
+  {
+   "id": "g55-neg-their-plan",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "idle_remark_cases.json",
+   "tags": [
+    "idle-remark",
+    "no-item"
+   ],
+   "text": "Maya said she might attend the conference in March; nothing was agreed.",
+   "expected": [],
+   "must_not": [],
+   "reason": "the other person's own idle plan; no step for the user",
+   "label_status": "drafted by Claude Code for issue #55 before any run; confirmed by the project lead 2026-12-05"
+  }
+ ]
+}

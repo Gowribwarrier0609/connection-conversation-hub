@@ -23,7 +23,8 @@ class SuggestionTests(unittest.TestCase):
         self.old = app.DB
         app.DB = Path(self.temp.name) / "test.sqlite3"
         app.initialize()
-        self.cases = {c["id"]: c for c in fixture_server.load_suggestion_cases()}
+        # The 'with-actions' and Priya cases need seeded data and are covered by tests/test_suggestion_actions.py and tests/test_older_notes.py.
+        self.cases = {c["id"]: c for c in fixture_server.load_suggestion_cases() if c["contact_id"] == "maya" and not c["id"].startswith("with-actions")}
 
     def tearDown(self):
         app.DB = self.old
