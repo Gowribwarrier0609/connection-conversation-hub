@@ -23,7 +23,7 @@ module.exports = async function runUIContracts() {
     actions:[{id:1,text:'Send outline',company_id:'n',company_name:'Northstar',target_contact_id:'maya',target_name:'Maya',source_contact_name:'Maya',status:'open',due_date:null,evidence:'Agreed',source_note:'Agreed',source_date:'2026-11-02',actor:'user',time_window:'next month',uncertainty:'No exact day was agreed.'},
       {id:2,text:'Await query response',company_id:'c',company_name:'Cedar',target_contact_id:'samira',target_name:'Samira',source_contact_name:'Samira',status:'waiting',due_date:null,evidence:'Asked',source_note:'Asked',source_date:'2026-11-02'}]};
   let suggestionResolve, failStatus=false, confirmResult=true, failExtraction=false, failSave=false;
-  const captureRequests=[];const avoidRequests=[];
+  const captureRequests=[];const avoidRequests=[];const suggestBodies=[];
   const ratings=[];let failRating=false;
   let holdExtract=null,planFail=false,planReply={long:true,sections:['a','b'],seconds_limit:180};const planRequests=[];
   const dateRequests=[];const timers=[];let suggestDateReply=async()=>({suggestion:null});
@@ -33,7 +33,7 @@ module.exports = async function runUIContracts() {
     if(url.startsWith('/api/contact/')||url.startsWith('/api/company/')){const body=JSON.parse(options.body);peopleCalls.push({url,body});const out=await peopleReply(url,body);return out.__error?{ok:false,json:async()=>({error:out.__error})}:{ok:true,json:async()=>out};}
     if(url==='/api/suggest-date'){const body=JSON.parse(options.body);dateRequests.push(body);return {ok:true,json:async()=>await suggestDateReply(body)};}
     if(url.startsWith('/api/state'))return {ok:true,json:async()=>structuredClone(fixture)};
-    if(url==='/api/suggest')return await new Promise(resolve=>suggestionResolve=resolve);
+    if(url==='/api/suggest'){suggestBodies.push(JSON.parse(options.body));return await new Promise(resolve=>suggestionResolve=resolve);}
     if(url==='/api/action-status'){
       if(failStatus)return {ok:false,json:async()=>({error:'Synthetic save failure'})};
       const body=JSON.parse(options.body);
@@ -133,6 +133,19 @@ module.exports = async function runUIContracts() {
   get('avoid-input').value='boom';await get('avoid-add').fire('click');assert.match(textOf(get('avoid-status')),/Synthetic topic failure/);assert.match(get('avoid-status').className,/error-text/);
   passed.push('topics not to raise can be added, listed per contact, de-duplicated and removed; suggestions say what was avoided and when a question was left out');
   assert.ok(fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8').includes('Topics not to raise with this contact'));
+  // Issue #6, part D: optional conversation purpose.
+  const pageHtml=fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8');
+  for(const label of ['No specific purpose','Get to know them','Follow up on something we discussed','Ask about a role or application'])assert.ok(pageHtml.includes('>'+label+'</option>'),label);
+  assert.equal((pageHtml.match(/<option value="(get_to_know|follow_up|role)"/g)||[]).length,3);
+  get('purpose').value='';suggestBodies.length=0;
+  shown=await runSuggest(detailSources,oneQuestion,[]);assert.ok(!('purpose' in suggestBodies[0]),'no purpose is sent by default');assert.doesNotMatch(shown,/Purpose:/);
+  get('purpose').value='follow_up';
+  shown=await runSuggest(detailSources,[],['No saved conversation to follow up on.'],{purpose:'follow_up',purpose_label:'Follow up on something we discussed'});
+  assert.equal(suggestBodies.at(-1).purpose,'follow_up');assert.match(shown,/Purpose: Follow up on something we discussed\./);assert.match(shown,/No saved conversation to follow up on\./);assert.match(shown,/Not enough saved context/);
+  get('purpose').value='role';
+  shown=await runSuggest(detailSources,oneQuestion,[],{purpose:'role',purpose_label:'Ask about a role or application',avoided_topics:['the reorg']});
+  assert.equal(suggestBodies.at(-1).purpose,'role');assert.match(shown,/Purpose: Ask about a role or application\./);assert.match(shown,/Avoiding 1 topic/);
+  get('purpose').value='';passed.push('the optional purpose is sent only when chosen and shown above the questions, with the follow-up notice');
   {
   const boxHtml=fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8');
   for(const needed of ['this list is sent to the AI provider with the request','The model is told not to raise these topics',"any question that still uses a topic's words is left out",'placeholder="For example: the reorg"','Use the word your notes use'])assert.ok(boxHtml.includes(needed),needed);

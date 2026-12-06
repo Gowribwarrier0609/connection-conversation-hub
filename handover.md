@@ -7,7 +7,7 @@ The current project is a local single-user feasibility prototype of Connection a
 - Pasted, dated notes; manual capture without AI; AI extraction (OpenRouter) of next actions, waiting threads, and completed context.
 - Review/edit/select before tracker approval; explicit new-contact consent; independent source/target associations; duplicate checks; saved pending reviews.
 - Company/contact/status/text filters; task status changes; rule-based deadline, priority, and stale-interaction indicators.
-- Conversation questions with rationales and source evidence, using selected contact/company records, the six newest conversation notes, and up to three relevant older notes (shown with the reason they were added).
+- Conversation questions (optionally for a chosen purpose) with rationales and source evidence, using selected contact/company records, the six newest conversation notes, and up to three relevant older notes (shown with the reason they were added).
 
 ## Verification and limits
 

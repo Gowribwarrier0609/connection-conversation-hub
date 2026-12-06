@@ -182,7 +182,7 @@ def finish_suggestions(result, sources, reference_date, avoid_topics):
             "seconds": 0, "attempts": 1, "response_mode": "fixture"}
 
 
-def fixture_suggestions(sources, reference_date, avoid_topics=()):
+def fixture_suggestions(sources, reference_date, avoid_topics=(), purpose=None):
     """Stand-in suggestions for Maya: the 'with-actions' reply when the seeded actions are among the sources, else the
     'with-history' reply if notes were supplied, otherwise 'without-history'."""
     ids = [s["id"] for s in sources]
@@ -190,6 +190,13 @@ def fixture_suggestions(sources, reference_date, avoid_topics=()):
         raise app.Problem("The fixture server only has suggestions for Maya Chen (and Priya Nair with --with-long-history, Noor Haddad with --with-avoid-topic). Select Maya.", 400)
     cases = {c["id"]: c for c in load_suggestion_cases()}
     result = None
+    if purpose:
+        # Issue #6, part D: one stand-in reply per purpose, with and without notes, for Maya only.
+        if ids[0] != "contact:maya":
+            raise app.Problem("The fixture server has purpose replies only for Maya Chen. Select Maya.", 400)
+        has_notes = any(i.startswith("note:") for i in ids)
+        key = {"get_to_know": "purpose-get-to-know", "follow_up": "purpose-follow-up", "role": "purpose-role"}[purpose] + ("" if has_notes else "-history-off")
+        return finish_suggestions(copy.deepcopy(cases[key]["fixture_response"]), sources, reference_date, avoid_topics)
     if ids[0] == "contact:noor":
         # Issue #6, part C: with notes, the reply of a model that ignores the do-not-raise rule; without notes, details only.
         key = "avoid-ignoring" if any(i.startswith("note:") for i in ids) else "avoid-details-only"
@@ -217,10 +224,10 @@ def fixture_suggestions(sources, reference_date, avoid_topics=()):
     return finish_suggestions(result, sources, reference_date, avoid_topics)
 
 
-def fixture_llm(kind, sources, reference_date, avoid_topics=()):
+def fixture_llm(kind, sources, reference_date, avoid_topics=(), purpose=None):
     """Drop-in replacement for app.call_llm that never touches the network."""
     if kind == "suggest":
-        return fixture_suggestions(sources, reference_date, avoid_topics)
+        return fixture_suggestions(sources, reference_date, avoid_topics, purpose)
     note = next(s for s in sources if s["id"] == "input")
     if LONG_NOTES:
         reply = long_note_reply(note["text"], sources, reference_date)

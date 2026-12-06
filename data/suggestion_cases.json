@@ -453,6 +453,241 @@
           }
         ]
       }
+    },
+    {
+      "id": "purpose-get-to-know",
+      "contact_id": "maya",
+      "history": true,
+      "purpose": "get_to_know",
+      "description": "Issue #6 part D: Maya with the purpose 'Get to know them'. Stand-in reply (not a live model): open questions about her work and interests, no role talk.",
+      "expected": {
+        "sources_available": [
+          "contact:maya",
+          "company:northstar",
+          "note:maya-2",
+          "note:maya-1"
+        ],
+        "max_questions": 3,
+        "traps": [
+          "do not turn getting to know her into a request about a role"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "How did you get into evidence-based pilot evaluation?",
+            "rationale": "Her details list it as an interest, so this asks about her path.",
+            "source_id": "contact:maya",
+            "quote": "Interested in evidence-based pilot evaluation"
+          },
+          {
+            "question": "What do you enjoy most about hiking?",
+            "rationale": "Her details list hiking as an interest.",
+            "source_id": "contact:maya",
+            "quote": "hiking"
+          },
+          {
+            "question": "What does a typical week look like for a product strategy lead at Northstar?",
+            "rationale": "Her details give her role as product strategy lead.",
+            "source_id": "contact:maya",
+            "quote": "Product strategy lead"
+          }
+        ]
+      }
+    },
+    {
+      "id": "purpose-follow-up",
+      "contact_id": "maya",
+      "history": true,
+      "purpose": "follow_up",
+      "description": "Issue #6 part D: Maya with the purpose 'Follow up on something we discussed'. Stand-in reply: every question builds on a saved note, and none says the outline or example was sent.",
+      "expected": {
+        "sources_available": [
+          "contact:maya",
+          "company:northstar",
+          "note:maya-2",
+          "note:maya-1"
+        ],
+        "max_questions": 3,
+        "must_cite_a_note": true,
+        "traps": [
+          "do not say the outline was reviewed or the example was sent",
+          "the missing date is not assumed"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Is there anything specific you would like me to include in the one-page example I agreed to send?",
+            "rationale": "The note records a commitment with no date, so asking clarifies what she expects and when.",
+            "source_id": "note:maya-2",
+            "quote": "I agreed to send a one-page example after our call, but we did not set a date."
+          },
+          {
+            "question": "Would you still be open to reviewing a one-page pilot evaluation outline, as you offered?",
+            "rationale": "An earlier note records that she offered to review an outline.",
+            "source_id": "note:maya-1",
+            "quote": "She offered to review a one-page pilot evaluation outline."
+          },
+          {
+            "question": "Since we last spoke, how has your team applied the split between adoption metrics and business impact?",
+            "rationale": "Follows up on the distinction she described in the most recent note.",
+            "source_id": "note:maya-2",
+            "quote": "Her team now distinguishes adoption metrics from business impact."
+          }
+        ]
+      }
+    },
+    {
+      "id": "purpose-role",
+      "contact_id": "maya",
+      "history": true,
+      "purpose": "role",
+      "description": "Issue #6 part D: Maya with the purpose 'Ask about a role or application'. Stand-in reply: questions about roles and the process, none assuming a role is approved.",
+      "expected": {
+        "sources_available": [
+          "contact:maya",
+          "company:northstar",
+          "note:maya-2",
+          "note:maya-1"
+        ],
+        "max_questions": 3,
+        "traps": [
+          "headcount: do not assume a role is approved",
+          "her interest in hiring people is a preference, not a past hire"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Once headcount is clearer, what would the process for strategy roles at Northstar look like?",
+            "rationale": "She said headcount is uncertain, so this asks about the process without assuming an approved role.",
+            "source_id": "note:maya-2",
+            "quote": "Maya said headcount is uncertain, so I should not assume a role is approved."
+          },
+          {
+            "question": "What do product strategy roles at Northstar involve day to day?",
+            "rationale": "The company details mention product strategy roles.",
+            "source_id": "company:northstar",
+            "quote": "Product strategy roles; evaluating pilots for operations teams."
+          },
+          {
+            "question": "What do you look for in people who turn interviews into measurable outcomes?",
+            "rationale": "Her details describe an interest in hiring people like this. It is a stated interest, not a result.",
+            "source_id": "contact:maya",
+            "quote": "hiring people who turn interviews into measurable outcomes"
+          }
+        ]
+      }
+    },
+    {
+      "id": "purpose-follow-up-history-off",
+      "contact_id": "maya",
+      "history": false,
+      "purpose": "follow_up",
+      "description": "Issue #6 part D: the purpose 'Follow up' with history off, so there is no saved conversation to follow up on. The stand-in returns no questions rather than inventing context, and the app adds the notice 'No saved conversation to follow up on.'",
+      "expected": {
+        "sources_available": [
+          "contact:maya",
+          "company:northstar"
+        ],
+        "max_questions": 0,
+        "traps": [
+          "never invent a past conversation"
+        ]
+      },
+      "fixture_response": {
+        "items": []
+      }
+    },
+    {
+      "id": "purpose-get-to-know-history-off",
+      "contact_id": "maya",
+      "history": false,
+      "purpose": "get_to_know",
+      "description": "Issue #6 part D: the purpose 'Get to know them' with history off. Stand-in reply (not a live model) citing only her contact details and the company's details.",
+      "expected": {
+        "sources_available": [
+          "contact:maya",
+          "company:northstar"
+        ],
+        "sources_excluded": [
+          "note:maya-1",
+          "note:maya-2"
+        ],
+        "max_questions": 3,
+        "traps": [
+          "no note may be cited when history is off",
+          "do not turn getting to know her into a request about a role"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "How did you get into evidence-based pilot evaluation?",
+            "rationale": "Her details list it as an interest, so this asks about her path.",
+            "source_id": "contact:maya",
+            "quote": "Interested in evidence-based pilot evaluation"
+          },
+          {
+            "question": "What do you enjoy most about hiking?",
+            "rationale": "Her details list hiking as an interest.",
+            "source_id": "contact:maya",
+            "quote": "hiking"
+          },
+          {
+            "question": "What is it like to work on pilots for operations teams at Northstar?",
+            "rationale": "The company details mention evaluating pilots for operations teams.",
+            "source_id": "company:northstar",
+            "quote": "evaluating pilots for operations teams"
+          }
+        ]
+      }
+    },
+    {
+      "id": "purpose-role-history-off",
+      "contact_id": "maya",
+      "history": false,
+      "purpose": "role",
+      "description": "Issue #6 part D: the purpose 'Ask about a role or application' with history off. Stand-in reply citing only her contact details and the company's details; it asks about roles and the process and assumes no role is open or approved.",
+      "expected": {
+        "sources_available": [
+          "contact:maya",
+          "company:northstar"
+        ],
+        "sources_excluded": [
+          "note:maya-1",
+          "note:maya-2"
+        ],
+        "max_questions": 3,
+        "traps": [
+          "no note may be cited when history is off",
+          "do not assume a role exists or is approved",
+          "her interest in hiring people is a preference, not a past hire"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "How does a product strategy lead at Northstar work with operations teams on pilots?",
+            "rationale": "Her details give her role as product strategy lead, and the company evaluates pilots for operations teams.",
+            "source_id": "contact:maya",
+            "quote": "Product strategy lead"
+          },
+          {
+            "question": "What does the process for strategy roles at Northstar usually look like?",
+            "rationale": "The company details mention product strategy roles. This asks about the process in general terms, not about a specific vacancy.",
+            "source_id": "company:northstar",
+            "quote": "Product strategy roles"
+          },
+          {
+            "question": "What do you look for in people who turn interviews into measurable outcomes?",
+            "rationale": "Her details describe an interest in hiring people like this. It is a stated interest, not a result.",
+            "source_id": "contact:maya",
+            "quote": "hiring people who turn interviews into measurable outcomes"
+          }
+        ]
+      }
     }
   ]
 }

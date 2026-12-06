@@ -99,6 +99,17 @@ def main():
             assert len(call('/api/state')[1]['actions'])==2
             assert call('/api/avoid-topic/remove',{'id':added['id']})[0]==200 and call('/api/state')[1]['avoid_topics']==[]
             checks.append('do-not-raise topic stored, passed to suggestions as data, listed in state and removed over HTTP')
+            # Issue #6 part D: an optional purpose from a fixed list, passed as data; anything else is rejected.
+            with patch.object(app,'call_llm') as provider:
+                assert call('/api/suggest',{'contact_id':'maya','purpose':'sales'})[0]==400
+                provider.assert_not_called()
+            with patch.object(app,'call_llm',return_value={'items':[],'warnings':[],'mode':'test fixture'}) as provider:
+                code,purposeful=call('/api/suggest',{'contact_id':'maya','history':False,'purpose':'follow_up'})
+            assert code==200 and provider.call_args.kwargs=={'purpose':'follow_up'}
+            assert purposeful['purpose_label']=='Follow up on something we discussed'
+            assert purposeful['warnings']==['No saved conversation to follow up on.']
+            assert len(call('/api/state')[1]['actions'])==2
+            checks.append('optional conversation purpose accepted from a fixed list, rejected otherwise, and follow-up without history says so')
             # Issue #18: feedback is committed with approval, not exposed in state.
             with app.connect() as db:
                 feedback_rows = db.execute('SELECT disposition FROM review_feedback ORDER BY id').fetchall()
