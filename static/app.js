@@ -191,6 +191,80 @@ function openNote(note) {
         : "Saved note opened. No actions were created. Saving unchanged text reuses this note.");
 }
 
+// Topics the user never wants raised with this contact (typed by the user only; kept in the local database).
+// The result of the last add or remove is shown beside the box (the page-top status line is out of sight down here).
+let avoidMessage = null;
+
+function showAvoidMessage(contactId, text, error = false) {
+    avoidMessage = {contactId, text, error};
+    paintAvoidMessage(contactId);
+}
+
+function paintAvoidMessage(contactId) {
+    const m = avoidMessage && avoidMessage.contactId === contactId ? avoidMessage : null;
+    $("avoid-status").textContent = m ? m.text : "";
+    $("avoid-status").className = m && m.error ? "small error-text" : "small";
+}
+
+function renderAvoidTopics(c) {
+    paintAvoidMessage(c.id);
+    const topics = (state.avoid_topics || []).filter(t => t.contact_id === c.id);
+    $("avoid-list").replaceChildren();
+    if (!topics.length)
+        $("avoid-list").append(node("span", `No topics marked for ${c.name}.`, "small muted"));
+    for (const t of topics) {
+        const chip = node("span", undefined, "avoid-topic"),
+            remove = node("button", "Remove", "secondary");
+        remove.type = "button";
+        remove.setAttribute("aria-label", `Remove the topic ${t.topic}`);
+        remove.addEventListener(
+            "click",
+            () => busy(remove, async () => {
+                try {
+                    await api("/api/avoid-topic/remove", {id: t.id});
+                    await refresh();
+                }
+                catch (e) {
+                    showAvoidMessage(c.id, e.message, true);
+                    throw e;
+                }
+                showAvoidMessage(c.id, `Removed "${t.topic}". Suggestions may raise it again.`);
+                status("Topic removed. Suggestions may raise it again.");
+            })
+        );
+        chip.append(node("span", t.topic), remove);
+        $("avoid-list").append(chip);
+    }
+}
+
+$("avoid-add").addEventListener(
+    "click",
+    () => busy($("avoid-add"), async () => {
+        const topic = $("avoid-input").value.trim(),
+            contactId = $("contact").value;
+        if (!topic) {
+            showAvoidMessage(contactId, "Type a topic first.", true);
+            status("Type a topic first.", true);
+            return;
+        }
+        let result;
+        try {
+            result = await api("/api/avoid-topic", {contact_id: contactId, topic});
+            $("avoid-input").value = "";
+            await refresh();
+        }
+        catch (e) {
+            showAvoidMessage(contactId, e.message, true);
+            throw e;
+        }
+        const text = result.added
+            ? `Added "${topic}". The AI provider will be told not to raise it, and any question that still uses its words is left out.`
+            : `"${result.topic}" is already on the list.`;
+        showAvoidMessage(contactId, text);
+        status(text);
+    })
+);
+
 // Refresh contact context and invalidate outstanding topic suggestions.
 
 function context() {
@@ -204,6 +278,7 @@ function context() {
         node("div", c.role, "small"),
         node("div", c.context, "small muted")
     );
+    renderAvoidTopics(c);
     $("history").replaceChildren();
     for (const n of state.notes.filter(x => x.contact_id === c.id)) {
         const item = node("div", undefined, "history-note");
@@ -742,6 +817,7 @@ function renderReview() {
                     {
                         draft_id: draft.id,
                         items,
+                        review_items: reviewRows,
                         allow_duplicate: $("allow-duplicate").checked
                     }
                 );
@@ -889,6 +965,9 @@ $("save-note").addEventListener(
     })
 );
 
+// Question kinds (issue #6, part E): the label is the model's own claim, shown as a small tag; replies without one show no tag.
+const KIND_LABELS = {follow_up: "Follow up", clarify: "Clarify", perspective: "Their view", next_step: "Next step"};
+
 // Readable name for a retrieved source (contact:<id>, company:<id>, note:<id>, action:<id>).
 const SOURCE_KINDS = {contact: "Contact details", company: "Company details", note: "Conversation note"};
 const ACTION_STATUS_LABELS = {waiting: "Waiting for response", open: "To do"};
@@ -907,9 +986,11 @@ $("suggest").addEventListener(
             const contactId = $("contact").value,
                 history = $("use-history").checked,
                 generation = ++requestGeneration;
+            const purpose = $("purpose").value;
             const result = await api("/api/suggest", {
                 contact_id: contactId,
-                history
+                history,
+                ...(purpose ? {purpose} : {})
             });
             if (generation !== requestGeneration || contactId !== $("contact").value) {
                 status("Contact/context changed while generating. Previous results were not displayed.");
@@ -924,6 +1005,10 @@ $("suggest").addEventListener(
                 `${result.model} · ${result.seconds}s · ${history ? "With history" : "Without history"} · ${result.attempts || 1} attempt(s)`,
                 "small muted"
             ));
+            if (result.purpose_label)
+                container.append(node("p", `Purpose: ${result.purpose_label}.`, "small muted"));
+            if ((result.avoided_topics || []).length)
+                container.append(node("p", `Avoiding ${result.avoided_topics.length} topic${result.avoided_topics.length === 1 ? "" : "s"} you marked do not raise: ${result.avoided_topics.join(", ")}.`, "small muted"));
             if (!hasNotes)
                 container.append(node("p", history
                     ? (actionCount
@@ -939,12 +1024,41 @@ $("suggest").addEventListener(
                     source = result.sources.find(s => s.id === item.source_id) || {id: item.source_id},
                     sourceLink = node("a", sourceLabel(source), "source");
                 sourceLink.href = "#evidence-" + item.source_id;
+                if (KIND_LABELS[item.kind])
+                    card.append(node("span", KIND_LABELS[item.kind], "kind-tag"));
                 card.append(
                     node("h4", item.question),
                     node("p", item.rationale, "small muted"),
                     sourceLink,
                     node("blockquote", item.quote)
                 );
+                // Ratings are optional, local feedback, independent of generation and actions.
+                if (item.feedback_id) {
+                    const ratingRow = node("div", undefined, "button-row");
+                    const ratingStatus = node("span", "Optional: was this question useful?", "small muted");
+                    ratingStatus.setAttribute("role", "status");
+                    const useful = node("button", "Useful", "secondary");
+                    const notUseful = node("button", "Not useful", "secondary");
+                    for (const [button, rating] of [[useful, "useful"], [notUseful, "not_useful"]]) {
+                        button.type = "button";
+                        button.setAttribute("aria-pressed", "false");
+                        button.addEventListener("click", async () => {
+                            useful.disabled = notUseful.disabled = true;
+                            try {
+                                await api("/api/topic-feedback", {feedback_id: item.feedback_id, rating});
+                                useful.setAttribute("aria-pressed", String(rating === "useful"));
+                                notUseful.setAttribute("aria-pressed", String(rating === "not_useful"));
+                                ratingStatus.textContent = `Saved locally: ${rating === "useful" ? "Useful" : "Not useful"}. You can change your rating.`;
+                            } catch (error) {
+                                ratingStatus.textContent = `Rating was not saved. ${error.message}`;
+                            } finally {
+                                useful.disabled = notUseful.disabled = false;
+                            }
+                        });
+                    }
+                    ratingRow.append(useful, notUseful, ratingStatus);
+                    card.append(ratingRow);
+                }
                 container.append(card);
             }
             const evidence = node("details");

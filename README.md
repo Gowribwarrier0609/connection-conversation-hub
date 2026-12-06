@@ -18,7 +18,15 @@ selected items are saved to the tracker when you approve.
 
 **Company reminders** explains why a company is highlighted. Set **Show upcoming deadlines within (days)** for application deadlines at companies with no saved conversation, and **Show companies with no conversation for more than (days)** for gaps since the latest saved conversation. Choose 1–365 days and click **Apply reminder settings**. Defaults are 14 and 30 days; these page settings are not saved to the database. Priority 1 companies with no saved conversation are also highlighted. These are reminders about recorded activity, not relationship ratings or notifications. Click a company name to filter its approved actions.
 
-AI proposes and you decide: nothing becomes a tracker record until you approve it. AI features send relevant request context to the configured AI provider. The app does not send messages.
+AI proposes and you decide: nothing becomes a tracker record until you approve it. AI features send relevant request context to the configured AI provider. Topics you mark as "do not raise" for a contact are stored in your local database and are also sent to the AI provider with every suggestion request for that contact; the model is told not to raise them, and any question that still uses a topic's words is left out. The app does not send messages.
+
+## Local feedback
+
+When you approve a review, the app records the original proposals, your edits,
+exclusions and manual additions locally. Topic questions offer optional **Useful**
+and **Not useful** ratings. Feedback does not change generation or approval.
+See [local feedback](docs/local-feedback.md) for storage details and the
+synthetic-only structural export command; original wording is never exported.
 
 ## Run locally
 

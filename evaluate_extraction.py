@@ -260,7 +260,7 @@ def run_live(cases, port, runs, pause):
             if status == 200:
                 request("/api/discard", {"draft_id": result["draft_id"]}, token)
                 entry = {"items": result["items"], "model": result.get("model"), "response_mode": result.get("response_mode"),
-                         "diagnostics": diagnostics, "latency_s": latency}
+                         "diagnostics": diagnostics, "latency_s": latency, "filtered_completed": result.get("filtered_completed", 0)}
                 if result.get("sections"):  # a long note extracted section by section (issue #21): keep what happened to each section
                     entry.update(sections=result["sections"], complete=result.get("complete"), warnings=result.get("warnings"))
                     ok = sum(s.get("status") == "ok" for s in result["sections"])
@@ -274,6 +274,8 @@ def run_live(cases, port, runs, pause):
                 continue
             print(f"{case['id']}: {status}", flush=True)
             time.sleep(pause)
+    removed = sum(run.get("filtered_completed", 0) for runs in recorded.values() for run in runs)
+    print(f"Completed items removed by the new-extraction filter across all runs: {removed}", flush=True)
     return recorded, state.get("model")
 
 

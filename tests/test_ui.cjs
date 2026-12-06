@@ -23,15 +23,17 @@ module.exports = async function runUIContracts() {
     actions:[{id:1,text:'Send outline',company_id:'n',company_name:'Northstar',target_contact_id:'maya',target_name:'Maya',source_contact_name:'Maya',status:'open',due_date:null,evidence:'Agreed',source_note:'Agreed',source_date:'2026-11-02',actor:'user',time_window:'next month',uncertainty:'No exact day was agreed.'},
       {id:2,text:'Await query response',company_id:'c',company_name:'Cedar',target_contact_id:'samira',target_name:'Samira',source_contact_name:'Samira',status:'waiting',due_date:null,evidence:'Asked',source_note:'Asked',source_date:'2026-11-02'}]};
   let suggestionResolve, failStatus=false, confirmResult=true, failExtraction=false, failSave=false;
-  const captureRequests=[];
+  const captureRequests=[];const avoidRequests=[];const suggestBodies=[];
+  const ratings=[];let failRating=false;
   let holdExtract=null,planFail=false,planReply={long:true,sections:['a','b'],seconds_limit:180};const planRequests=[];
   const dateRequests=[];const timers=[];let suggestDateReply=async()=>({suggestion:null});
   const peopleCalls=[];let peopleReply=async()=>({});
   const fetch=async(url,options)=>{
+    if(url==='/api/topic-feedback'){if(failRating)return {ok:false,json:async()=>({error:'Synthetic rating failure'})};ratings.push(JSON.parse(options.body));return {ok:true,json:async()=>({saved:true})};}
     if(url.startsWith('/api/contact/')||url.startsWith('/api/company/')){const body=JSON.parse(options.body);peopleCalls.push({url,body});const out=await peopleReply(url,body);return out.__error?{ok:false,json:async()=>({error:out.__error})}:{ok:true,json:async()=>out};}
     if(url==='/api/suggest-date'){const body=JSON.parse(options.body);dateRequests.push(body);return {ok:true,json:async()=>await suggestDateReply(body)};}
     if(url.startsWith('/api/state'))return {ok:true,json:async()=>structuredClone(fixture)};
-    if(url==='/api/suggest')return await new Promise(resolve=>suggestionResolve=resolve);
+    if(url==='/api/suggest'){suggestBodies.push(JSON.parse(options.body));return await new Promise(resolve=>suggestionResolve=resolve);}
     if(url==='/api/action-status'){
       if(failStatus)return {ok:false,json:async()=>({error:'Synthetic save failure'})};
       const body=JSON.parse(options.body);
@@ -60,6 +62,19 @@ module.exports = async function runUIContracts() {
       fixture.pending_drafts=[structuredClone(draft)];
       return {ok:true,json:async()=>({draft})};
     }
+    if(url==='/api/avoid-topic'){
+      const body=JSON.parse(options.body);avoidRequests.push({url,body});
+      if(body.topic==='boom')return {ok:false,json:async()=>({error:'Synthetic topic failure'})};
+      fixture.avoid_topics=fixture.avoid_topics||[];
+      const known=fixture.avoid_topics.find(x=>x.contact_id===body.contact_id&&x.topic.toLowerCase()===body.topic.toLowerCase());
+      if(!known)fixture.avoid_topics.push({id:50+fixture.avoid_topics.length,contact_id:body.contact_id,topic:body.topic});
+      return {ok:true,json:async()=>({id:1,topic:known?known.topic:body.topic,added:!known})};
+    }
+    if(url==='/api/avoid-topic/remove'){
+      const body=JSON.parse(options.body);avoidRequests.push({url,body});
+      fixture.avoid_topics=fixture.avoid_topics.filter(x=>x.id!==body.id);
+      return {ok:true,json:async()=>({removed:true})};
+    }
     if(url==='/api/note-plan'){planRequests.push(JSON.parse(options.body));if(planFail)return {ok:false,json:async()=>({error:'Synthetic plan failure'})};return {ok:true,json:async()=>planReply};}
     throw Error('Unexpected mocked request '+url);
   };
@@ -82,7 +97,7 @@ module.exports = async function runUIContracts() {
   get('contact').value='maya';await get('contact').fire('change');
   suggestionResolve({ok:true,json:async()=>({items:[{question:'Old Samira question?',rationale:'Old context',source_id:'contact:samira',quote:'Samira context'}],sources:[],model:'fixture',seconds:0,attempts:1})});
   await pending;assert.match(get('status').textContent,/Previous results were not displayed/);passed.push('stale async results suppressed');
-  const runSuggest=async(sources,items,warnings)=>{const click=get('suggest').fire('click');await new Promise(resolve=>setImmediate(resolve));suggestionResolve({ok:true,json:async()=>({items,warnings,sources,model:'fixture',seconds:0,attempts:1})});await click;return textOf(get('suggestions'));};
+  const runSuggest=async(sources,items,warnings,extra={})=>{const click=get('suggest').fire('click');await new Promise(resolve=>setImmediate(resolve));suggestionResolve({ok:true,json:async()=>({items,warnings,sources,model:'fixture',seconds:0,attempts:1,...extra})});await click;return textOf(get('suggestions'));};
   const detailSources=[{id:'contact:maya',text:'Maya; Lead; Maya context'},{id:'company:n',text:'Northstar; context'}];
   const oneQuestion=[{question:'What does evidence-based pilot evaluation look like for your team?',rationale:'Her details list it as an interest.',source_id:'contact:maya',quote:'Maya context'}];
   get('contact').value='maya';await get('contact').fire('change');
@@ -100,6 +115,53 @@ module.exports = async function runUIContracts() {
   shown=await runSuggest(olderSources,[{question:'Would now be a good time for the introduction?',rationale:'An older note records the offer.',source_id:'note:p-2',quote:'she would introduce me to her analytics lead after the summer'}],[]);
   assert.ok(shown.includes('Why this older note was included: Source of your waiting action: "Wait for Priya to introduce me to her analytics lead"'));
   assert.equal(shown.split('Why this older note was included').length-1,1);passed.push('an older note shows why it was included and recent notes show no reason');
+  // Issue #6, part C: topics not to raise.
+  get('contact').value='maya';await get('contact').fire('change');
+  assert.match(textOf(get('avoid-list')),/No topics marked for Maya\./);
+  get('avoid-input').value='   ';await get('avoid-add').fire('click');assert.equal(avoidRequests.length,0);assert.match(get('status').textContent,/Type a topic first\./);assert.match(textOf(get('avoid-status')),/Type a topic first\./);assert.match(get('avoid-status').className,/error-text/);
+  get('avoid-input').value='the reorg';await get('avoid-add').fire('click');
+  assert.deepEqual(avoidRequests[0],{url:'/api/avoid-topic',body:{contact_id:'maya',topic:'the reorg'}});
+  assert.equal(get('avoid-input').value,'');assert.match(textOf(get('avoid-status')),/Added "the reorg"\. The AI provider will be told not to raise it, and any question that still uses its words is left out\./);assert.doesNotMatch(get('avoid-status').className,/error-text/);assert.match(textOf(get('avoid-list')),/the reorg/);assert.match(textOf(get('avoid-list')),/Remove/);
+  get('avoid-input').value='The Reorg';await get('avoid-add').fire('click');assert.match(get('status').textContent,/already on the list/);assert.match(textOf(get('avoid-status')),/"the reorg" is already on the list\./);assert.equal(fixture.avoid_topics.length,1);
+  get('contact').value='samira';await get('contact').fire('change');assert.equal(get('avoid-status').textContent,'','the message belongs to the contact it was about');assert.match(textOf(get('avoid-list')),/No topics marked for Samira\./);assert.doesNotMatch(textOf(get('avoid-list')),/the reorg/);
+  get('contact').value='maya';await get('contact').fire('change');
+  shown=await runSuggest(detailSources,oneQuestion,['1 question was left out because it mentions a topic you marked do not raise: the reorg.'],{avoided_topics:['the reorg']});
+  assert.match(shown,/Avoiding 1 topic you marked do not raise: the reorg\./);assert.match(shown,/1 question was left out because it mentions a topic you marked do not raise: the reorg\./);
+  shown=await runSuggest(detailSources,oneQuestion,[],{avoided_topics:[]});assert.doesNotMatch(shown,/Avoiding/);
+  const removeButton=get('avoid-list').children[0].children[1];await removeButton.fire('click');
+  assert.deepEqual(avoidRequests.at(-1).body,{id:50});assert.match(textOf(get('avoid-list')),/No topics marked for Maya\./);assert.match(textOf(get('avoid-status')),/Removed "the reorg"\./);
+  get('avoid-input').value='boom';await get('avoid-add').fire('click');assert.match(textOf(get('avoid-status')),/Synthetic topic failure/);assert.match(get('avoid-status').className,/error-text/);
+  passed.push('topics not to raise can be added, listed per contact, de-duplicated and removed; suggestions say what was avoided and when a question was left out');
+  assert.ok(fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8').includes('Topics not to raise with this contact'));
+  // Issue #6, part D: optional conversation purpose.
+  const pageHtml=fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8');
+  for(const label of ['No specific purpose','Get to know them','Follow up on something we discussed','Ask about a role or application'])assert.ok(pageHtml.includes('>'+label+'</option>'),label);
+  assert.equal((pageHtml.match(/<option value="(get_to_know|follow_up|role)"/g)||[]).length,3);
+  get('purpose').value='';suggestBodies.length=0;
+  shown=await runSuggest(detailSources,oneQuestion,[]);assert.ok(!('purpose' in suggestBodies[0]),'no purpose is sent by default');assert.doesNotMatch(shown,/Purpose:/);
+  get('purpose').value='follow_up';
+  shown=await runSuggest(detailSources,[],['No saved conversation to follow up on.'],{purpose:'follow_up',purpose_label:'Follow up on something we discussed'});
+  assert.equal(suggestBodies.at(-1).purpose,'follow_up');assert.match(shown,/Purpose: Follow up on something we discussed\./);assert.match(shown,/No saved conversation to follow up on\./);assert.match(shown,/Not enough saved context/);
+  get('purpose').value='role';
+  shown=await runSuggest(detailSources,oneQuestion,[],{purpose:'role',purpose_label:'Ask about a role or application',avoided_topics:['the reorg']});
+  assert.equal(suggestBodies.at(-1).purpose,'role');assert.match(shown,/Purpose: Ask about a role or application\./);assert.match(shown,/Avoiding 1 topic/);
+  get('purpose').value='';passed.push('the optional purpose is sent only when chosen and shown above the questions, with the follow-up notice');
+  // Issue #6, part E: question kinds and the same-kind note.
+  const kindQuestions=[{question:'Q one?',kind:'follow_up',rationale:'R.',source_id:'contact:maya',quote:'Maya context'},{question:'Q two?',kind:'clarify',rationale:'R.',source_id:'contact:maya',quote:'Maya context'},{question:'Q three?',kind:'perspective',rationale:'R.',source_id:'contact:maya',quote:'Maya context'},{question:'Q four?',kind:'next_step',rationale:'R.',source_id:'contact:maya',quote:'Maya context'}];
+  shown=await runSuggest(detailSources,kindQuestions,[]);
+  for(const label of ['Follow up','Clarify','Their view','Next step'])assert.ok(shown.includes(label),label);
+  shown=await runSuggest(detailSources,[{...kindQuestions[0],kind:undefined},{...kindQuestions[1],kind:'unknown_kind'}],[]);
+  assert.doesNotMatch(shown,/Follow up|Clarify|Their view|Next step/);
+  shown=await runSuggest(detailSources,oneQuestion,[]);assert.doesNotMatch(shown,/Follow up|Clarify|Their view|Next step/,'an older reply without kinds shows no tag');
+  shown=await runSuggest(detailSources,kindQuestions.slice(0,1).concat(kindQuestions.slice(0,1),kindQuestions.slice(0,1)),['All three questions are the same kind (follow up). Check whether another angle is worth asking.']);
+  assert.match(shown,/All three questions are the same kind \(follow up\)\. Check whether another angle is worth asking\./);
+  passed.push('question kinds show as small tags (unknown or missing kinds show none) and the same-kind note is displayed');
+  {
+  const boxHtml=fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8');
+  for(const needed of ['this list is sent to the AI provider with the request','The model is told not to raise these topics',"any question that still uses a topic's words is left out",'placeholder="For example: the reorg"','Use the word your notes use'])assert.ok(boxHtml.includes(needed),needed);
+  for(const gone of ['kept on this computer','will not raise','a sensitive project'])assert.ok(!boxHtml.includes(gone),gone);
+  passed.push('the topics box says the list goes to the AI provider, what the model is told and what happens to a question that still uses a topic, with a one-keyword example');
+  }
   const sentWarning='Check this question: it says something was sent, shared or received that its source does not state. Would you still be open to reviewing the one-page pilot evaluation outline I sent?';
   shown=await runSuggest(actionSources,[{...actionQuestion[0],question:'Would you still be open to reviewing the one-page pilot evaluation outline I sent?'}],[sentWarning]);
   assert.ok(shown.includes(sentWarning));assert.ok(shown.includes('outline I sent?'),'the flagged question is still shown');passed.push('a sent, shared or received claim is shown as a review warning and the question is kept');
@@ -335,6 +397,32 @@ module.exports = async function runUIContracts() {
   await editTiming('sometime');
   assert.equal(dueDate(),'2026-12-23');assert.equal(dueField().value,'2026-12-23');assert.equal(suggestionBox().hidden,true);
   passed.push('a date the user already accepted is kept when the timing text is edited');
+  }
+  {
+    // Feedback is optional and never regenerates a question or approves an action.
+    const beforeActions=fixture.actions.length;
+    const pendingRatingTopics=get('suggest').fire('click');
+    await new Promise(resolve=>setImmediate(resolve));
+    suggestionResolve({ok:true,json:async()=>({items:[{question:'How are pilots evaluated?',rationale:'Synthetic',source_id:'contact:maya',quote:'Synthetic',feedback_id:'topic-feedback-1'}],sources:[],model:'fixture',seconds:0})});
+    await pendingRatingTopics;
+    const walk=el=>[el,...(el.children||[]).flatMap(walk)];
+    const useful=walk(get('suggestions')).find(el=>el.textContent==='Useful');
+    const notUseful=walk(get('suggestions')).find(el=>el.textContent==='Not useful');
+    assert.ok(useful);assert.equal(ratings.length,0);
+    await useful.fire('click');
+    assert.deepEqual(ratings[0],{feedback_id:'topic-feedback-1',rating:'useful'});
+    await notUseful.fire('click');
+    assert.equal(ratings[1].rating,'not_useful');
+    assert.equal(fixture.actions.length,beforeActions);
+    passed.push('optional topic ratings save the displayed question id and can be changed without tracker changes');
+    failRating=true;await useful.fire('click');failRating=false;
+    assert.match(textOf(get('suggestions')),/Rating was not saved/);
+    assert.equal(useful.disabled,false);assert.equal(notUseful.disabled,false);
+    passed.push('failed topic rating keeps controls available and explains the failure');
+    const approvals=captureRequests.filter(r=>r.url==='/api/approve');
+    assert.ok(approvals.some(r=>r.body.review_items.length>r.body.items.length));
+    for(const r of approvals)assert.deepEqual(r.body.review_items.filter(i=>i.selected!==false),r.body.items);
+    passed.push('approval sends full review for feedback but only selected rows as tracker items');
   }
   // Issue #21: a long note is reviewed section by section.
   {

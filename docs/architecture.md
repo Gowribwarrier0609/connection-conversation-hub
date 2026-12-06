@@ -14,12 +14,22 @@ Companies and contacts provide context for conversation notes. An approved actio
 
 ## Conversation prep and alerts
 
-The app retrieves linked contact and company records and up to six recent conversation notes to generate questions with rationales and source evidence. Retrieval uses relationships and recency: the newest six notes are always used, and when a contact has more, up to three older notes are added (first the notes behind an open or waiting tracker action, then notes that share at least three distinctive words with the newest two notes or the open actions), within a 12,000-character budget for note text. Plain word matching, no embeddings; other contacts' notes are never used. Each added note carries a short reason that is shown to the user but never sent to the model. Evidence validation checks the citation against supplied material, while the user judges whether the suggestion is supported and useful.
+The app retrieves linked contact and company records and up to six recent conversation notes to generate questions with rationales and source evidence. Retrieval uses relationships and recency: the newest six notes are always used, and when a contact has more, up to three older notes are added (first the notes behind an open or waiting tracker action, then notes that share at least three distinctive words with the newest two notes or the open actions), within a 12,000-character budget for note text. Plain word matching, no embeddings; other contacts' notes are never used. Each added note carries a short reason that is shown to the user but never sent to the model. Topics the user marked "do not raise" for a contact (table `avoid_topics`) go to the model as a data list, never as a source, and any suggestion that still mentions one is dropped with a visible notice. The user may also choose one conversation purpose from a fixed list per request (not stored); it goes to the model as a data field, never a source. Each question carries a model-supplied kind (follow up, clarify, their view or next step), validated but never guessed or stored; three questions of one kind get a soft note when no purpose is chosen. Evidence validation checks the citation against supplied material, while the user judges whether the suggestion is supported and useful.
 
 The alert rules flag a priority-one company with no recorded conversation, a company with a deadline within the configured window and no conversation, or a company whose last recorded interaction exceeds the stale threshold. The defaults are 14 and 30 days, respectively. Each flag includes a reason. A manual task alone does not count as a conversation.
+
+## Local feedback
+
+`feedback.py` adds `review_feedback` and `topic_feedback` tables. Approval and review
+feedback commit atomically; normal state responses do not expose feedback records.
+The approval request includes full review rows for exclusions/removals alongside
+selected tracker items. Topic ratings use server-side question snapshots and an
+opaque id; only rated questions persist. `export_feedback.py` reads feedback
+read-only and exports synthetic field replacements for structural analysis.
+See [local feedback](local-feedback.md) for retention and export limits.
 
 ## Deferred infrastructure
 
 Shared hosting, authentication, and an external database were explored and deferred. This version keeps tracker data on the local machine. When using AI features, the app sends the material needed for the request to the configured provider. Keep keys and personal data out of commits and shared fixtures.
 
-Issue #31 architecture explanation drafted with assistance from Codex (OpenAI), under the direction of the project author.
+Local-feedback documentation and issue #31 architecture explanation drafted with assistance from Codex (OpenAI), under the direction of the project author.
