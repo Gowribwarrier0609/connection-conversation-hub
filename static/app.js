@@ -86,9 +86,26 @@ function currentContact() {
 // Note capture: saving enables AI; an open review locks its source note.
 let captureBusy = false;
 
+// The server treats two notes as the same when their text matches after lower-casing and collapsing whitespace
+// (normalized() and save_note in app.py). Use the same rule here, so a note the server reports as already saved always
+// shows the "Suggest follow-ups with AI" button, even if this paste differs in spacing. NOTE_SPACE is Python's whitespace
+// set (not the BOM, which Python does not split on).
+const NOTE_SPACE = /[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/;
+
+// NOTE_ENDS: whitespace and invisible characters (a BOM, zero-width characters) at either end are ignored, as clean_note_text does in app.py.
+const NOTE_ENDS = /^[\ufeff\u200b-\u200f\u2060\s\x1c-\x1f\x85]+|[\ufeff\u200b-\u200f\u2060\s\x1c-\x1f\x85]+$/g;
+
+function normalizeNote(text) {
+    return text.replace(NOTE_ENDS, "").toLowerCase().replace(/\u00df/g, "ss").split(NOTE_SPACE).filter(Boolean).join(" ");
+}
+
+// A note of more than this many characters may be extracted in several sections (LONG_NOTE_CHARS in app.py); the server decides.
+const LONG_NOTE_CHARS = 4000;
+
 function savedCapture() {
-    const input = capture();
-    return state?.notes.some(n => n.contact_id === input.contact_id && n.date === input.date && n.text === input.text.trim());
+    const input = capture(),
+        wanted = normalizeNote(input.text);
+    return state?.notes.some(n => n.contact_id === input.contact_id && n.date === input.date && normalizeNote(n.text) === wanted);
 }
 
 function updateCaptureFlow() {
@@ -554,6 +571,20 @@ function renderReview() {
         ));
     for (const w of draft.result.warnings || [])
         box.append(node("p", w, "uncertainty"));
+    // A long note was read section by section (issue #21): say what happened to each section.
+    if ((draft.result.sections || []).length) {
+        const panel = node("details");
+        panel.append(node("summary", `Sections of this note (${draft.result.sections.length})`));
+        for (const s of draft.result.sections)
+            panel.append(node(
+                "p",
+                `${s.label} · ${s.status === "ok" ? `${s.items} proposal${s.items === 1 ? "" : "s"}` : s.status}`
+                    + (s.reference_date ? ` · read against ${s.reference_date}` : "")
+                    + (s.message ? ` · ${s.message}` : ""),
+                s.status === "ok" ? "small muted" : "small uncertainty"
+            ));
+        box.append(panel);
+    }
     if (!reviewRows.length && draft.result.mode !== "manual")
         box.append(node(
             "p",
@@ -578,6 +609,10 @@ function renderReview() {
             }
         );
         label.append(check, document.createTextNode("Include in approved tracker"));
+        if (item.section)
+            card.append(node("p", `From: ${item.section}` + (item.reference_date ? ` · timing read against ${item.reference_date}` : ""), "small muted section-tag"));
+        if (item.possible_duplicate_of)
+            card.append(node("p", `Possible duplicate of: ${item.possible_duplicate_of}`, "uncertainty"));
         card.append(label, reviewInput("Action / waiting thread", item.text, "textarea", v => item.text = v));
         card.append(selectField(
             "Status",
@@ -695,7 +730,7 @@ function renderReview() {
                 suggestionTimer = setTimeout(async () => {
                     let found = null;
                     try {
-                        found = (await api("/api/suggest-date", {time_window: v, date: draft.input.date})).suggestion;
+                        found = (await api("/api/suggest-date", {time_window: v, date: item.reference_date || draft.input.date})).suggestion;
                     }
                     catch (e) {
                         found = null;
@@ -854,10 +889,35 @@ $("extract").addEventListener(
             throw Error("Save and close or finish the current review first.");
         if (!savedCapture())
             throw Error("Save this note before requesting AI follow-ups.");
-        const result = await api("/api/extract", capture());
-        showReview(result.draft);
-        await refresh();
-        status("Review the AI proposals below. No actions have been approved.");
+        const input = capture(),
+            progress = $("extract-progress");
+        try {
+            // Only a long note is told how it will be read; a short note goes straight to the one request, as before.
+            if (input.text.replace(NOTE_ENDS, "").length > LONG_NOTE_CHARS) {
+                let plan = null;
+                try {
+                    plan = await api("/api/note-plan", input);
+                }
+                catch (e) {
+                    plan = {long: true, sections: [], seconds_limit: 180};
+                }
+                if (plan.long) {
+                    const minutes = Math.ceil((plan.seconds_limit || 180) / 60);
+                    progress.textContent = plan.sections.length
+                        ? `This note is long: extracting it in ${plan.sections.length} sections. This can take up to about ${minutes} minutes. Keep this page open; nothing is saved until you approve.`
+                        : `This note is long and may be extracted in several sections. This can take up to about ${minutes} minutes. Keep this page open; nothing is saved until you approve.`;
+                    progress.hidden = false;
+                }
+            }
+            const result = await api("/api/extract", input);
+            showReview(result.draft);
+            await refresh();
+            status("Review the AI proposals below. No actions have been approved.");
+        }
+        finally {
+            progress.hidden = true;
+            progress.textContent = "";
+        }
     })
 );
 $("manual-review").addEventListener(

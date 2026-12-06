@@ -653,3 +653,8 @@ button: focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vi
 .people-form {
     margin: 12px 0;
 }
+
+.section-tag {
+    margin: 0 0 6px;
+    font-weight: 600
+}

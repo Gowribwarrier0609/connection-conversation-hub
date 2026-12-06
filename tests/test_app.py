@@ -244,5 +244,44 @@ class SeedDateTests(unittest.TestCase):
         self.assertEqual({k: (v[0], v[2]) for k, v in first["notes"].items()}, {k: (v[0], v[2]) for k, v in second["notes"].items()})
 
 
+class SavedNoteMatchingTests(unittest.TestCase):
+    """The server decides a note is 'already saved' by normalized() on clean_note_text(); the browser's normalizeNote() in static/app.js must give the
+    same answers, or a note reported as already saved would not show the Suggest button (found during the #21 browser check).
+    The same table is checked in tests/test_ui.cjs."""
+
+    RULE = [("  Hello   World  ", "hello world"), ("A\r\nB", "a b"), ("a\x85b", "a b"), ("a\x1cb", "a b"), ("a\xa0b", "a b"),
+            ("a" + chr(0x3000) + "b", "a b"), ("Stra" + chr(0xdf) + "e", "strasse"), ("a" + chr(0xfeff) + "b", "a" + chr(0xfeff) + "b"),
+            ("TAB\tsep", "tab sep"), ("a" + chr(0x200b) + "b", "a" + chr(0x200b) + "b"), ("", ""),
+            (chr(0xfeff) + "Hello", "hello"), (chr(0x200b) + " " + chr(0xfeff) + " Hello " + chr(0x200d), "hello"),
+            ("hello" + chr(0xfeff), "hello"), (chr(0x200e) + chr(0x2060) + "A  B", "a b")]
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.old = app.DB
+        app.DB = Path(self.temp.name) / "test.sqlite3"
+        app.initialize()
+
+    def tearDown(self):
+        app.DB = self.old
+        self.temp.cleanup()
+
+    def test_the_normalization_table_shared_with_the_browser_test(self):
+        for raw, expected in self.RULE:
+            with self.subTest(raw=raw):
+                self.assertEqual(app.normalized(app.clean_note_text(raw)), expected)
+
+    def test_the_server_reports_a_spacing_variant_as_already_saved(self):
+        text = "2026-11-03 Coffee chat\n\nWe met at the cafe. I will send the outline by Friday.\nShe will check."
+        body = {"contact_id": "maya", "date": "2026-12-01"}
+        first = app.mutate("/api/save-note", {**body, "text": text})
+        self.assertFalse(first["reused"])
+        for variant in (text.replace("cafe. ", "cafe.  "), text.replace("\n\n", "\n\n\n"), text.replace("\n", "\r\n"), "\n\n  " + text + "  \n\n", text.upper()):
+            with self.subTest(variant=variant[:40]):
+                again = app.mutate("/api/save-note", {**body, "text": variant})
+                self.assertTrue(again["reused"])
+                self.assertEqual(again["note_id"], first["note_id"])
+        self.assertFalse(app.mutate("/api/save-note", {**body, "text": text.replace("Friday", "Monday")})["reused"])
+
+
 if __name__ == "__main__":
     unittest.main()
