@@ -1235,9 +1235,19 @@ The kept question "How does your team review risks … during quarterly migratio
 ### Live check from the review of PR #64 (not a fixture result)
 
 OpenRouter `openai/gpt-oss-20b`; run by Claude Code on the project lead's server and key, results reviewed with the project lead; observations from one fictional contact, not rates. This is a live model check kept apart from the fixture results above, from the review of PR #64.
-- **Limits of this check:** one contact, five requests, and no control run (no arm without the do-not-raise list), so it cannot show what the model would have done without the list.
-- **Findings:** the five findings are in Gowri's review of PR #64. They were not part of the request that asked for this record, so they are not transcribed here yet; add them from the review comment.
-- **Limits for later (recorded from the review):** the model avoids the whole note that contains the topic, so the rest of that note's useful content may go unused; and paraphrases of a topic are not caught by the matcher.
+
+**Setup.** Noor Haddad from the fixture, history on, "migration delay" marked as do not raise, 5 requests, all HTTP 200 on the first attempt, and every question read by hand (10 questions were shown in all). This ran before the refill to three questions described above.
+
+**Findings.**
+1. **No shown question mentioned or hinted at the topic.** All 10 shown questions were read; they were about risk reviews, migration waves and planning.
+2. **The model broke the prompt rule in all 5 runs.** Each run had one question that mentioned the topic, and the safety net left it out ("1 question was left out ..."). So the safety net did the real work, and it only catches the topic's own words.
+3. **Only 2 questions were shown in every run.** The model returned exactly three, one was dropped, and nothing replaced it. This is addressed by the refill to three questions (the prompt asks for up to five and the app keeps the first three allowed); the refill has **not been re-checked live**.
+4. **The model avoided Noor's whole second note.** 0 of the 10 questions cited it, including her hiring plans and her request for a short summary.
+5. **The existing past-hire flag fired correctly once**, on "as you onboard the new engineers", when the note only says they are hiring.
+
+**Limits of this check.** One contact, five requests, one model and route, and no control run (no arm without the do-not-raise list), so it cannot show what the model would have done without the list; it is an observation, not a rate.
+
+**Limits for later (recorded from the review).** The model avoids the whole note that contains the topic, so the rest of that note's useful content may go unused (finding 4); and paraphrases of a topic are not caught by the matcher, so the safety net only catches the topic's own words (finding 2).
 
 **Limits.** The matching is plain words. A paraphrase ("restructuring" for "reorg") is not caught; the user can add it as its own topic. A very common single word as a topic can drop harmless questions. A question that hints at the topic without its words passes the safety net and relies on the model following the prompt. Dropping can leave fewer than three questions, or none (the usual "not enough context" message then applies). The notice names the topic, which is the user's own text on the user's own screen. Possible merge overlap: #22 and #52 (this branch is stacked on them) and #43 (rating buttons on the same cards).
 
@@ -1276,7 +1286,7 @@ Drafted with assistance from Claude (Anthropic), under the direction of the proj
 | Questions fit the purpose | Fixture stand-ins only (author's reading). Live model: Not run |
 | History off with the follow-up purpose says so and invents nothing | Pass in fixture and automated checks |
 | Source, quote, do-not-raise and tracker rules still apply | Pass (automated) |
-| Browser check | Pass (checked by hand by the project lead on 2026-12-05 with `py -3.12 tests/fixture_server.py`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model; contact Maya Chen). Details below |
+| Browser check | Pass (as recorded in the PR description by its author, checked on 2026-12-05 with `py -3.12 tests/fixture_server.py`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model; contact Maya Chen). Details below |
 
 **Browser check, as observed (fixture replies):**
 - **No specific purpose:** her usual three questions and no "Purpose:" line.
