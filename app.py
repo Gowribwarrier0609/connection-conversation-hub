@@ -51,6 +51,19 @@ NETWORK_RETRY_PAUSE = 1.0
 ACTORS = ("user", "other", "unclear")
 # Optional on input so older saved drafts and provider responses without them still validate.
 OPTIONAL_EXTRACT_FIELDS = {"actor", "time_window"}
+# Extraction rule for tentative intentions (issue #49). Examples are kept out of the evaluation and guard notes
+# (tests/test_tentative_prompt.py) so a measured improvement cannot come from copying a test note.
+TENTATIVE_RULE = (
+    "Tentative steps: when the user says they might, could or maybe will do something specific "
+    "(for example 'I might look into their mentorship program sometime'), or someone offers something the user has not accepted "
+    "('she said I could borrow her slides if I wanted'), return an item. Category next_action. The text names the step without the timing words. "
+    "time_window holds the vague timing phrase exactly as written (empty if none). "
+    "For a tentative item the due_date stays null unless the note gives a specific date or says today or tomorrow. "
+    "uncertainty says it is tentative (for example 'Tentative: user said might'). Never invent a scheduled step or a date. "
+    "Not items: a statement that nothing was agreed or that a step is declined or unnecessary ('they are not hiring, so skip it'), "
+    "a feeling, opinion or hope about an outcome, and past regrets. Return nothing for these, and never file them as completed_context, "
+    "which is only for things already done. Use an empty uncertainty only when nothing is uncertain. "
+)
 # Wording that signals a future, tentative or conditional promise (used only to warn, never to decide).
 FUTURE_PROMISE = re.compile(r"\b(will|won't|shall|going to|promised|plans? to|would|might|may|if|once|unless)\b|'ll\b", re.I)
 # Wording that claims a past hire or hiring result (used only to flag a suggestion whose source does not say it).
@@ -325,8 +338,7 @@ def call_llm(kind, sources, reference_date):
             "never completed_context: keep the condition in text and state it in uncertainty. "
             "When timing is vague (for example 'in the spring' or 'sometime soon'), leave due_date null and copy the phrase exactly as written "
             "into time_window; otherwise time_window is an empty string. "
-            "A tentative wish or hope without an agreement (for example 'it would be nice to catch up sometime') is not a commitment: "
-            "return no item for it and never invent a scheduled step. Use an empty uncertainty when nothing is uncertain. "
+            + TENTATIVE_RULE
         )
     else:
         instruction += (
