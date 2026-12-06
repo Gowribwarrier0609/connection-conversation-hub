@@ -257,7 +257,7 @@ def run_live(cases, port, runs, pause):
                 continue
             print(f"{case['id']}: {status}", flush=True)
             time.sleep(pause)
-    return recorded, state.get("model")
+    return recorded, state.get("model"), state.get("prompt_version")
 
 
 def main():
@@ -276,13 +276,13 @@ def main():
     if args.ids:
         wanted = set(args.ids.split(","))
         cases = [c for c in cases if c["id"] in wanted]
-    model = None
+    model = prompt = None
     if args.self_check:
         recorded = {c["id"]: [{"items": perfect_items(c)}] for c in cases}
     elif args.responses:
         recorded = json.loads(Path(args.responses).read_text(encoding="utf-8"))
     else:
-        recorded, model = run_live(cases, args.port, args.runs, args.pause)
+        recorded, model, prompt = run_live(cases, args.port, args.runs, args.pause)
     results, errors = [], 0
     for case in cases:
         for run in recorded.get(case["id"], []):
@@ -303,7 +303,7 @@ def main():
     if args.self_check:
         return  # a self-check scores synthesized responses; never save it as a results file
     out = ROOT / "data" / ("extraction_eval_results_" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S") + ".json")
-    out.write_text(json.dumps({"model": model, "label": args.label, "split": args.split, "summary": total, "errors": errors,
+    out.write_text(json.dumps({"model": model, "prompt_version": prompt, "label": args.label, "split": args.split, "summary": total, "errors": errors,
                                "diagnostics": diagnostics, "results": results, "raw_runs": recorded}, indent=1), encoding="utf-8")
     print("Saved:", out)
 

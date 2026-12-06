@@ -976,3 +976,82 @@ These are live model results, not fixture results, and they come from Gowri's ru
 **Limits.** The word match is crude: it has no stemming ("report" and "reporting" differ), so related notes can be missed and an unrelated note that shares three words can be added. The rule that an action's source note is used only helps when the user approved that action. Three older notes and 12,000 characters are first guesses, not tuned values. A long note budget is counted in characters, not tokens. The reason wording is templated and states only what the rule did, not that the note is relevant. Possible overlap on merge: #43 (rating buttons on the same suggestion cards) and #52 (this branch is stacked on #6 part B).
 
 Drafted with assistance from Claude (Anthropic), under the direction of the project author. The relevance reading above is the drafter's, not an independent rating.
+
+## Issue #19: extraction prompt rules and the 20b against 120b comparison (pre-registration and preparation)
+
+**Status.** Preparation only. No live call has been made for #19, no prompt in `app.py` has been switched (the default is unchanged, see below), and there are no live results yet. Parts of the work still to come need the project lead's OpenRouter key.
+
+### Pre-registration (written before any #19 live run)
+
+**Question.** Which prompt rules and worked examples raise the evaluation score without hurting other cases, and is `openai/gpt-oss-120b` worth its cost and latency against `openai/gpt-oss-20b`?
+
+**Targets (from the issue).** On the #17 evaluation set, with at least 3 live runs per note: at least **70% perfect runs on the test split** and **85% on the development split**, with **zero invented dates, zero "must not" hits, zero listed completed items and no truncation errors**. Recorded starting points: 41 of 54 (76%) on development and 18 of 41 (44%) on test after #49, so the targets need about 46 of 54 and 29 of 41.
+
+**Arms and order.** The control is the current prompt. Candidate versions are set by `EXTRACTION_PROMPT_VERSION` (`current`, `v1`, `v2`, `v3`; see below). **Each version adds one rule block to the one before it** (v1: uncertainty and conditions; v2: timing words; v3: the user's own wording and next action against waiting), so every comparison changes one thing. **At most three versions after the control.** Stop early if the targets are met. Changing the text of a block makes it a new version and uses up one of the three.
+
+**Method.**
+- Every comparison is against a **control run the same day** on a second server with its own temporary database, because model behaviour drifted from day to day with the prompt unchanged (#49, #45). Both servers run the same set at the same time, so provider routing is as alike as it can be; providers are recorded.
+- **Tune on the development notes only.** The test notes are run **once per version**, and only if the development result did not regress; a rerun of the test notes counts as another look.
+- At least 3 runs per note. A version is first run on the development notes (18 notes) and the 8 guard notes from #49, then on the test notes (14 notes) once. A final candidate and the model comparison use the full set.
+- Reading rules: perfect runs with 3 runs per note cannot show small differences, so the item-level measures (missed items, per-error-type counts, extras, hard problems) are read beside them (lesson from #49). The date credit from #54 (a blank date whose phrase resolves to the expected date) is reported separately, not as a pass. `compare_runs.py` prints every number used below.
+
+**When a version is kept** (against the same-day control, or against the previous kept version when that was run the same day):
+1. Development perfect runs are not lower, and the targeted error types for that version (v1: `uncertainty_missing`, `condition_lost`, `condition_not_in_uncertainty_note`; v2: `timing_lost`, `timing_in_text_only`; v3: `category`, `reworded`) are lower in total.
+2. Safeguards: zero invented dates, zero "must not" hits, zero unsupported quotes, no listed completed items above the control, and no truncation errors.
+3. The guard notes are not worse.
+4. No note goes from 3 of 3 perfect in the control to 0 of 3 (as in #49).
+
+**The default-model rule (the user's rule, fixed before any run).** The default `OPENROUTER_MODEL` changes from `gpt-oss-20b` to `gpt-oss-120b` only if **all** of these hold: 120b has **at least 10 percentage points more perfect runs on the development split** and is **not worse on the test split**; there are **zero new safeguard failures** (invented dates, "must not" hits, listed completed items, truncation); **median latency is at most 1.5 times** that of 20b; and **cost is at most $0.005 per extraction call** (total cost of all attempts of a request, averaged over requests). Both models run the same best prompt, the same day, on the same set. `py -3.12 compare_runs.py --decide BASE CANDIDATE` applies exactly this rule to two saved results files; the numbers in it are tested.
+
+**Not allowed.** Changing the evaluation labels to fit results; fine-tuning or hosting a model; switching provider; weakening a validation safeguard; changing these criteria after seeing a result (a change is recorded here first, with the reason).
+
+**Decision recorded: `completed_context` stays.** The issue discussion (Gowri) said to consider removing the category. Decision: keep it and rely on the #31 filter, which drops completed items in code (with the flagged future-promise exception from #50). Removing it would change the schema, saved drafts and the review screen. This is noted in the PR as a decision for Gowri to confirm.
+
+**Separate PRs.** The timing backstop and "today" handling, the one-time retry of a section that failed validation (after #46 merges) and the older-promises experiment for suggestions (after parts C to E merge) are separate changes. Each says "Part of #19" and none closes it.
+
+### What the rules are aimed at (the failure list)
+
+The full-set raw results of the earlier runs are not in this clone (they stay local to the run), so these are the counts recorded in this file. To get exact per-error-type numbers for a saved results file, run `py -3.12 compare_runs.py FILE --markdown`.
+
+| Error type | Baseline, 2026-12-02 (95 runs) | Current settings, 2026-12-03 (96 runs) | Aimed at |
+| --- | --- | --- | --- |
+| `uncertainty_missing` | 9 | 7 | v1 |
+| `condition_lost` | 4 | 3 | v1 |
+| `condition_not_in_uncertainty_note` | 3 | 4 | v1 |
+| `timing_unexpected` (timing given, none expected) | 1 | 6 | v1 (the timing of a condition is not the step's timing) |
+| `timing_in_text_only` | 4 | 4 | v2 |
+| `timing_lost` | 6 | 2 | v2 |
+| `category` | 2 | 3 | v3 |
+| `target_wrong`, `wrong_date`, `must_not` | 1 each | 0 | safeguards, not aimed at |
+| Missed items | 15 | 16 | mostly tentative wishes, fixed by #49 |
+| Listed completed items | 20 | 17 | the #31 code filter |
+
+After #49 (2026-12-04): 59 of 95 perfect runs (development 41 of 54, test 18 of 41), 7 missed items, 18 hard problems, `wrong_date` 2 and `timing_unexpected` 0 once the #54 date credit is applied. The per-type counts of that run are not recorded in this file. A local control run on 2026-12-06 (3 test notes, 3 runs each) showed `timing_in_text_only` on `n01` in 3 of 3 runs and one `timing_lost` on `n02`.
+
+**Open decisions that are not prompt work.**
+- `suggestion-not-commitment` is missed in every run because its label and the #49 rule conflict. Relabelling is out of scope for #19 (labels may not be changed to fit results); the project lead decides separately.
+- `explicit-decline` still returns a kept completed item (a #50 limitation), which would count against "zero listed completed items" on that note. The target needs either a recorded exception or a code decision.
+
+### Draft rules (not yet run)
+
+The three blocks live in `extraction_prompts.py`. Each is appended after the existing extraction rules and before the schema instruction; a version only changes instruction text, never the schema or the validator.
+- **v1, conditions and what is unsettled.** Keep a stated condition in the action text and copy it, in the user's words, into the uncertainty note; the timing of a condition is not the step's timing (leave the timing field empty unless the step has its own); when the note says no date, day or time was set, say so in the uncertainty note. Examples: "only if the board signs off", "once the lease is renewed", "unless the grant is cut", "nothing booked yet", "no slot was chosen".
+- **v2, timing words.** Timing that is not an exact date and not today or tomorrow is copied exactly into the timing field, with the due date left blank; an exact date, today or tomorrow goes in the due date and the timing field stays empty (the carve-out that #49 needed). Examples: "by next Tuesday", "before the quarter ends", "sometime this winter".
+- **v3, the user's own action.** Write the action with the user's own verb and object, and treat a step the user says they will take as a to-do even when the answer comes from someone else; use waiting only after the user has asked or someone has promised. Examples: "Send the revised budget to Rosa", "I will ask Tom for the figures".
+
+**The worked examples are invented.** Tests check that no example appears in any evaluation, held-out, guard, long-note, baseline or edge note, the fixture notes or the seed data, that none shares a run of four words with any of them, and that none uses a fixture or seed name.
+
+### The version setting and the tools (fixture and offline checks)
+
+| Item | What it does | Checked by |
+| --- | --- | --- |
+| `EXTRACTION_PROMPT_VERSION` (default `current`) | Appends the rule blocks of a version after the existing extraction rules. `current` appends nothing, so the prompt is **byte-identical** to the one before #19 (its SHA-256 is pinned in a test). An unknown name stops the server at start, so a typo cannot run the control by accident. `/api/state` and the runner's results file record which version ran. | `tests/test_prompt_versions.py` (19 tests): default unchanged, each version is the current prompt plus its blocks and nothing else, every safeguard sentence present in every version, suggestion prompt and schema identical across versions, examples not in any note |
+| `compare_runs.py` | Offline: reads saved `extraction_eval_results_*.json` files and prints perfect runs per split, per-error-type counts, missed and extras, safeguard counts, truncation and fallbacks, latency, cost and providers, side by side; `--targets` checks the issue's targets; `--decide BASE CANDIDATE` applies the default-model rule. | `tests/test_compare_runs.py` (24 tests, synthetic files): each target and each model-rule line can fail on its own; exact limits count as meeting them; a missing measure gives "cannot decide"; a lost date is not an invented date |
+
+**Fixture results:** the checks above pass. They show the setting, the rule texts and the tool behave as described. They say nothing about whether a rule improves extraction.
+
+### Live results: Not run
+
+To be run by the project lead with her own key, on a disposable seed-only database, after this preparation is reviewed: the control and v1 the same day (development and guard notes first, then the test notes once), up to two more versions, then the 20b and 120b comparison on the best prompt (about 240 calls). Results will be added here in separate tables, as observations from 3 runs per note, one model route mix and synthetic data, not rates.
+
+Drafted with assistance from Claude (Anthropic), under the direction of the project author.

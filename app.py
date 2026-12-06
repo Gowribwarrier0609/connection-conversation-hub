@@ -14,12 +14,15 @@ import time
 import urllib.error
 import urllib.request
 from due_suggestions import suggest_due_date
+from extraction_prompts import PROMPT_VERSIONS, prompt_version
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = Path(__file__).resolve().parent
 DB = ROOT / "data" / "local.sqlite3"
 TOKEN = secrets.token_urlsafe(32)
 MODEL = os.environ.get("OPENROUTER_MODEL", "openai/gpt-oss-20b")
+# Issue #19: which candidate extraction rules are appended to the prompt. "current" (the default) appends nothing, so the prompt is unchanged.
+PROMPT_VERSION = prompt_version(os.environ.get("EXTRACTION_PROMPT_VERSION"))
 USER_AGENT = "ConnectionConversationHub-Q4/0.1"
 AI_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 # Only use providers that honor the requested JSON schema and that do not store or train on prompts.
@@ -445,6 +448,7 @@ def call_llm(kind, sources, reference_date):
             "into time_window; otherwise time_window is an empty string. "
             + TENTATIVE_RULE
         )
+        instruction += PROMPT_VERSIONS[PROMPT_VERSION]
     else:
         instruction += (
             "Return THREE practical next-conversation QUESTIONS the student can actually ask the selected contact. "
@@ -770,7 +774,7 @@ def state(deadline_days=14, stale_days=30):
         return {"version": 2, "companies": companies, "contacts": [dict(c) for c in db.execute("SELECT * FROM contacts")],
                 "notes": [dict(n) for n in db.execute("SELECT n.*,coalesce(m.is_conversation,1) AS is_conversation FROM notes n LEFT JOIN note_metadata m ON m.note_id=n.id ORDER BY n.date DESC")], "actions": actions,
                 "pending_drafts": [draft_view(db, d) for d in db.execute("SELECT * FROM drafts WHERE state='pending' ORDER BY rowid DESC")],
-                "ai_ready": bool(os.environ.get("OPENROUTER_API_KEY")), "model": MODEL, "today": dt.date.today().isoformat(), "token": TOKEN}
+                "ai_ready": bool(os.environ.get("OPENROUTER_API_KEY")), "model": MODEL, "prompt_version": PROMPT_VERSION, "today": dt.date.today().isoformat(), "token": TOKEN}
 
 
 def manage_people(path, body):
