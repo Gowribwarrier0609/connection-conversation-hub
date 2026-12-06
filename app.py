@@ -245,7 +245,7 @@ def action_source(row):
     return source
 
 
-def contact_actions(db, contact):
+def contact_action_rows(db, contact):
     """Open and waiting tracker actions about this contact, as cited sources (issue #6, part B). Included: actions whose
     target is this contact, and actions with no linked target whose source note is with this contact, unless their typed
     target name is someone else. Done actions and other contacts' actions are left out. Waiting threads come first."""
@@ -257,10 +257,69 @@ def contact_actions(db, contact):
     full = normalized(contact["name"])
     chosen = [r for r in rows if r["target_contact_id"] or not (r["target_name"] or "").strip()
               or normalized(r["target_name"]) in (full, full.split()[0])]
-    return [action_source(r) for r in chosen[:ACTION_SOURCE_LIMIT]]
+    return chosen[:ACTION_SOURCE_LIMIT]
 
 
-def contact_context(db, contact_id, history=True):
+def contact_actions(db, contact):
+    return [action_source(r) for r in contact_action_rows(db, contact)]
+
+
+# Older notes (issue #22). The newest six conversation notes are always used. When a contact has more, up to three older
+# ones are added, so long as the notes together stay within a character budget: first the notes that an open or waiting
+# action came from, then notes that share several distinctive words with the newest two notes or the open actions.
+# Plain word matching, no embeddings. Each added note carries a short 'reason', shown to the user and never sent to the model.
+NEWEST_NOTES = 6
+OLDER_NOTE_LIMIT = 3
+NOTE_CHAR_BUDGET = 12000
+KEYWORD_MIN_SHARED = 3
+WORDS = re.compile(r"[a-z0-9]{4,}")
+STOPWORDS = frozenset("""about above after again also another because been before being between both could did does doing down
+during each even every from further have having here into just like made make many more most much must need only other over said
+same should some such than that their them then there these they this those through under until very want wants were what when
+where which while will with would your yours""".split())
+
+
+def keywords(text, ignore=()):
+    return {w for w in WORDS.findall(text.lower()) if w not in STOPWORDS and w not in ignore}
+
+
+def shortened(text, limit=80):
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "\u2026"
+
+
+def older_note_choices(older, newest, action_rows, contact):
+    """Pick up to OLDER_NOTE_LIMIT of the older notes (newest first) as [(note, reason)], within the character budget."""
+    used = sum(len(n["text"]) for n in newest)
+    picked, taken = [], set()
+
+    def take(note, reason):
+        nonlocal used
+        if len(picked) < OLDER_NOTE_LIMIT and note["id"] not in taken and used + len(note["text"]) <= NOTE_CHAR_BUDGET:
+            picked.append((note, reason))
+            taken.add(note["id"])
+            used += len(note["text"])
+
+    by_id = {n["id"]: n for n in older}
+    for row in action_rows:  # waiting threads come first
+        note = by_id.get(row["source_note_id"])
+        if note:
+            kind = "waiting" if row["status"] == "waiting" else "open"
+            take(note, f'Source of your {kind} action: "{shortened(row["text"])}"')
+    recent = set().union(*(keywords(n["text"]) for n in newest[:2]), *(keywords(r["text"]) for r in action_rows))
+    ignore = set(WORDS.findall(contact["name"].lower()))
+    scored = []
+    for note in older:
+        shared = sorted((keywords(note["text"], ignore) & recent) - ignore)
+        if note["id"] not in taken and len(shared) >= KEYWORD_MIN_SHARED:
+            scored.append((len(shared), shared, note))
+    for score, shared, note in sorted(scored, key=lambda s: -s[0]):  # equal scores keep newest first
+        listed = ", ".join(shared[:3])
+        take(note, f"Shares the words {listed} with your recent notes or open actions")
+    return picked
+
+
+def contact_context(db, contact_id, history=True, older_notes=True):
     c = db.execute("SELECT * FROM contacts WHERE id=?", (contact_id,)).fetchone()
     if not c:
         raise Problem("Contact not found.", 404)
@@ -268,9 +327,15 @@ def contact_context(db, contact_id, history=True):
     sources = [dict(id="contact:" + c["id"], text=f"{c['name']}; {c['role']}; {c['context']}"),
                dict(id="company:" + company["id"], text=f"{company['name']}; {company['context']}")]
     if history:
-        for n in db.execute("SELECT n.* FROM notes n LEFT JOIN note_metadata m ON m.note_id=n.id WHERE n.contact_id=? AND coalesce(m.is_conversation,1)=1 ORDER BY n.date DESC, n.rowid DESC LIMIT 6", (contact_id,)):
+        notes = db.execute("SELECT n.* FROM notes n LEFT JOIN note_metadata m ON m.note_id=n.id WHERE n.contact_id=? AND coalesce(m.is_conversation,1)=1 ORDER BY n.date DESC, n.rowid DESC", (contact_id,)).fetchall()
+        newest, older = notes[:NEWEST_NOTES], notes[NEWEST_NOTES:]
+        action_rows = contact_action_rows(db, c)
+        for n in newest:
             sources.append(dict(id="note:" + n["id"], date=n["date"], text=n["text"]))
-        sources.extend(contact_actions(db, c))
+        if older_notes:
+            for n, reason in older_note_choices(older, newest, action_rows, c):
+                sources.append(dict(id="note:" + n["id"], date=n["date"], text=n["text"], reason=reason))
+        sources.extend(action_source(r) for r in action_rows)
     return sources
 
 
@@ -399,7 +464,8 @@ def call_llm(kind, sources, reference_date):
         )
     instruction += "Return only JSON matching this schema: " + json.dumps(schema_for(kind))
     messages = [{"role": "system", "content": instruction},
-                {"role": "user", "content": json.dumps({"conversation_date": reference_date, "sources": sources})}]
+                {"role": "user", "content": json.dumps({"conversation_date": reference_date,
+                                                         "sources": [{k: v for k, v in s.items() if k != "reason"} for s in sources]})}]
     started = time.monotonic()
     last_error = None
     used_fallback = False
