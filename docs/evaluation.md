@@ -711,9 +711,11 @@ The two extra misses under the merged filter are `n08-identity-clash` runs 2 and
 
 **Change.** The wording now also covers `'d`, intend(s), hope(s)/hoping, gonna, expect(s), want(s) to, could and should (but not "should have" or "could have", which are past regrets; a static check of every evaluation and guard note sentence found this the only false keep). It errs towards keeping: a kept item shows unselected with the existing warning, while a dropped item is lost silently. The count of removed items is returned as `filtered_completed` (a number only, never content) with the draft, and `evaluate_extraction.py` records it per run and prints the total.
 
+**Long notes (#21).** A note extracted section by section drops completed items inside each section before the merge, so the count of removed completed items (`filtered_completed`) adds up what every section dropped and then what the final filter drops. `tests/test_future_promise_filter.py` has a three-section note in which each section drops one plain completed item, the count is 3, the flagged "he'd" promise is kept, and the count fails (0) when the per-section total is removed.
+
 **Cost of the broader wording.** In the saved runs, the only completed items it newly keeps are those two `n08` quotes; no other completed item was kept. That is one set of 96 responses from one model, not a bound on live behaviour.
 
-**Offline checks.** `tests/test_future_promise_filter.py` (4 tests): each wording is kept as an unselected Waiting item with the warning, plain past-tense completed items are still removed and counted, the count covers only removed items, and a manual draft carries no count. With the pre-change `app.py` these tests fail. These are fixture checks and the replay is a replay: neither says how a live model will label items tomorrow. A later live run (#49) will show the filtered count directly.
+**Offline checks.** `tests/test_future_promise_filter.py` (4 tests, plus 3 for long notes): each wording is kept as an unselected Waiting item with the warning, plain past-tense completed items are still removed and counted, the count covers only removed items, and a manual draft carries no count. With the pre-change `app.py` these tests fail. These are fixture checks and the replay is a replay: neither says how a live model will label items tomorrow. A later live run (#49) will show the filtered count directly.
 
 ## Issue #54: which timing phrases get a date, and the scorer (December 5, 2026)
 

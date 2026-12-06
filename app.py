@@ -912,6 +912,7 @@ def extract_in_sections(note, extra_sources=(), llm=None, clock=time.monotonic):
     complete, stop, first_problem = True, False, None
     undated, after_note = [], []
     timeouts_in_row = 0
+    filtered_completed = 0  # completed items dropped section by section (issue #31, #50)
     for section in sections:
         reference, source = section_reference(section, note["date"])
         if source == "note":
@@ -940,7 +941,9 @@ def extract_in_sections(note, extra_sources=(), llm=None, clock=time.monotonic):
                 record["note"] = "Split in half after a truncated response."
             if result is not None:
                 timeouts_in_row = 0
-                result = {**result, "items": drop_completed(result["items"])}
+                kept = drop_completed(result["items"])
+                filtered_completed += len(result["items"]) - len(kept)
+                result = {**result, "items": kept}
                 successes.append(result)
                 tagged.extend((piece["label"], {**item, "reference_date": reference}) for item in result["items"])
                 record["items"] = len(result["items"])
@@ -977,7 +980,7 @@ def extract_in_sections(note, extra_sources=(), llm=None, clock=time.monotonic):
     combined = {"items": merged["items"], "complete": complete, "warnings": warnings,
                 "model": successes[0].get("model", MODEL), "mode": successes[0].get("mode", "live"),
                 "seconds": round(clock() - started, 2), "attempts": sum(r.get("attempts", 1) for r in successes),
-                "response_mode": "sectioned", "sections": records}
+                "response_mode": "sectioned", "sections": records, "filtered_completed": filtered_completed}
     diagnostics = aggregate_diagnostics(records)
     if diagnostics:
         combined["diagnostics"] = diagnostics
@@ -1263,7 +1266,8 @@ def mutate(path, body):
             before = result["items"]
             kept = drop_completed(before)
             # Only the count is kept, so an evaluation can tell a filtered item from one the model never returned.
-            result = {**result, "items": kept, "filtered_completed": len(before) - len(kept)}
+            # A long note arrives with the count of what each section already dropped; add what is left to drop after the merge.
+            result = {**result, "items": kept, "filtered_completed": result.get("filtered_completed", 0) + len(before) - len(kept)}
         else:
             result = {"items": [], "complete": True, "warnings": [], "mode": "manual", "model": "No AI used"}
         draft_id = secrets.token_urlsafe(16)

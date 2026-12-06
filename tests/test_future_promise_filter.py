@@ -105,5 +105,61 @@ class FutureWordingFilterTests(unittest.TestCase):
         self.assertNotIn("filtered_completed", out)
 
 
+class SectionedCountTests(unittest.TestCase):
+    """A long note is extracted section by section (#21) and each section drops its own completed items, so the count of removed
+    completed items has to add those up, not only count what is left to remove after the merge."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.old = app.DB
+        app.DB = Path(self.temp.name) / "test.sqlite3"
+        app.initialize()
+
+    def tearDown(self):
+        app.DB = self.old
+        self.temp.cleanup()
+
+    def note(self):
+        filler = "We also talked about the pilot report and who signs off on each stage of it. " * 18
+        return "\n\n".join(f"2026-11-0{n} Call {n} with Maya Chen\n\nI thanked Maya. Eli said he'd introduce me to his manager. I will send the outline {n}. {filler}"
+                            for n in (1, 2, 3))
+
+    def reply(self, kind, sources, reference_date):
+        items = [completed("I thanked Maya.", "Thanked Maya"),
+                 {**completed("Eli said he'd introduce me to his manager.", "Eli introduces me"), "text": "Eli introduces me to his manager"}]
+        text = next(s["text"] for s in sources if s["id"] == "input")
+        send = next((w.strip() for w in text.split(".") if w.strip().startswith("I will send the outline")), None)
+        if send:  # the quote must be an exact slice of this section ("I will send the outline N")
+            items.append({"text": "Send the outline", "category": "next_action", "target_name": "Maya", "due_date": None, "source_id": "input",
+                          "quote": send, "uncertainty": "", "actor": "user", "time_window": ""})
+        result = {"items": items, "complete": True, "warnings": []}
+        return {**result, "items": app.validate_output(kind, result, sources, reference_date), "model": "fixture", "mode": "fixture", "attempts": 1}
+
+    def extract(self):
+        with patch.object(app, "call_llm", self.reply):
+            return app.mutate("/api/extract", {"contact_id": "maya", "date": "2026-11-05", "text": self.note()})
+
+    def test_the_note_really_is_extracted_in_sections(self):
+        out = self.extract()
+        self.assertEqual(out["response_mode"], "sectioned")
+        self.assertEqual(len(out["sections"]), 3)
+
+    def test_the_count_adds_up_the_completed_items_each_section_dropped(self):
+        out = self.extract()
+        self.assertEqual(out["filtered_completed"], 3, "one plain completed item per section")
+        kept = [r["text"] for r in out["draft"]["review"]]
+        # The same two proposals came back from every section, so the merge (#21) keeps one of each ("also in ..."); the he'd promise
+        # is flagged and kept, and the plain completed item is never listed.
+        self.assertEqual(sorted(kept), ["Eli introduces me to his manager", "Send the outline"])
+        self.assertTrue(all("also in" in r["section"] for r in out["draft"]["review"]))
+
+    def test_a_short_note_still_counts_in_one_place(self):
+        short = "I thanked Maya. Eli said he'd introduce me to his manager."
+        with patch.object(app, "call_llm", self.reply):
+            out = app.mutate("/api/extract", {"contact_id": "maya", "date": "2026-11-05", "text": short})
+        self.assertNotIn("sections", out)
+        self.assertEqual(out["filtered_completed"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
