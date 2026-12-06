@@ -695,6 +695,28 @@ Automated checks (`tests/test_suggestions.py`, 18 tests): context for both cases
 - **History off:** the banner "History is off. Using contact and company details only." appeared. The questions cited only Contact details or Company details. The rationale of the hiring-preference question reads "It is a stated interest, not a result."
 - **Eli Brooks:** the fixture-only message was shown.
 
+## Issue #50: the completed-items filter dropped "he'd" promises
+
+December 4, 2026. #41's filter keeps a `completed_context` item only when the future-promise wording (`FUTURE_PROMISE`) matches its quote. The wording had `'ll` but not `'d`, so "Eli Brooks said he'd introduce me to his manager" was removed with no trace whenever the model labelled it completed. The December 4 live run on #41's head could not tell this from a model omission, because the server returns results after filtering.
+
+**Finding (offline replay, no live calls).** `replay_filter.py` replays saved, unfiltered live responses (the 96-call run of December 3 on #44's branch, which predates the filter; raw responses stay local and uncommitted) through the filter:
+
+| Missed expected items across the saved runs | Count |
+| --- | --- |
+| No filter | 16 |
+| Filter as merged in #41 | 18 |
+| Filter with the broader wording | 16 |
+
+The two extra misses under the merged filter are `n08-identity-clash` runs 2 and 3. The broader wording recovers both and removes none of the others.
+
+**Change.** The wording now also covers `'d`, intend(s), hope(s)/hoping, gonna, expect(s), want(s) to, could and should (but not "should have" or "could have", which are past regrets; a static check of every evaluation and guard note sentence found this the only false keep). It errs towards keeping: a kept item shows unselected with the existing warning, while a dropped item is lost silently. The count of removed items is returned as `filtered_completed` (a number only, never content) with the draft, and `evaluate_extraction.py` records it per run and prints the total.
+
+**Long notes (#21).** A note extracted section by section drops completed items inside each section before the merge, so the count of removed completed items (`filtered_completed`) adds up what every section dropped and then what the final filter drops. `tests/test_future_promise_filter.py` has a three-section note in which each section drops one plain completed item, the count is 3, the flagged "he'd" promise is kept, and the count fails (0) when the per-section total is removed.
+
+**Cost of the broader wording.** In the saved runs, the only completed items it newly keeps are those two `n08` quotes; no other completed item was kept. That is one set of 96 responses from one model, not a bound on live behaviour.
+
+**Offline checks.** `tests/test_future_promise_filter.py` (4 tests, plus 3 for long notes): each wording is kept as an unselected Waiting item with the warning, plain past-tense completed items are still removed and counted, the count covers only removed items, and a manual draft carries no count. With the pre-change `app.py` these tests fail. These are fixture checks and the replay is a replay: neither says how a live model will label items tomorrow. A later live run (#49) will show the filtered count directly.
+
 ## Issue #54: which timing phrases get a date, and the scorer (December 5, 2026)
 
 **Situation.** The model may fill a due date only for an explicit date or "today"/"tomorrow"; the validator rejects any other date it computes. Relative phrases are handled by the #20 rules in code, which offer a date with one click on the review card. Of 31 test phrases (note on a Monday) 12 were recognised. Misses that are fully deterministic: "exactly one week from today", "a week from today", "two weeks from now", "a week from Friday", "tomorrow morning", "end of next week", "the week after next", "within two weeks", "later this week", "early next week", and "the day after tomorrow", which had a rule that could never match because a leading "the" was not stripped.

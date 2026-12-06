@@ -65,7 +65,14 @@ TENTATIVE_RULE = (
     "which is only for things already done. Use an empty uncertainty only when nothing is uncertain. "
 )
 # Wording that signals a future, tentative or conditional promise (used only to warn, never to decide).
-FUTURE_PROMISE = re.compile(r"\b(will|won't|shall|going to|promised|plans? to|would|might|may|if|once|unless)\b|'ll\b", re.I)
+# It also decides which "completed" items survive the new-extraction filter, so it errs towards keeping:
+# a kept item is shown unselected for the user to reject, while a dropped one is lost without a trace (#50).
+# Straight, curly (U+2019) and modifier-letter (U+02BC) apostrophes: notes pasted from email or documents use the
+# curly ones, and the filter must treat "he'd" and "he\u2019d" alike (#50).
+APOSTROPHES = "['\u2019\u02bc]"
+FUTURE_PROMISE = re.compile(
+    r"\b(will|shall|going to|gonna|promised|plans?|planning|intends?|intending|hopes?|hoping|expects?|expecting"
+    r"|wants? to|would|might|may|if|once|unless)\b|\b(?:could|should)\b(?! have|{APOS}ve\b)|\bwon{APOS}t\b|{APOS}(?:ll|d)\b".replace("{APOS}", APOSTROPHES), re.I)
 # Wording that claims a past hire or hiring result (used only to flag a suggestion whose source does not say it).
 PAST_HIRE_CLAIM = re.compile(r"\b(hired|successful(?:ly)? hir\w+|past hires?|previous hires?|new hires?|hiring success)\b", re.I)
 # Wording that claims something was sent, shared or received (used only to flag a suggestion whose source does not say it; issue #6 part B review).
@@ -905,6 +912,7 @@ def extract_in_sections(note, extra_sources=(), llm=None, clock=time.monotonic):
     complete, stop, first_problem = True, False, None
     undated, after_note = [], []
     timeouts_in_row = 0
+    filtered_completed = 0  # completed items dropped section by section (issue #31, #50)
     for section in sections:
         reference, source = section_reference(section, note["date"])
         if source == "note":
@@ -933,7 +941,9 @@ def extract_in_sections(note, extra_sources=(), llm=None, clock=time.monotonic):
                 record["note"] = "Split in half after a truncated response."
             if result is not None:
                 timeouts_in_row = 0
-                result = {**result, "items": drop_completed(result["items"])}
+                kept = drop_completed(result["items"])
+                filtered_completed += len(result["items"]) - len(kept)
+                result = {**result, "items": kept}
                 successes.append(result)
                 tagged.extend((piece["label"], {**item, "reference_date": reference}) for item in result["items"])
                 record["items"] = len(result["items"])
@@ -970,7 +980,7 @@ def extract_in_sections(note, extra_sources=(), llm=None, clock=time.monotonic):
     combined = {"items": merged["items"], "complete": complete, "warnings": warnings,
                 "model": successes[0].get("model", MODEL), "mode": successes[0].get("mode", "live"),
                 "seconds": round(clock() - started, 2), "attempts": sum(r.get("attempts", 1) for r in successes),
-                "response_mode": "sectioned", "sections": records}
+                "response_mode": "sectioned", "sections": records, "filtered_completed": filtered_completed}
     diagnostics = aggregate_diagnostics(records)
     if diagnostics:
         combined["diagnostics"] = diagnostics
@@ -1253,7 +1263,11 @@ def mutate(path, body):
                 result = call_llm("extract", sources, note["date"])
             # Filter only new, validated extraction results. Stored drafts retain
             # their original item indexes and remain editable/approvable.
-            result = {**result, "items": drop_completed(result["items"])}
+            before = result["items"]
+            kept = drop_completed(before)
+            # Only the count is kept, so an evaluation can tell a filtered item from one the model never returned.
+            # A long note arrives with the count of what each section already dropped; add what is left to drop after the merge.
+            result = {**result, "items": kept, "filtered_completed": result.get("filtered_completed", 0) + len(before) - len(kept)}
         else:
             result = {"items": [], "complete": True, "warnings": [], "mode": "manual", "model": "No AI used"}
         draft_id = secrets.token_urlsafe(16)
