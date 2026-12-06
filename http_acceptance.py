@@ -87,6 +87,18 @@ def main():
             assert code==200 and empty['draft']['review']==[]
             assert len(call('/api/state')[1]['actions'])==2
             checks.append('empty extraction leaves saved note and approved tracker intact')
+            # Issue #6 part C: a marked topic is stored, sent to suggestions as data, listed in state and removable.
+            code,added=call('/api/avoid-topic',{'contact_id':'maya','topic':'the reorg'})
+            assert code==200 and added['added']
+            assert [x['topic'] for x in call('/api/state')[1]['avoid_topics']]==['the reorg']
+            assert call('/api/avoid-topic',{'contact_id':'nobody','topic':'x'})[0]==404
+            with patch.object(app,'call_llm',return_value={'items':[],'warnings':[],'mode':'test fixture'}) as provider:
+                code,suggested=call('/api/suggest',{'contact_id':'maya','history':False})
+            assert code==200 and suggested['avoided_topics']==['the reorg']
+            assert provider.call_args.kwargs=={'avoid_topics':['the reorg']}
+            assert len(call('/api/state')[1]['actions'])==2
+            assert call('/api/avoid-topic/remove',{'id':added['id']})[0]==200 and call('/api/state')[1]['avoid_topics']==[]
+            checks.append('do-not-raise topic stored, passed to suggestions as data, listed in state and removed over HTTP')
             # Issue #18: feedback is committed with approval, not exposed in state.
             with app.connect() as db:
                 feedback_rows = db.execute('SELECT disposition FROM review_feedback ORDER BY id').fetchall()

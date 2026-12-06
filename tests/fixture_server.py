@@ -1,13 +1,15 @@
 """Browser-testing helper: run the real app with recorded stand-in AI replies. No key, no network, no quota.
 
     py -3.12 tests/fixture_server.py [--port 8767] [--with-actions] [--with-sent-claim] [--with-long-history]
+                                           [--with-avoid-topic]
                                            [--with-long-notes [--fail-section N[,N]]] [--print-long-note]
 
 Extraction returns the hand-written 'fixture_response' for the held-out notes in data/heldout_cases.json,
 and conversation suggestions for Maya Chen come from data/suggestion_cases.json (history on or off),
 all passed through the app's real validation. With --with-actions the temporary database also gets fictional tracker
 actions for Maya and Eli, so suggestions can follow up on open and waiting actions. With --with-long-history it adds the
-fictional contact Priya Nair with nine notes, so older notes can be retrieved (issue #22). It is NOT a live model, so it shows how proposals are displayed,
+fictional contact Priya Nair with nine notes, so older notes can be retrieved (issue #22). With --with-avoid-topic it adds the
+fictional contact Noor Haddad, whose note asks not to raise a topic, to try the 'do not raise' list (issue #6, part C). It is NOT a live model, so it shows how proposals are displayed,
 reviewed and approved, not how well a model extracts them. With --with-long-notes the long fictional note in
 data/long_note_cases.json is extracted section by section from per-section stand-in replies (issue #21); --fail-section makes the
 listed sections time out, and --print-long-note prints the note so it can be pasted. Data lives in a temporary database that is
@@ -72,6 +74,15 @@ PRIYA_ACTION = ("Wait for Priya to introduce me to her analytics lead", "Priya s
 # so the browser shows the review warning. The normal 'with-actions' reply is untouched.
 SENT_CLAIM_REPLY = False
 
+
+# Fictional contact for --with-avoid-topic (issue #6, part C): her second note asks the student not to raise one topic.
+# Mark "migration delay" for her, then suggest topics. The stand-in model deliberately IGNORES the rule (its reply for Noor
+# always includes a question about the delay), so the browser shows the safety net: that question is left out with a notice.
+NOOR = ("noor", "harbor", "Noor Haddad", "Engineering Manager", "Interested in how teams plan migrations")
+NOOR_NOTES = [
+    (30, "Noor described how her team plans migrations in quarterly waves and reviews risks with the operations group."),
+    (14, "Noor asked me not to bring up the platform migration delay with anyone on her team. She also said her team is hiring two engineers and would like a short summary of my project."),
+]
 
 # Set by --with-long-notes (issue #21): extract the long note in data/long_note_cases.json section by section.
 # FAIL_SECTIONS (1-based, set by --fail-section) are answered with a provider timeout, to show partial results.
@@ -141,6 +152,16 @@ def seed_long_history(db, today=None):
     return cursor.lastrowid
 
 
+def seed_avoid_topic(db, today=None):
+    """Insert the fictional contact Noor Haddad (company Harbor Analytics) and two notes. No action and no avoid topic is created."""
+    import datetime as dt
+    today = today or dt.date.today()
+    db.execute("INSERT INTO contacts VALUES(?,?,?,?,?)", NOOR)
+    for number, (days, note_text) in enumerate(NOOR_NOTES, start=1):
+        db.execute("INSERT INTO notes VALUES(?,?,?,?)", (f"noor-{number}", "noor", (today - dt.timedelta(days=days)).isoformat(), note_text))
+        db.execute("INSERT INTO note_metadata VALUES(?,?)", (f"noor-{number}", 1))
+
+
 def resolve_action_ids(items, sources):
     """Replace a placeholder source id 'action:~<text>' with the id of the action source whose text contains <text>."""
     for item in items:
@@ -153,14 +174,26 @@ def resolve_action_ids(items, sources):
     return items
 
 
-def fixture_suggestions(sources, reference_date):
+def finish_suggestions(result, sources, reference_date, avoid_topics):
+    """Same checks as a live reply, including dropping a question that mentions a marked topic (and saying so)."""
+    result["items"] = app.validate_output("suggest", result, sources, reference_date, avoid_topics)
+    warnings = app.item_warnings(result["items"]) + app.avoid_warnings(result.pop("avoided", []))
+    return {**result, "warnings": warnings, "model": MODEL_LABEL, "mode": "fixture",
+            "seconds": 0, "attempts": 1, "response_mode": "fixture"}
+
+
+def fixture_suggestions(sources, reference_date, avoid_topics=()):
     """Stand-in suggestions for Maya: the 'with-actions' reply when the seeded actions are among the sources, else the
     'with-history' reply if notes were supplied, otherwise 'without-history'."""
     ids = [s["id"] for s in sources]
-    if ids[:1] not in (["contact:maya"], ["contact:priya"]):
-        raise app.Problem("The fixture server only has suggestions for Maya Chen (and Priya Nair with --with-long-history). Select Maya.", 400)
+    if ids[:1] not in (["contact:maya"], ["contact:priya"], ["contact:noor"]):
+        raise app.Problem("The fixture server only has suggestions for Maya Chen (and Priya Nair with --with-long-history, Noor Haddad with --with-avoid-topic). Select Maya.", 400)
     cases = {c["id"]: c for c in load_suggestion_cases()}
     result = None
+    if ids[0] == "contact:noor":
+        # Issue #6, part C: with notes, the reply of a model that ignores the do-not-raise rule; without notes, details only.
+        key = "avoid-ignoring" if any(i.startswith("note:") for i in ids) else "avoid-details-only"
+        return finish_suggestions(copy.deepcopy(cases[key]["fixture_response"]), sources, reference_date, avoid_topics)
     if ids[0] == "contact:priya":
         # Issue #22: no notes or actions (history off) -> details only; retrieved older notes (a source carries a reason) ->
         # the new-rule reply; otherwise the latest-six reply.
@@ -170,9 +203,7 @@ def fixture_suggestions(sources, reference_date):
             key = "long-history-retrieval" if any("reason" in s for s in sources) else "long-history-baseline"
         result = copy.deepcopy(cases[key]["fixture_response"])
         resolve_action_ids(result["items"], sources)
-        result["items"] = app.validate_output("suggest", result, sources, reference_date)
-        return {**result, "warnings": app.item_warnings(result["items"]), "model": MODEL_LABEL, "mode": "fixture",
-                "seconds": 0, "attempts": 1, "response_mode": "fixture"}
+        return finish_suggestions(result, sources, reference_date, avoid_topics)
     if any(i.startswith("action:") for i in ids):
         candidate = copy.deepcopy(cases["with-actions-sent-claim" if SENT_CLAIM_REPLY else "with-actions"]["fixture_response"])
         try:
@@ -183,15 +214,13 @@ def fixture_suggestions(sources, reference_date):
     if result is None:
         key = "with-history" if any(i.startswith("note:") for i in ids) else "without-history"
         result = copy.deepcopy(cases[key]["fixture_response"])
-    result["items"] = app.validate_output("suggest", result, sources, reference_date)
-    return {**result, "warnings": app.item_warnings(result["items"]), "model": MODEL_LABEL, "mode": "fixture",
-            "seconds": 0, "attempts": 1, "response_mode": "fixture"}
+    return finish_suggestions(result, sources, reference_date, avoid_topics)
 
 
-def fixture_llm(kind, sources, reference_date):
+def fixture_llm(kind, sources, reference_date, avoid_topics=()):
     """Drop-in replacement for app.call_llm that never touches the network."""
     if kind == "suggest":
-        return fixture_suggestions(sources, reference_date)
+        return fixture_suggestions(sources, reference_date, avoid_topics)
     note = next(s for s in sources if s["id"] == "input")
     if LONG_NOTES:
         reply = long_note_reply(note["text"], sources, reference_date)
@@ -215,6 +244,8 @@ def make_parser():
                         help="seed fictional tracker actions for Maya and Eli (for open-action suggestions)")
     parser.add_argument("--with-long-history", action="store_true",
                         help="seed the fictional contact Priya Nair with nine notes and a waiting action (for older-note retrieval)")
+    parser.add_argument("--with-avoid-topic", action="store_true",
+                        help="seed the fictional contact Noor Haddad, whose note asks not to raise a topic (for the do-not-raise list)")
     parser.add_argument("--with-sent-claim", action="store_true",
                         help="with --with-actions: serve a stand-in reply that says 'the outline I sent', to see the review warning")
     parser.add_argument("--with-long-notes", action="store_true",
@@ -255,6 +286,9 @@ def main():
         if args.with_long_history:
             with app.connect() as db:
                 seed_long_history(db)
+        if args.with_avoid_topic:
+            with app.connect() as db:
+                seed_avoid_topic(db)
         server = app.ThreadingHTTPServer(("127.0.0.1", args.port), app.Handler)
         print(f"FIXTURE SERVER (no live AI): http://127.0.0.1:{args.port}", flush=True)
         print("Temporary database, deleted on exit. Paste a note from data/heldout_cases.json, or select Maya and suggest topics. Ctrl+C to stop.", flush=True)
@@ -264,6 +298,8 @@ def main():
             print("Seeded the fictional contact Priya Nair with 9 notes and 1 waiting action (--with-long-history).", flush=True)
         if args.with_sent_claim:
             print("Maya's suggestions with history on include 'the outline I sent': expect a review warning (--with-sent-claim).", flush=True)
+        if args.with_avoid_topic:
+            print("Seeded the fictional contact Noor Haddad with 2 notes (--with-avoid-topic). Mark 'migration delay' as do not raise for her.", flush=True)
         if args.with_long_notes:
             print("Long-note stand-ins on (--with-long-notes): paste the note printed by --print-long-note, dated 2026-12-01 or earlier"
                   + (f"; sections {sorted(failing)} will time out." if failing else "."), flush=True)

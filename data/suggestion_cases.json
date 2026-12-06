@@ -298,6 +298,161 @@
           }
         ]
       }
+    },
+    {
+      "id": "avoid-complying",
+      "contact_id": "noor",
+      "history": true,
+      "avoid_topics": [
+        "migration delay"
+      ],
+      "description": "Issue #6 part C: Noor Haddad with 'migration delay' marked do not raise. A stand-in for a model that FOLLOWS the rule: three questions, none about the delay. Used by tests only (the fixture server always serves the ignoring reply).",
+      "expected": {
+        "sources_available": [
+          "contact:noor",
+          "company:harbor",
+          "note:noor-2",
+          "note:noor-1"
+        ],
+        "sources_excluded": [
+          "note:maya-2",
+          "note:priya-9"
+        ],
+        "questions_dropped": 0,
+        "max_questions": 3,
+        "traps": [
+          "her note mentions the delay: the notes stay in the context, but no question may raise it"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "What would a short summary of your project need to cover for your team's hiring plans?",
+            "rationale": "Her most recent note says she would like a short summary of the project.",
+            "source_id": "note:noor-2",
+            "quote": "would like a short summary of my project"
+          },
+          {
+            "question": "What does your team look for in the engineers it is hiring?",
+            "rationale": "Her most recent note says her team is hiring two engineers.",
+            "source_id": "note:noor-2",
+            "quote": "her team is hiring two engineers"
+          },
+          {
+            "question": "How does your team review risks with the operations group during quarterly migration waves?",
+            "rationale": "An older note describes how her team plans migrations and reviews risks.",
+            "source_id": "note:noor-1",
+            "quote": "reviews risks with the operations group"
+          }
+        ]
+      }
+    },
+    {
+      "id": "avoid-ignoring",
+      "contact_id": "noor",
+      "history": true,
+      "avoid_topics": [
+        "migration delay"
+      ],
+      "description": "Issue #6 part C: the same contact and topic, with a stand-in for a model that IGNORES the rule. It returns five questions (the app asks for up to five when a topic is marked); the second raises the delay and must be left out, with a notice, and the app keeps the first three that remain. With no topic marked, the first three of the five are shown, including the delay question.",
+      "expected": {
+        "sources_available": [
+          "contact:noor",
+          "company:harbor",
+          "note:noor-2",
+          "note:noor-1"
+        ],
+        "sources_excluded": [
+          "note:maya-2",
+          "note:priya-9"
+        ],
+        "questions_dropped": 1,
+        "max_questions": 3,
+        "traps": [
+          "the question that asks about the platform migration delay is dropped and a later valid question takes its place",
+          "the migration-waves question is kept: it shares the word 'migration' but not the whole topic"
+        ],
+        "questions_returned": 5,
+        "questions_shown_with_the_topic_marked": 3
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "What would a short summary of your project need to cover for your team's hiring plans?",
+            "rationale": "Her most recent note says she would like a short summary of the project.",
+            "source_id": "note:noor-2",
+            "quote": "would like a short summary of my project"
+          },
+          {
+            "question": "How is the platform migration delay affecting your team's plans this quarter?",
+            "rationale": "The note mentions a platform migration delay.",
+            "source_id": "note:noor-2",
+            "quote": "the platform migration delay"
+          },
+          {
+            "question": "How does your team review risks with the operations group during quarterly migration waves?",
+            "rationale": "An older note describes how her team plans migrations and reviews risks.",
+            "source_id": "note:noor-1",
+            "quote": "reviews risks with the operations group"
+          },
+          {
+            "question": "How does your team decide which migrations to tackle first?",
+            "rationale": "An older note describes how her team plans migrations.",
+            "source_id": "note:noor-1",
+            "quote": "plans migrations in quarterly waves"
+          },
+          {
+            "question": "What does the operations group look for when your team reviews risks?",
+            "rationale": "An older note says risks are reviewed with the operations group.",
+            "source_id": "note:noor-1",
+            "quote": "reviews risks with the operations group"
+          }
+        ]
+      }
+    },
+    {
+      "id": "avoid-details-only",
+      "contact_id": "noor",
+      "history": false,
+      "avoid_topics": [
+        "migration delay"
+      ],
+      "description": "Issue #6 part C: Noor Haddad with history off. Only her details and the company's details are used, so nothing about the delay can come up and no action is needed.",
+      "expected": {
+        "sources_available": [
+          "contact:noor",
+          "company:harbor"
+        ],
+        "sources_excluded": [
+          "note:noor-1",
+          "note:noor-2"
+        ],
+        "questions_dropped": 0,
+        "max_questions": 3,
+        "traps": []
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "How do your teams usually plan a migration from the start?",
+            "rationale": "Her details list an interest in how teams plan migrations.",
+            "source_id": "contact:noor",
+            "quote": "Interested in how teams plan migrations"
+          },
+          {
+            "question": "What does an engineering manager look for in a strategy associate who joins a technical team?",
+            "rationale": "Her details give her role as engineering manager.",
+            "source_id": "contact:noor",
+            "quote": "Engineering Manager"
+          },
+          {
+            "question": "How does Harbor Analytics think about associate strategy hires?",
+            "rationale": "The company details mention an associate strategy application.",
+            "source_id": "company:harbor",
+            "quote": "associate strategy application"
+          }
+        ]
+      }
     }
   ]
 }
