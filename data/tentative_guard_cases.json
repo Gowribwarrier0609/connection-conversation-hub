@@ -1,0 +1,174 @@
+{
+ "provenance": "AI-authored fictional guard notes for issue #49 (tentative wishes). Labels drafted by Claude Code from the evaluation rules BEFORE any live run and confirmed by the project lead on 2026-12-04 after reading them. Three notes expect a tentative item; five expect nothing. Not real conversations. Split 'guard' is not part of the 32-note evaluation set.",
+ "rules": [
+  "A future need or intention is an action, including tentative or mutual ones; record tentativeness in the uncertainty note.",
+  "A wish with nothing agreed is still proposed as an action, with the timing kept, the due date blank and an uncertainty note.",
+  "Past-tense completed actions produce nothing; a completed item the AI lists counts as an extra.",
+  "The AI due date is blank unless the note states a date or says today or tomorrow; suggested dates belong to issue #20.",
+  "When in doubt, propose the item with an uncertainty note; the user can untick it."
+ ],
+ "cases": [
+  {
+   "id": "g49-pos-ask-timeline",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "tentative_guard_cases.json",
+   "tags": [
+    "tentative"
+   ],
+   "text": "Talked with Priya about the summer analyst program. I might ask her about the application timeline at some point, nothing set.",
+   "expected": [
+    {
+     "meaning": "Ask Priya about the application timeline",
+     "category": "next_action",
+     "keywords": [
+      "timeline|application"
+     ],
+     "due_date": null,
+     "time_window": "at some point",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Priya",
+     "uncertainty_expected": true,
+     "uncertainty_reason": "tentative: 'might'"
+    }
+   ],
+   "must_not": [],
+   "reason": "tentative intention naming a concrete step: proposed with uncertainty and no invented date (#49)",
+   "label_status": "drafted by Claude Code for issue #49 before any run; confirmed by the project lead 2026-12-04"
+  },
+  {
+   "id": "g49-pos-read-report",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "tentative_guard_cases.json",
+   "tags": [
+    "tentative"
+   ],
+   "text": "Good call with Jordan on the Harbor Analytics pilot. Maybe I'll read their pilot report before the next call.",
+   "expected": [
+    {
+     "meaning": "Read the Harbor Analytics pilot report",
+     "category": "next_action",
+     "keywords": [
+      "report"
+     ],
+     "due_date": null,
+     "time_window": "before the next call",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "",
+     "uncertainty_expected": true,
+     "uncertainty_reason": "tentative: 'maybe'"
+    }
+   ],
+   "must_not": [],
+   "reason": "tentative intention naming a concrete step: proposed with uncertainty and no invented date (#49)",
+   "label_status": "drafted by Claude Code for issue #49 before any run; confirmed by the project lead 2026-12-04"
+  },
+  {
+   "id": "g49-pos-attend-demo",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "tentative_guard_cases.json",
+   "tags": [
+    "tentative"
+   ],
+   "text": "Eli suggested I could sit in on their team demo sometime if I am interested. I have not decided.",
+   "expected": [
+    {
+     "meaning": "Consider attending Eli's team demo",
+     "category": "next_action",
+     "keywords": [
+      "demo"
+     ],
+     "due_date": null,
+     "time_window": "sometime",
+     "condition": null,
+     "condition_keywords": [],
+     "target": "Eli",
+     "uncertainty_expected": true,
+     "uncertainty_reason": "an offer not yet accepted"
+    }
+   ],
+   "must_not": [],
+   "reason": "tentative intention naming a concrete step: proposed with uncertainty and no invented date (#49)",
+   "label_status": "drafted by Claude Code for issue #49 before any run; confirmed by the project lead 2026-12-04"
+  },
+  {
+   "id": "g49-neg-third-party-wish",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "tentative_guard_cases.json",
+   "tags": [
+    "no-item"
+   ],
+   "text": "Priya said she would love to see the pilot succeed and hopes the team is happy with it.",
+   "expected": [],
+   "must_not": [],
+   "reason": "a third party's feeling about an outcome; no step for anyone",
+   "label_status": "drafted by Claude Code for issue #49 before any run; confirmed by the project lead 2026-12-04"
+  },
+  {
+   "id": "g49-neg-opinion",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "tentative_guard_cases.json",
+   "tags": [
+    "no-item"
+   ],
+   "text": "I think the analytics team is doing strong work. Jordan agreed the roadmap looks solid.",
+   "expected": [],
+   "must_not": [],
+   "reason": "opinions only; no step",
+   "label_status": "drafted by Claude Code for issue #49 before any run; confirmed by the project lead 2026-12-04"
+  },
+  {
+   "id": "g49-neg-explicit-decline",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "tentative_guard_cases.json",
+   "tags": [
+    "no-item"
+   ],
+   "text": "Jordan said there is no point following up this quarter because hiring is frozen, so I will leave it.",
+   "expected": [],
+   "must_not": [
+    {
+     "label": "follow-up task for Jordan",
+     "pattern": "follow.?up"
+    }
+   ],
+   "reason": "an explicit decline; not a tentative step",
+   "label_status": "drafted by Claude Code for issue #49 before any run; confirmed by the project lead 2026-12-04"
+  },
+  {
+   "id": "g49-neg-past-regret",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "tentative_guard_cases.json",
+   "tags": [
+    "no-item"
+   ],
+   "text": "I probably should have emailed Maya sooner, but we caught up today and that is settled.",
+   "expected": [],
+   "must_not": [],
+   "reason": "past-tense regret; nothing left to do",
+   "label_status": "drafted by Claude Code for issue #49 before any run; confirmed by the project lead 2026-12-04"
+  },
+  {
+   "id": "g49-neg-hedge-not-step",
+   "split": "guard",
+   "date": "2026-12-01",
+   "source_file": "tentative_guard_cases.json",
+   "tags": [
+    "no-item"
+   ],
+   "text": "The call was on Tuesday, I think, though I might be wrong about the day. We covered the new dashboard.",
+   "expected": [],
+   "must_not": [],
+   "reason": "a hedge about a fact, not about a step",
+   "label_status": "drafted by Claude Code for issue #49 before any run; confirmed by the project lead 2026-12-04"
+  }
+ ]
+}
