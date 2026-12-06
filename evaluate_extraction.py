@@ -168,6 +168,38 @@ def perfect_items(case):
     return items
 
 
+def summarize_diagnostics(recorded):
+    """Request metadata recorded by a live run (issue #30): failures, fallbacks, tokens, cost and latency. Numbers only."""
+    calls = [run for runs in recorded.values() for run in runs]
+    diags = [run["diagnostics"] for run in calls if isinstance(run.get("diagnostics"), dict)]
+    if not diags:
+        return None
+
+    def spread(values):
+        values = sorted(v for v in values if isinstance(v, (int, float)))
+        if not values:
+            return None
+        pick = lambda q: values[min(len(values) - 1, int(q * len(values)))]
+        return {"n": len(values), "median": values[len(values) // 2], "p95": pick(0.95), "max": values[-1]}
+    reasons = {}
+    for d in diags:
+        if d.get("fallback_reason"):
+            reasons[d["fallback_reason"]] = reasons.get(d["fallback_reason"], 0) + 1
+    providers = {}
+    for d in diags:
+        providers[d.get("provider") or "unknown"] = providers.get(d.get("provider") or "unknown", 0) + 1
+    costs = [d["cost"] for d in diags if isinstance(d.get("cost"), (int, float))]
+    return {"calls_with_diagnostics": len(diags), "calls_total": len(calls),
+            "truncated_final": sum(1 for d in diags if d.get("finish_reason") == "length"),
+            "truncation_retries": sum(1 for d in diags if d.get("truncation_retry")),
+            "retries_that_recovered": sum(1 for run in calls if "items" in run and run.get("diagnostics", {}).get("truncation_retry")),
+            "plain_json_fallbacks": sum(1 for d in diags if d.get("fallback_reason")), "fallback_reasons": reasons,
+            "provider_calls": providers, "reasoning_tokens": spread([d.get("reasoning_tokens") for d in diags]),
+            "completion_tokens": spread([d.get("completion_tokens") for d in diags]),
+            "latency_s": spread([run.get("latency_s") for run in calls]),
+            "total_cost_usd": round(sum(costs), 4) if costs else None}
+
+
 def run_live(cases, port, runs, pause):
     base = f"http://127.0.0.1:{port}"
 
@@ -188,13 +220,17 @@ def run_live(cases, port, runs, pause):
     for case in cases:
         recorded[case["id"]] = []
         for _ in range(runs):
+            began = time.monotonic()
             status, result = request("/api/extract", {"contact_id": "maya", "date": case["date"], "text": case["text"]}, token)
+            latency = round(time.monotonic() - began, 2)
+            diagnostics = result.get("diagnostics") if isinstance(result, dict) else None
             if status == 200:
                 request("/api/discard", {"draft_id": result["draft_id"]}, token)
-                recorded[case["id"]].append({"items": result["items"], "model": result.get("model"), "response_mode": result.get("response_mode")})
+                recorded[case["id"]].append({"items": result["items"], "model": result.get("model"), "response_mode": result.get("response_mode"),
+                                             "diagnostics": diagnostics, "latency_s": latency})
             else:
                 message = str(result.get("error", ""))[:120] if isinstance(result, dict) else ""
-                recorded[case["id"]].append({"error": status, "message": message})
+                recorded[case["id"]].append({"error": status, "message": message, "diagnostics": diagnostics, "latency_s": latency})
                 print(f"{case['id']}: {status} {message}", flush=True)
                 time.sleep(pause)
                 continue
@@ -212,6 +248,7 @@ def main():
     parser.add_argument("--responses")
     parser.add_argument("--ids", help="comma-separated note ids to run or score")
     parser.add_argument("--self-check", action="store_true")
+    parser.add_argument("--label", default="", help="short tag for a live run (for example current or low-effort), saved in the results file")
     parser.add_argument("--cases", default=str(SET_PATH))
     args = parser.parse_args()
     cases = load_set(args.cases, args.split)
@@ -239,11 +276,14 @@ def main():
     if errors:
         print(f"WARNING: {errors} run(s) returned errors and were not scored; the totals below are incomplete.")
     print(json.dumps({**total, "errors": errors}, indent=1))
+    diagnostics = summarize_diagnostics(recorded)
+    if diagnostics:
+        print("Request diagnostics (issue #30):", json.dumps(diagnostics, indent=1))
     if args.self_check:
         return  # a self-check scores synthesized responses; never save it as a results file
     out = ROOT / "data" / ("extraction_eval_results_" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S") + ".json")
-    out.write_text(json.dumps({"model": model, "split": args.split, "summary": total, "errors": errors, "results": results,
-                               "raw_runs": recorded}, indent=1), encoding="utf-8")
+    out.write_text(json.dumps({"model": model, "label": args.label, "split": args.split, "summary": total, "errors": errors,
+                               "diagnostics": diagnostics, "results": results, "raw_runs": recorded}, indent=1), encoding="utf-8")
     print("Saved:", out)
 
 

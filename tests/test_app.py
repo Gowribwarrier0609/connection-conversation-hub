@@ -171,5 +171,78 @@ class AppTests(unittest.TestCase):
                 app.bounded_int(value, 14)
 
 
+class SeedDateTests(unittest.TestCase):
+    """Seed deadlines and note dates are offsets from the first-launch date, computed once and stored as plain dates."""
+    PRIORITIES = {"northstar": 1, "harbor": 1, "cedar": 2, "orbit": 2, "maple": 2}
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.previous = app.DB
+
+    def tearDown(self):
+        app.DB = self.previous
+        self.temp.cleanup()
+
+    def launch(self, day, name="seed"):
+        app.DB = Path(self.temp.name) / f"{name}.sqlite3"
+        app.initialize(today=day)
+
+    def snapshot(self):
+        with app.connect() as db:
+            return {
+                "deadlines": {r["id"]: r["deadline"] for r in db.execute("SELECT id, deadline FROM companies")},
+                "priorities": {r["id"]: r["priority"] for r in db.execute("SELECT id, priority FROM companies")},
+                "contacts": [tuple(r) for r in db.execute("SELECT * FROM contacts ORDER BY id")],
+                "notes": {r["id"]: (r["contact_id"], r["date"], r["text"]) for r in db.execute("SELECT * FROM notes")},
+            }
+
+    def flags(self, day):
+        """Attention flags per company for a database viewed on `day`, using the app's own rule."""
+        with app.connect() as db:
+            out = {}
+            for c in db.execute("SELECT * FROM companies"):
+                dates = [r[0] for r in db.execute("SELECT n.date FROM notes n JOIN contacts k ON n.contact_id=k.id WHERE k.company_id=?", (c["id"],))]
+                out[c["id"]] = app.attention(dict(c), dates, day)
+        return out
+
+    def test_deadlines_and_note_dates_are_offsets_from_the_reference_date(self):
+        self.launch(dt.date(2026, 11, 29))
+        snap = self.snapshot()
+        self.assertEqual(snap["deadlines"], {"northstar": "2026-12-11", "harbor": "2026-12-06", "cedar": None, "orbit": "2026-12-03", "maple": None})
+        self.assertEqual({k: v[1] for k, v in snap["notes"].items()},
+                         {"maya-1": "2026-11-11", "maya-2": "2026-11-26", "eli-1": "2026-11-22", "samira-1": "2026-10-14"})
+
+    def test_stored_values_are_ordinary_iso_dates(self):
+        self.launch(dt.date(2026, 11, 29))
+        for value in self.snapshot()["deadlines"].values():
+            if value is not None:
+                self.assertEqual(dt.date.fromisoformat(value).isoformat(), value)
+
+    def test_a_fresh_database_on_any_date_has_companies_inside_the_default_window(self):
+        # Includes a month boundary, a year boundary and a leap day.
+        for day in [dt.date(2026, 11, 29), dt.date(2026, 12, 28), dt.date(2027, 3, 15), dt.date(2028, 2, 25), dt.date(2030, 6, 1)]:
+            with self.subTest(day=day.isoformat()):
+                self.launch(day, name=day.isoformat())
+                flags = self.flags(day)
+                self.assertIn("Application deadline in 7 days; no conversation saved yet", flags["harbor"])
+                self.assertIn("Application deadline in 4 days; no conversation saved yet", flags["orbit"])
+
+    def test_existing_database_is_not_rewritten_on_a_later_launch(self):
+        self.launch(dt.date(2026, 11, 29))
+        before = self.snapshot()
+        app.initialize(today=dt.date(2027, 1, 1))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_priorities_contacts_and_note_text_do_not_depend_on_the_date(self):
+        self.launch(dt.date(2026, 11, 29), name="a")
+        first = self.snapshot()
+        self.launch(dt.date(2028, 2, 25), name="b")
+        second = self.snapshot()
+        self.assertEqual(first["priorities"], self.PRIORITIES)
+        self.assertEqual(second["priorities"], self.PRIORITIES)
+        self.assertEqual(first["contacts"], second["contacts"])
+        self.assertEqual({k: (v[0], v[2]) for k, v in first["notes"].items()}, {k: (v[0], v[2]) for k, v in second["notes"].items()})
+
+
 if __name__ == "__main__":
     unittest.main()
