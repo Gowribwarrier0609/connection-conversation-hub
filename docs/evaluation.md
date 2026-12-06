@@ -508,6 +508,150 @@ Earlier "SQLite ResourceWarnings remain (#13)" entries above are historical reco
 The raw responses stay local and uncommitted.
 
 
+## Issue #30: truncated responses, plain-JSON fallbacks and reasoning effort
+
+**Problem.** The 2026-12-02 baseline had 1 truncated call in 96 (`n07-declined-and-done`, a short note) and the plain-JSON fallback in 5 of 95 runs. The baseline recorded neither token counts, finish reasons, fallback causes nor latency, so the cause could not be checked.
+
+**Documentation check (OpenRouter docs and the public model list, 2026-12-03).** Reasoning tokens share the `max_tokens` budget, and a reply that spends it all returns `finish_reason: "length"` with empty content (still billed). For `openai/gpt-oss-20b` reasoning cannot be disabled; the model list gives supported efforts `high`, `medium` and `low` (default `medium`), a maximum output of 65,536 tokens and a 131,072-token context. The request field is `reasoning: {"effort": "low"}`. `usage` carries token counts, reasoning tokens and cost with no extra flag.
+
+**What changed in the code.**
+- `call_llm` records, per call, the finish reason, prompt, completion and reasoning tokens, cost, provider, number of calls and the cause of any plain-JSON fallback (`schema_rejected`, `validation_failed`, `unreadable_json`). These are numbers and short labels only, never note or model text (a test checks this). They are also attached to a failed request's error reply.
+- A cut-off reply (`finish_reason: "length"`) is retried **once** with effort `low` and twice the token limit (12,000 for extraction) before the user sees the truncation message. The normal path is unchanged and the retry does not use up the plain-JSON fallback.
+- Optional `OPENROUTER_REASONING_EFFORT` (`low`, `medium`, `high`); unset by default, so the request is unchanged.
+- `evaluate_extraction.py` records per-call latency and diagnostics, prints a summary and takes `--label`.
+- Tests: `tests/test_llm_settings.py` (payload defaults, effort field, retry, diagnostics, fallback causes, runner summary) and one updated truncation test; 119 Python tests pass.
+
+**Live comparison (2026-12-03, project lead's key, `openai/gpt-oss-20b`, 32 notes x 3 runs per option, two servers with separate databases run at the same time).** Live model results, separate from fixture results. Decision rule fixed beforehand: adopt effort `low` only if it has no more failures, no more than 6 fewer perfect runs than the current settings (the run-to-run noise between two full runs is about 4 perfect runs, so a smaller gap cannot be told from chance), no new failure types, and clearly lower tokens and latency. Run A (current settings) had 7 infrastructure errors (5 DNS failures, 2 timeouts); its four affected notes were re-run (12 calls) to complete it.
+
+| | A: current settings | C: effort low |
+| --- | --- | --- |
+| Perfect runs (all / development / test) | 50 / 96 (32/54, 18/42) | 48 / 96 (36/54, 12/42) |
+| Perfect runs if completed items were filtered (as in #31) | 60 / 96 | 50 / 96 |
+| Missed / extras / completed items listed | 16 / 17 / 17 | 18 / 4 / 4 |
+| Truncated after any retry | 0 | 0 |
+| Truncation retry fired / recovered | 1 / 1 | 0 / 0 |
+| Plain-JSON fallbacks | 0 | 2 (both `seven-actions`, validation failed) |
+| Reasoning tokens: median (p95, max) | 518 (1,247; 6,318) | 84 (220; 356) |
+| Latency, seconds: median (p95, max) | 5.9 (16.5; 75) | 1.75 (5.2; 12) |
+| Total cost, 96 calls | $0.0095 | $0.0047 |
+| Problem types | timing_unexpected 6, uncertainty_missing 7, condition_not_in_uncertainty_note 4, category 3, timing_in_text_only 4, timing_lost 2, condition_lost 3 | category 7, timing_in_text_only 11, uncertainty_missing 10, condition_not_in_uncertainty_note 6, timing_unexpected 4, wrong_date 4, timing_lost 3, target_wrong 2, must_not 2 |
+
+Reference, 2026-12-02 baseline: 46 of 95 perfect runs, 1 truncated call, 5 plain-JSON fallbacks (cause not recorded; latency and cost not recorded).
+
+**Findings.**
+- **Effort low is rejected.** Its 48 against 50 perfect runs looks even only because it lists fewer completed items (4 against 17); with completed items filtered the gap is 50 against 60, about 10 runs, more than the noise. It also adds failure types the current settings do not show: the date for "tomorrow" lost in 4 runs (`relative`, `multiple-statuses`), a target lost in 2 (`cancelled-action`, `n08-identity-clash`), the `n08-identity-clash` trap failed in 2 runs (picked one Eli), and category errors rose from 3 to 7. It is 3 times faster and half the cost, but a full 96-call run costs about 1 cent and the median latency is already about 6 seconds, so the gain does not justify the loss.
+- **Truncation is a rare runaway, not a general problem.** Typical reasoning is about 500 tokens, far from the 6,000 limit. Once (`three-statuses` run 2, provider Darkbloom) the model reasoned past the limit and was cut off; the new retry recovered in the same request, so the user got a review instead of an error (the whole request took 75 seconds). Zero truncations reached the user in 192 calls. One recovery is evidence, not a rate.
+- **The baseline's 5 plain-JSON fallbacks did not reproduce** (0 in 96 on the current settings), so they were intermittent; the cause of the 5 is unknown because it was not recorded then. Both fallbacks seen with effort low were validation failures.
+- **Timeouts (not in this issue's scope).** Run A had 2 timeouts at the 35-second limit (latencies 75 s and 44 s, on `three-statuses` and `unconfirmed-target`), the same kind of slow, long-reasoning call as the truncation. A timeout is not retried. Tracked in a separate issue.
+- Cost per call is far lower than first estimated: about $0.0001 (the whole experiment, 204 calls, cost about 1.5 cents).
+
+**Decision.** Keep the default settings. Adopt the diagnostics and the one-time truncation retry. Keep `OPENROUTER_REASONING_EFFORT` as an optional setting that is off by default.
+
+**Limits.** One model, one prompt, one day, 3 runs per note, one run per option; the retry was observed once live. Providers varied between calls (six providers served the calls), which adds latency noise. Run A was completed by a re-run a few minutes later. Raw responses stay local and uncommitted.
+
+
+## Issue #12: seeded deadlines relative to the launch date
+
+**Already in place before this change:** `initialize()` seeds each company deadline and each note date as an offset from the first-launch date (deadlines: Orbit +4, Harbor +7, Northstar +12 days, two companies with none; notes -3, -7, -18 and -46 days) and stores them as ordinary ISO dates. Seeding runs only when the `companies` table is empty, so an existing database is never rewritten. The fixed dates mentioned in the issue (2026-12-03, 12-06, 12-11) are what a database created on 2026-11-29 holds. A fresh database (for example the one `tests/fixture_server.py` creates on each run) always shifts with the launch date.
+
+**Current behavior with a past deadline** (checked on a temporary database created as if on 2026-11-29 and viewed on later days with a faked "today", default 14-day window; no real database touched):
+
+| Viewed on | Flags |
+| --- | --- |
+| 2026-11-29 | Harbor: priority 1 with no conversation, and deadline in 7 days. Orbit: deadline in 4 days. Cedar: no interaction for more than 30 days. Northstar and Maple: none |
+| 2026-12-03 | Orbit: deadline in 0 days (last day it is flagged). Harbor: deadline in 3 days |
+| 2026-12-04 | Orbit's flag is gone. Harbor: deadline in 2 days |
+| 2026-12-08 and later | Only Harbor's priority-1 flag and Cedar's stale flag remain |
+
+Wording note: these results were recorded before #34 reworded the company reminders. The old "Priority 1 · no recorded conversation" now reads "Your priority is 1; no conversation saved yet", the old "Deadline in N days · no recorded conversation" now reads "Application deadline in N days; no conversation saved yet", and the stale reminder now reads "Latest saved conversation was more than 30 days ago". The rules and the 0 to 14 day boundaries are unchanged, and `SeedDateTests` now asserts the new wording. A passed deadline is neither marked overdue nor flagged: `attention()` flags a deadline only when it is 0 to 14 days ahead and the company has no recorded conversation, so the company table keeps showing the old date with "No rule triggered". The 14-day window boundaries (0 and 14 days flagged, 15 and -1 not) behave as the existing tests expect. Northstar's deadline never flags because it has recorded conversations, which is the rule working as designed. A database created on 2027-03-15 and viewed that day flagged Harbor and Orbit immediately.
+
+**Change:** `initialize(today=None)` takes an optional reference date (default: the real today) so tests can pin it. No seed data or offsets changed. The README now says the seed dates are relative to the first launch and that an existing database keeps its own dates.
+
+| Criterion | Result |
+| --- | --- |
+| 1. Record current behavior for past deadlines, the 14-day window and flags | Pass (recorded above) |
+| 2. Deadlines computed relative to the first-launch date and stored as ordinary dates; a fresh database shows at least one company inside the default window | Pass (automated: `SeedDateTests` with fixed reference dates, including month, year and leap-day boundaries; Harbor and Orbit are always flagged) |
+| 3. Existing databases are not rewritten; priorities, contacts and notes unchanged | Pass (automated: re-initializing on a later date changes nothing; priorities, contacts and note text are identical across dates). `data/local.sqlite3` was left as is by decision, so it keeps its 2026-11-29 dates |
+| 4. Unit test with a fixed reference date, suite passes | Pass (5 new tests in `tests/test_app.py`) |
+| 5. Real browser with a fresh database shows the deadline flags | Pass (checked by hand by the project lead on 2026-12-02: fresh temporary database from `py -3.12 tests/fixture_server.py`, Windows 11, Python 3.12.10, Chrome 158). Harbor, deadline 2026-12-09 (+7): flagged "Priority 1 · no recorded conversation" and "Deadline in 7 days". Orbit, 2026-12-06 (+4): "Deadline in 4 days". Northstar, 2026-12-14 (+12): no flag because it has recorded conversations. Cedar: stale flag. Maple: none. The reminder wording quoted here is what was shown on 2026-12-02; #34 has since reworded it (see the wording note above the table) |
+
+**Not changed, suggested as a separate issue:** an overdue deadline is still not flagged.
+
+## Issue #31: filter completed items from new extraction
+
+December 3, 2026. Working tree `feature/31-filter-completed-actions`, based on
+main `dec51b8`. After the provider response is validated, `/api/extract` removes
+plain `completed_context` items before creating the draft and review.
+Plain completed-only output produces an empty review. Remaining items keep their order,
+content and selection/status defaults; indexes are built from the filtered list
+so approvals retain the correct evidence. Prompts and provider schemas are unchanged.
+After review, the filter retains `_future_promise` items: they keep Waiting status,
+remain unselected and show the existing uncertainty warning. This preserves a
+possible future/conditional promise for the user to decide.
+
+Existing saved drafts are not rewritten or filtered when opened, edited, saved or
+approved. Their completed items retain their original indexes and defaults.
+Previously approved tracker records are untouched. Earlier completed-context
+observations in this document describe the version tested at that time.
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| Python suite | Pass: 92 tests | `python3 -m unittest discover -s tests -v`; Python 3.15.2 |
+| Regression coverage | Pass | Empty completed-only review; mixed-result evidence indexes; waiting/open selection defaults; legacy draft resume/edit/save/approve; future-promise flag compatibility |
+| UI contracts | Pass: 34 checks | Existing mocked-DOM suite through Node REPL; UI code unchanged |
+| HTTP acceptance | Pass: 9 checks | Temporary synthetic database, mocked AI and real loopback HTTP |
+| Evaluation self-check | Pass: 32 cases | Synthetic ideal responses; not extraction-quality evidence |
+| Live evaluation, 3 runs per note | Not tested | User explicitly requested leaving this pending; no live calls or API quota used |
+| Browser check | Not tested | Automated UI contracts are not browser verification |
+
+### Review follow-up (December 4, 2026)
+
+Updated from main `1d7a575`, retaining both #31 and the incoming documentation
+sections. Per Gowri's design decision in the PR #41 review, flagged possible
+future promises are kept. The restored new-extraction regression checks a flagged
+promise mixed with plain completed items, verifies Waiting/unselected/warning
+behavior, and checks evidence alignment on explicit approval.
+
+Verification of this revision: `python3 -m unittest discover -s tests -v` passes
+126 tests on Python 3.15.2; the mocked-DOM UI suite passes 42 checks;
+`python3 http_acceptance.py` passes 9 checks; the scorer self-check passes all
+32 cases. These are offline checks, not live-quality or browser results. The
+92-test/34-UI counts above record the original implementation before this update.
+
+Gowri will run 32 notes × 3 live runs on the pushed head using the project lead's
+private configuration and post results. No live calls were made here. Record those
+numbers before merge; #31 must remain open until its live criterion is met.
+
+### Live baseline comparison (pending)
+
+The corrected December 2 baseline from #17 is 46/95 perfect runs overall,
+35/54 development, 11/41 test, with 22 extra proposals including 20 completed
+items. The previously recorded what-if (43/54 development and 12/41 test after
+removing completed extras) is a simulation on saved responses, not this change's
+live result. No new after-change quality numbers are claimed.
+
+When authorized, run all 32 synthetic notes at least 3 times using the existing
+`evaluate_extraction.py` runner against an isolated loopback server with the real
+provider and private configuration. Keep raw outputs local and ignored. Record
+tested revision, date, model, successful/failed calls, overall and split scores,
+extras and corrections beside the baseline. Do not treat `completed_listed` as
+independent quality evidence: plain completed items are removed by construction,
+and retained flagged promises may still use that category. Prioritize perfect
+runs, extras and missed items. Note that the baseline predates #29, so `n09`
+timing behavior may differ. The live acceptance
+criterion remains outstanding until those results are recorded.
+
+For a browser check, use synthetic data and verify a completed-only extraction
+opens the existing empty-review state without creating tracker items, a mixed
+result approves only the retained selected items, and a saved pre-change review
+containing a completed item still opens and can be edited and approved. Do not use
+a fixture result as evidence of live extraction quality.
+
+Codex implemented the filter and regression tests, ran the offline checks, and
+drafted this record. Drafted with assistance from Codex (OpenAI), under the
+direction of the project author.
+
+
 ## Issue #6: grounded conversation topics (part A: paired cases, grounding checks, visible context)
 
 **Scope of part A.** Paired fictional cases for Maya Chen ([suggestion cases](../data/suggestion_cases.json)), a prompt rule that a hiring preference is never a past hire, a limit of three questions shown (the prompt asks for three; if a reply overshoots with four or five, the first three are kept and the rest dropped without an error, and only a reply of more than five is rejected as runaway output), a review flag when a rationale claims a past hire or hiring result its source does not state, and a context display. The suggestion panel now labels each source (contact details, company details, conversation note with date), marks whether a question used it, and says "No conversation history is recorded for this contact. Using contact and company details only." or "History is off. Using contact and company details only." Open and waiting actions as sources, a conversation purpose, question variety and "do not raise" topics are separate parts.

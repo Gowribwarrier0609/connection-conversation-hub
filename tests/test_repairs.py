@@ -75,13 +75,56 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(app.state()['actions'],[])
         self.assertEqual(len(app.state()['notes']),4)
 
-    def test_waiting_threads_and_completed_context_review_defaults(self):
+    def test_new_extraction_filters_completed_context_and_keeps_waiting_defaults(self):
         d=self.draft([self.item(category='waiting',text='Await reply about AI teams',target='her',quote='I asked her about AI teams and have not heard back.'),self.item(category='completed_context')])
         self.assertEqual(d['review'][0]['status'],'waiting')
         self.assertTrue(d['review'][0]['selected'])
-        self.assertFalse(d['review'][1]['selected'])
+        self.assertEqual(len(d['review']), 1)
+        self.assertEqual(len(d['result']['items']), 1)
         self.approval(d,[d['review'][0]])
         self.assertEqual(app.state()['actions'][0]['status'],'waiting')
+
+    def test_completed_only_extraction_has_empty_review_and_creates_no_action(self):
+        before = app.state()
+        d = self.draft([self.item(category='completed_context')])
+        self.assertEqual(d['result']['items'], [])
+        self.assertEqual(d['review'], [])
+        self.assertEqual(app.state()['actions'], before['actions'])
+        self.assertEqual(app.state()['notes'], before['notes'])
+        self.approval(d, [])
+        self.assertEqual(app.state()['actions'], [])
+
+    def test_filtered_items_keep_evidence_indexes_aligned_on_approval(self):
+        d = self.draft([self.item(category='completed_context'), self.item(),
+                        self.item(category='completed_context')])
+        self.assertEqual(len(d['review']), 1)
+        self.assertEqual(d['review'][0]['index'], 0)
+        self.assertEqual(d['review'][0]['status'], 'open')
+        self.assertTrue(d['review'][0]['selected'])
+        self.approval(d)
+        self.assertEqual(app.state()['actions'][0]['evidence'], 'I will connect with Mark.')
+
+    def test_existing_completed_draft_can_resume_edit_save_and_approve(self):
+        completed = self.item(text='Already thanked Maya', category='completed_context',
+                              target='Maya', quote='I thanked Maya.')
+        with app.connect() as db:
+            result = self.result([completed, self.item()])
+            payload = {'input': self.body, 'result': result,
+                       'review': app.default_review(db, 'maya', result['items'])}
+            db.execute('INSERT INTO drafts VALUES(?,?,?,?)',
+                       ('legacy-completed', 'maya', json.dumps(payload), 'pending'))
+        d = next(d for d in app.state()['pending_drafts'] if d['id'] == 'legacy-completed')
+        self.assertEqual(len(d['result']['items']), 2)
+        self.assertEqual(d['review'][0]['status'], 'done')
+        self.assertFalse(d['review'][0]['selected'])
+        d['review'][0].update(text='Confirmed: thanked Maya', selected=True)
+        app.mutate('/api/draft/save', {'draft_id': d['id'], 'items': d['review']})
+        resumed = next(d for d in app.state()['pending_drafts'] if d['id'] == 'legacy-completed')
+        self.assertEqual(resumed['review'][0]['text'], 'Confirmed: thanked Maya')
+        self.approval(resumed, [resumed['review'][0]])
+        action = app.state()['actions'][0]
+        self.assertEqual((action['text'], action['status'], action['evidence']),
+                         ('Confirmed: thanked Maya', 'done', 'I thanked Maya.'))
 
     def test_manual_addition_when_model_misses_everything(self):
         d=self.draft([])
@@ -243,7 +286,9 @@ class RepairTests(unittest.TestCase):
 
     def test_truncated_result_never_shown_as_complete(self):
         envelope={'choices':[{'finish_reason':'length','message':{'content':'{}'}}]}
-        with patch.dict(app.os.environ,{'OPENROUTER_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',return_value=io.BytesIO(json.dumps(envelope).encode())),self.assertRaises(app.Problem) as caught:
+        # A cut-off reply is retried once (issue #30), so the provider is called twice before the user sees the message.
+        replies=[io.BytesIO(json.dumps(envelope).encode()),io.BytesIO(json.dumps(envelope).encode())]
+        with patch.dict(app.os.environ,{'OPENROUTER_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',side_effect=replies),self.assertRaises(app.Problem) as caught:
             app.call_llm('extract',[],self.body['date'])
         self.assertIn('truncated',str(caught.exception))
 
