@@ -192,9 +192,16 @@ def perfect_items(case):
 def summarize_diagnostics(recorded):
     """Request metadata recorded by a live run (issue #30): failures, fallbacks, tokens, cost and latency. Numbers only."""
     calls = [run for runs in recorded.values() for run in runs]
-    diags = [run["diagnostics"] for run in calls if isinstance(run.get("diagnostics"), dict)]
+    # A long note extracted in sections records one diagnostics block per section (issue #21); count those, not the summed block.
+    diags = []
+    for run in calls:
+        if run.get("sections"):
+            diags.extend(s["diagnostics"] for s in run["sections"] if isinstance(s.get("diagnostics"), dict))
+        elif isinstance(run.get("diagnostics"), dict):
+            diags.append(run["diagnostics"])
     if not diags:
         return None
+    section_rows = [s for run in calls for s in run.get("sections") or []]
 
     def spread(values):
         values = sorted(v for v in values if isinstance(v, (int, float)))
@@ -213,12 +220,16 @@ def summarize_diagnostics(recorded):
     return {"calls_with_diagnostics": len(diags), "calls_total": len(calls),
             "truncated_final": sum(1 for d in diags if d.get("finish_reason") == "length"),
             "truncation_retries": sum(1 for d in diags if d.get("truncation_retry")),
-            "retries_that_recovered": sum(1 for run in calls if "items" in run and run.get("diagnostics", {}).get("truncation_retry")),
+            "retries_that_recovered": (sum(1 for run in calls if "items" in run and not run.get("sections") and (run.get("diagnostics") or {}).get("truncation_retry"))
+                                       + sum(1 for s in section_rows if s.get("status") == "ok" and (s.get("diagnostics") or {}).get("truncation_retry"))),
             "plain_json_fallbacks": sum(1 for d in diags if d.get("fallback_reason")), "fallback_reasons": reasons,
             "provider_calls": providers, "reasoning_tokens": spread([d.get("reasoning_tokens") for d in diags]),
             "completion_tokens": spread([d.get("completion_tokens") for d in diags]),
             "latency_s": spread([run.get("latency_s") for run in calls]),
-            "total_cost_usd": round(sum(costs), 4) if costs else None}
+            "total_cost_usd": round(sum(costs), 4) if costs else None,
+            **({"sections": {"total": len(section_rows), "ok": sum(s.get("status") == "ok" for s in section_rows),
+                             "failed": sum(s.get("status") == "failed" for s in section_rows),
+                             "not_run": sum(s.get("status") == "not run" for s in section_rows)}} if section_rows else {})}
 
 
 def run_live(cases, port, runs, pause):
@@ -228,7 +239,8 @@ def run_live(cases, port, runs, pause):
         req = urllib.request.Request(base + path, data=json.dumps(payload).encode() if payload is not None else None,
                                      headers={"Content-Type": "application/json", "X-Local-Token": token})
         try:
-            with urllib.request.urlopen(req, timeout=150) as response:
+            # A long note is extracted in sections and can take 180 seconds plus the section still running (issue #21).
+            with urllib.request.urlopen(req, timeout=330) as response:
                 return response.status, json.load(response)
         except urllib.error.HTTPError as exc:
             return exc.code, json.load(exc)
@@ -247,8 +259,13 @@ def run_live(cases, port, runs, pause):
             diagnostics = result.get("diagnostics") if isinstance(result, dict) else None
             if status == 200:
                 request("/api/discard", {"draft_id": result["draft_id"]}, token)
-                recorded[case["id"]].append({"items": result["items"], "model": result.get("model"), "response_mode": result.get("response_mode"),
-                                             "diagnostics": diagnostics, "latency_s": latency})
+                entry = {"items": result["items"], "model": result.get("model"), "response_mode": result.get("response_mode"),
+                         "diagnostics": diagnostics, "latency_s": latency}
+                if result.get("sections"):  # a long note extracted section by section (issue #21): keep what happened to each section
+                    entry.update(sections=result["sections"], complete=result.get("complete"), warnings=result.get("warnings"))
+                    ok = sum(s.get("status") == "ok" for s in result["sections"])
+                    print(f"{case['id']}: sections ok {ok} of {len(result['sections'])}, complete {result.get('complete')}", flush=True)
+                recorded[case["id"]].append(entry)
             else:
                 message = str(result.get("error", ""))[:120] if isinstance(result, dict) else ""
                 recorded[case["id"]].append({"error": status, "message": message, "diagnostics": diagnostics, "latency_s": latency})

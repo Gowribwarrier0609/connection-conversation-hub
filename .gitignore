@@ -19,6 +19,7 @@ data/*
 !data/outlier_cases.json
 !data/heldout_cases.json
 !data/suggestion_cases.json
+!data/long_note_cases.json
 !data/extraction_eval_set.json
 !data/tentative_guard_cases.json
 *.sqlite*
