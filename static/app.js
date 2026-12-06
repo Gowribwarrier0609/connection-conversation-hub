@@ -258,7 +258,7 @@ $("avoid-add").addEventListener(
             throw e;
         }
         const text = result.added
-            ? `Added "${topic}". Suggestions will not raise it.`
+            ? `Added "${topic}". The AI provider will be told not to raise it, and any question that still uses its words is left out.`
             : `"${result.topic}" is already on the list.`;
         showAvoidMessage(contactId, text);
         status(text);

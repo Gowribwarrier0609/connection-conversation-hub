@@ -119,7 +119,7 @@ module.exports = async function runUIContracts() {
   get('avoid-input').value='   ';await get('avoid-add').fire('click');assert.equal(avoidRequests.length,0);assert.match(get('status').textContent,/Type a topic first\./);assert.match(textOf(get('avoid-status')),/Type a topic first\./);assert.match(get('avoid-status').className,/error-text/);
   get('avoid-input').value='the reorg';await get('avoid-add').fire('click');
   assert.deepEqual(avoidRequests[0],{url:'/api/avoid-topic',body:{contact_id:'maya',topic:'the reorg'}});
-  assert.equal(get('avoid-input').value,'');assert.match(textOf(get('avoid-status')),/Added "the reorg"\. Suggestions will not raise it\./);assert.doesNotMatch(get('avoid-status').className,/error-text/);assert.match(textOf(get('avoid-list')),/the reorg/);assert.match(textOf(get('avoid-list')),/Remove/);
+  assert.equal(get('avoid-input').value,'');assert.match(textOf(get('avoid-status')),/Added "the reorg"\. The AI provider will be told not to raise it, and any question that still uses its words is left out\./);assert.doesNotMatch(get('avoid-status').className,/error-text/);assert.match(textOf(get('avoid-list')),/the reorg/);assert.match(textOf(get('avoid-list')),/Remove/);
   get('avoid-input').value='The Reorg';await get('avoid-add').fire('click');assert.match(get('status').textContent,/already on the list/);assert.match(textOf(get('avoid-status')),/"the reorg" is already on the list\./);assert.equal(fixture.avoid_topics.length,1);
   get('contact').value='samira';await get('contact').fire('change');assert.equal(get('avoid-status').textContent,'','the message belongs to the contact it was about');assert.match(textOf(get('avoid-list')),/No topics marked for Samira\./);assert.doesNotMatch(textOf(get('avoid-list')),/the reorg/);
   get('contact').value='maya';await get('contact').fire('change');
@@ -131,6 +131,12 @@ module.exports = async function runUIContracts() {
   get('avoid-input').value='boom';await get('avoid-add').fire('click');assert.match(textOf(get('avoid-status')),/Synthetic topic failure/);assert.match(get('avoid-status').className,/error-text/);
   passed.push('topics not to raise can be added, listed per contact, de-duplicated and removed; suggestions say what was avoided and when a question was left out');
   assert.ok(fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8').includes('Topics not to raise with this contact'));
+  {
+  const boxHtml=fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8');
+  for(const needed of ['this list is sent to the AI provider with the request','The model is told not to raise these topics',"any question that still uses a topic's words is left out",'placeholder="For example: the reorg"','Use the word your notes use'])assert.ok(boxHtml.includes(needed),needed);
+  for(const gone of ['kept on this computer','will not raise','a sensitive project'])assert.ok(!boxHtml.includes(gone),gone);
+  passed.push('the topics box says the list goes to the AI provider, what the model is told and what happens to a question that still uses a topic, with a one-keyword example');
+  }
   const sentWarning='Check this question: it says something was sent, shared or received that its source does not state. Would you still be open to reviewing the one-page pilot evaluation outline I sent?';
   shown=await runSuggest(actionSources,[{...actionQuestion[0],question:'Would you still be open to reviewing the one-page pilot evaluation outline I sent?'}],[sentWarning]);
   assert.ok(shown.includes(sentWarning));assert.ok(shown.includes('outline I sent?'),'the flagged question is still shown');passed.push('a sent, shared or received claim is shown as a review warning and the question is kept');

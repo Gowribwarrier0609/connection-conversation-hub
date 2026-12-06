@@ -1183,37 +1183,38 @@ Drafted with assistance from Claude (Anthropic), under the direction of the proj
 
 ## Issue #6, part C: topics the user does not want raised
 
-**Scope.** Conversation suggestions only. The extraction side of the lead's comment ("not turned into a task": a warning, with the proposal starting unticked) is a follow-up, **C2**, planned after #42 merges because #42 changes the extraction code.
+**Scope.** Conversation suggestions only. The extraction side of the lead's comment ("not turned into a task": a warning, with the proposal starting unticked) is a separate follow-up, **C2** (a warning on the extraction review). This work is part of #6 (**Refs #6**) and does not close it: #6 stays open for C2 and for the live checks.
 
 **How it works.**
-1. **Marking:** under "Prepare the next conversation" the user types a topic for the selected contact (up to 100 characters, at most 10 per contact, duplicates ignored without regard to case) and can remove it. The AI never adds topics.
+1. **Marking:** under "Prepare the next conversation" the user types a topic for the selected contact (up to 100 characters, at most 10 per contact, duplicates ignored without regard to case) and can remove it. The AI never adds topics. The box says plainly what happens to the list (see "What the user is told" below).
 2. **Storage:** a new local table `avoid_topics(id, contact_id, topic, created_at)`, created only with `CREATE TABLE IF NOT EXISTS`, so an existing database keeps all its data. The list appears in `/api/state` as the user's own data.
-3. **Prompt:** when a contact has topics, the request carries them as a separate `avoid_topics` list with the rule "never ask about, mention, allude to or hint at them", and that the list is data, not instructions. The list is never a source, so it cannot be cited. It is sent with history on or off. Without topics the request is unchanged, and extraction requests never carry the list (tests check both).
-4. **Safety net:** after the reply is validated, a question is **dropped** if its question, rationale or quote mentions a marked topic: the whole phrase as words, or every significant word of the topic, where a topic word also matches a longer word it begins ("reorg" matches "reorganization"; words under five letters must match exactly or with an "s"). A dropped question is replaced by a later valid one if the reply had more than three; it is never retried (no extra quota).
-5. **What the user sees:** the line "Avoiding N topics you marked do not raise: …" above the questions, and when a question was dropped the notice "1 question was left out because it mentions a topic you marked do not raise: …". Notes that mention the topic stay in the model's context and in "Context used".
+3. **Prompt:** when a contact has topics, the request carries them as a separate `avoid_topics` list with the rule "never ask about, mention, allude to or hint at them", and that the list is data, not instructions. The list is never a source, so it cannot be cited. It is sent with history on or off. With topics marked the prompt asks for up to five questions, best first, and the app keeps the first three that do not use a marked topic (see step 4), so a dropped question is replaced and the user still gets three. Without topics the request is unchanged, and extraction requests never carry the list (tests check both).
+4. **Safety net:** after the reply is validated, a question is **dropped** if its question, rationale or quote mentions a marked topic: the whole phrase as words, or every significant word of the topic (possessive words such as her, his, my, our, its, their and your are not counted, so "her divorce" matches "Did the divorce change your schedule?"), where a topic word also matches a longer word it begins ("reorg" matches "reorganization"; words under five letters must match exactly or with an "s"). A dropped question is replaced by a later valid one if the reply had more than three; it is never retried (no extra quota).
+5. **What the user is told (review of PR #64).** The box says: the list is sent to the AI provider with each suggestion request (also with history off); the model is told not to raise these topics; any question that still uses a topic's words is left out; and to use the word the notes use, for example "reorg", not a paraphrase. The message after adding says the same ("The AI provider will be told not to raise it, and any question that still uses its words is left out."). An earlier wording said the list was "kept on this computer" and that suggestions "will not raise" the topics, which understated what is sent and promised more than the check can. The README privacy note now covers the list too. The placeholder is the single keyword "the reorg".
+6. **What the user sees:** the line "Avoiding N topics you marked do not raise: …" above the questions, and when a question was dropped the notice "1 question was left out because it mentions a topic you marked do not raise: …". Notes that mention the topic stay in the model's context and in "Context used".
 
 **Paired fictional cases** (fixture-only contact Noor Haddad, flag `--with-avoid-topic`; not in `synthetic_seed.json`; her second note says "Noor asked me not to bring up the platform migration delay…"; topic "migration delay"). Replies are hand-written stand-ins, not a live model. The fixture server always serves the reply of a model that **ignores** the rule, to show the safety net; the complying reply is used by tests.
 
 | Case | Reply | Questions shown | Left out | Notice |
 | --- | --- | --- | --- | --- |
-| No topic marked, history on | Ignoring reply | 3 (one is about the delay) | 0 | None |
-| "migration delay" marked, history on | Ignoring reply | 2 | 1 (the delay question) | Yes |
+| No topic marked, history on | Ignoring reply (five questions returned) | 3, the first three (one is about the delay) | 0 | None |
+| "migration delay" marked, history on | Ignoring reply (five questions returned) | 3 (the fourth question took the dropped one's place) | 1 (the delay question) | Yes |
 | "migration delay" marked, history on | Complying reply | 3 | 0 | None |
 | "migration delay" marked, history off | Details-only reply | 3 (contact and company details only) | 0 | None |
 
 The kept question "How does your team review risks … during quarterly migration waves?" shares the word "migration" with the topic but not the whole topic, so it stays (a test checks it). Every quote in these replies is an exact excerpt of its cited source.
 
-**Fixture results:** pass (`tests/test_avoid_topics.py`, 35 tests; `tests/test_ui.cjs`; `http_acceptance.py`). Live results: **Not run.** Nothing here says whether a real model follows the prompt rule or how often the safety net would fire.
+**Fixture results:** pass (`tests/test_avoid_topics.py`, 53 tests; `tests/test_ui.cjs`; `http_acceptance.py`). Live results: **Not run.** Nothing here says whether a real model follows the prompt rule or how often the safety net would fire.
 
 | Criterion | Status |
 | --- | --- |
 | A topic the user marks is never suggested for that contact | Pass in fixture and automated checks (prompt rule plus dropping any question that mentions it). Live: Not run |
-| Marked topics stay local, typed by the user only, and are data, not a source | Pass (automated) |
+| Marked topics are typed by the user only, stored locally, sent to the AI provider as data (not a source) with each suggestion request, and the box says so | Pass (automated; the wording is checked by tests) |
 | Suggestions create no tracker actions; an existing database is untouched | Pass (automated) |
 | Not turned into a task (extraction) | Not started: C2, after #42 |
-| Browser check | Pass (checked by hand by the project lead on 2026-12-05 with `py -3.12 tests/fixture_server.py --with-avoid-topic`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model). Details below |
+| Browser check | Pass for the first version, as recorded in the PR description by its author for 2026-12-05 (`py -3.12 tests/fixture_server.py --with-avoid-topic`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model). Details below. The box wording, the possessive matching and the refill to three questions were added after that check and have not been re-checked in a browser |
 
-**Browser check, as observed (fixture replies):**
+**Browser check, as recorded in the PR description by its author (fixture replies; made before the refill to three questions, so the two-question result below is the earlier behavior):**
 - **Noor Haddad, "migration delay" added, history on:** the "Avoiding 1 topic…" line, two questions (the project summary for her hiring plans, and the quarterly migration waves, kept because it shares only one word with the topic), and the notice "1 question was left out because it mentions a topic you marked do not raise: migration delay." The 2026-11-21 note was still listed in "Context used".
 - **History off:** the "History is off" message, the "Avoiding 1 topic…" line, and questions citing only contact details.
 - **Adding "MIGRATION DELAY" again:** still one chip.
@@ -1221,7 +1222,22 @@ The kept question "How does your team review risks … during quarterly migratio
 - **After removing the topic:** three questions returned, including the delay question, with no notice.
 - **Tracker:** 0 actions.
 
-**Issue found during the check:** adding the duplicate "MIGRATION DELAY" showed no "already on the list" message, though the chip count was right. The message was set, but only in the status line at the top of the page, which is out of sight when the user is at the topic box further down. Fixed: the result of every add or remove (added, already on the list, removed, empty input, or an error) now shows in a highlighted line directly under the box. It belongs to the contact it was about and disappears when another contact is selected. `tests/test_ui.cjs` now checks the message for add, duplicate, remove, empty input and a failed request, and that it clears when the contact changes. The fix was re-checked in the browser by the project lead on 2026-12-05 (Chrome, `--with-avoid-topic`) and passed: adding "MIGRATION DELAY" for Noor shows "migration delay" is already on the list. under the box, and the message clears when Maya is selected.
+**Issue found during the check:** adding the duplicate "MIGRATION DELAY" showed no "already on the list" message, though the chip count was right. The message was set, but only in the status line at the top of the page, which is out of sight when the user is at the topic box further down. Fixed: the result of every add or remove (added, already on the list, removed, empty input, or an error) now shows in a highlighted line directly under the box. It belongs to the contact it was about and disappears when another contact is selected. `tests/test_ui.cjs` now checks the message for add, duplicate, remove, empty input and a failed request, and that it clears when the contact changes. The PR description records, by its author, that the fix was re-checked in the browser on 2026-12-05 (Chrome, `--with-avoid-topic`) and passed: adding "MIGRATION DELAY" for Noor shows "migration delay" is already on the list. under the box, and the message clears when Maya is selected.
+
+### Changes after the review of PR #64
+
+- **Honest box text and message, README privacy note:** see "What the user is told" above.
+- **Possessive words** (her, his, my, our, its, their, your) in a topic are ignored when matching, with tests. Note retrieval (#22) is not affected.
+- **A contact id that is a list or an object** now gives a clean 404 ("Contact not found.") from `/api/avoid-topic` and from every endpoint that looks up a contact, instead of a 500; nothing is stored.
+- **Refill to three:** with topics marked, the prompt asks for up to five questions and the app keeps the first three valid ones, so dropping one does not leave two. Fixture case `avoid-ignoring` now returns five questions; with "migration delay" marked three are shown and one is left out. Tests: the prompt asks for five only when topics are marked (otherwise it is unchanged), a dropped question is replaced by a later valid one, the fifth is not examined when three are already kept, fewer than three valid questions still gives fewer, and a reply of more than five is still rejected.
+- **C2 stays separate** (the extraction warning). This work says **Refs #6** and nothing in it closes #6.
+
+### Live check from the review of PR #64 (not a fixture result)
+
+OpenRouter `openai/gpt-oss-20b`; run by Claude Code on the project lead's server and key, results reviewed with the project lead; observations from one fictional contact, not rates. This is a live model check kept apart from the fixture results above, from the review of PR #64.
+- **Limits of this check:** one contact, five requests, and no control run (no arm without the do-not-raise list), so it cannot show what the model would have done without the list.
+- **Findings:** the five findings are in Gowri's review of PR #64. They were not part of the request that asked for this record, so they are not transcribed here yet; add them from the review comment.
+- **Limits for later (recorded from the review):** the model avoids the whole note that contains the topic, so the rest of that note's useful content may go unused; and paraphrases of a topic are not caught by the matcher.
 
 **Limits.** The matching is plain words. A paraphrase ("restructuring" for "reorg") is not caught; the user can add it as its own topic. A very common single word as a topic can drop harmless questions. A question that hints at the topic without its words passes the safety net and relies on the model following the prompt. Dropping can leave fewer than three questions, or none (the usual "not enough context" message then applies). The notice names the topic, which is the user's own text on the user's own screen. Possible merge overlap: #22 and #52 (this branch is stacked on them) and #43 (rating buttons on the same cards).
 

@@ -96,6 +96,28 @@ class StorageTests(Base):
                 app.mutate("/api/avoid-topic/remove", {"id": bad})
             self.assertEqual(removal.exception.status, 404)
 
+    def test_a_contact_id_that_is_a_list_or_an_object_is_a_clean_404_not_a_500(self):
+        for bad in (["noor"], {"id": "noor"}, 5, 1.5, True, None, [], {}):
+            with self.subTest(contact_id=bad), self.assertRaises(app.Problem) as raised:
+                app.mutate("/api/avoid-topic", {"contact_id": bad, "topic": TOPIC})
+            self.assertEqual((raised.exception.status, str(raised.exception)), (404, "Contact not found."))
+            with self.subTest(update=bad), self.assertRaises(app.Problem) as updated:
+                app.mutate("/api/contact/update", {"contact_id": bad, "name": "X", "role": "", "context": ""})
+            self.assertEqual(updated.exception.status, 404)
+        self.assertEqual(self.topics(), [])
+
+    def test_suggestions_for_a_contact_id_that_is_not_a_string_are_a_404_too(self):
+        for bad in (["noor"], {"id": "noor"}, 5, None):
+            with self.subTest(contact_id=bad), patch.object(app, "call_llm", fixture_server.fixture_llm), self.assertRaises(app.Problem) as raised:
+                app.mutate("/api/suggest", {"contact_id": bad})
+            self.assertEqual(raised.exception.status, 404)
+
+    def test_nothing_is_stored_when_the_contact_id_is_not_a_string(self):
+        with self.assertRaises(app.Problem):
+            app.mutate("/api/avoid-topic", {"contact_id": ["noor"], "topic": TOPIC})
+        with app.connect() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM avoid_topics").fetchone()[0], 0)
+
     def test_each_contact_has_their_own_list(self):
         self.add(TOPIC, "noor")
         self.add("headcount", "maya")
@@ -144,6 +166,30 @@ class MatchingTests(unittest.TestCase):
         self.assertTrue(app.mentions_topic("layoffs", "Any layoff plans?"))
         self.assertTrue(app.mentions_topic("pay", "What about pay?"))
         self.assertFalse(app.mentions_topic("art", "What about the article?"), "short words need an exact match")
+
+    def test_possessive_words_in_a_topic_are_ignored(self):
+        for topic, text in (("her divorce", "Did the divorce change your schedule?"), ("his illness", "Is the illness affecting the team?"),
+                            ("our budget cuts", "How did the budget cuts affect planning?"), ("their layoffs", "Were the layoffs discussed?"),
+                            ("my project", "What happened with the project?"), ("its recall", "Was the recall handled?"),
+                            ("your reorg", "How is the reorg going?"), ("Her Divorce", "the DIVORCE came up")):
+            with self.subTest(topic=topic):
+                self.assertTrue(app.mentions_topic(topic, text))
+
+    def test_possessives_do_not_make_unrelated_questions_match(self):
+        self.assertFalse(app.mentions_topic("her divorce", "Did her schedule change?"))
+        self.assertFalse(app.mentions_topic("our budget cuts", "How is our team doing?"))
+        self.assertFalse(app.mentions_topic("her", "What is the role?"), "a topic of only a possessive word has no words left to match")
+        self.assertFalse(app.mentions_topic("their your", "Anything their team needs?"))
+        self.assertTrue(app.mentions_topic("her", "What is her role?"), "but the whole typed phrase still matches as a phrase")
+
+    def test_the_possessive_list_is_the_one_reviewed_and_the_old_matching_still_holds(self):
+        self.assertEqual(sorted(app.POSSESSIVES), ["her", "his", "its", "my", "our", "their", "your"])
+        self.assertTrue(app.mentions_topic("her divorce", "Her divorce came up"), "the whole phrase still matches")
+        self.assertFalse(app.mentions_topic("art", "What about the article?"))
+        self.assertTrue(app.mentions_topic("reorg", "How is the reorganization going?"))
+
+    def test_older_note_retrieval_still_treats_possessive_words_as_ordinary_words(self):
+        self.assertNotIn("her", app.STOPWORDS)  # the possessive list applies to topics only; note retrieval is unchanged
 
     def test_a_paraphrase_does_not_match(self):
         self.assertFalse(app.mentions_topic("reorg", "How is the restructuring going?"))
@@ -207,6 +253,30 @@ class DroppingTests(Base):
         with self.assertRaises(app.Problem):
             self.check([self.question("Fine?"), self.question("Bad quote?", quote="not in the source")])
 
+    def test_a_dropped_question_is_replaced_by_a_later_valid_one_so_three_are_kept(self):
+        items = [self.question("The migration delay?"), self.question("What are the quarterly waves?"), self.question("Is the delay of the migration over?"),
+                 self.question("Question four?"), self.question("Question five?")]
+        kept, dropped = self.check(items)
+        self.assertEqual([k["question"] for k in kept], ["What are the quarterly waves?", "Question four?", "Question five?"])
+        self.assertEqual(len(dropped), 2)
+
+    def test_the_fifth_question_is_not_examined_when_three_are_already_kept(self):
+        items = [self.question("The migration delay?")] + [self.question(f"Question {n}?") for n in range(3)] + [{"question": "Not even an object"}]
+        kept, dropped = self.check(items)
+        self.assertEqual(len(kept), 3)
+        self.assertEqual(len(dropped), 1)
+
+    def test_fewer_than_three_valid_questions_among_five_still_gives_fewer(self):
+        items = [self.question("The migration delay?"), self.question("A delay in the migration?"), self.question("Migration delay again?"),
+                 self.question("Is the migration delay over?"), self.question("Fine question?")]
+        kept, dropped = self.check(items)
+        self.assertEqual([k["question"] for k in kept], ["Fine question?"])
+        self.assertEqual(len(dropped), 4)
+
+    def test_more_than_five_is_still_rejected_with_topics_marked(self):
+        with self.assertRaises(app.Problem):
+            self.check([self.question(f"Question {n}?") for n in range(6)])
+
     def test_extraction_is_not_changed_by_the_list(self):
         sources = [{"id": "input", "text": "Noor asked me not to raise the migration delay. I will send the summary by Friday."}]
         item = {"text": "Send the summary", "due_date": None, "uncertainty": "", "category": "next_action", "target_name": "Noor",
@@ -244,6 +314,19 @@ class ListIsDataTests(Base):
         self.assertNotIn(injection, system)
         self.assertNotIn(TOPIC, system)
 
+    def test_with_topics_the_prompt_asks_for_up_to_five_best_first_and_says_the_app_keeps_three(self):
+        system = self.request([TOPIC])["messages"][0]["content"]
+        self.assertIn("Return up to FIVE practical next-conversation QUESTIONS, best first,", system)
+        self.assertIn("Return at most five questions: the app keeps the first three that do not use a marked topic.", system)
+        self.assertNotIn("Return THREE practical", system)
+        self.assertNotIn("Return at most three questions.", system)
+
+    def test_without_topics_the_prompt_still_asks_for_three(self):
+        system = self.request([])["messages"][0]["content"]
+        self.assertIn("Return THREE practical next-conversation QUESTIONS the student can actually ask the selected contact. ", system)
+        self.assertIn("Return at most three questions. ", system)
+        self.assertNotIn("FIVE", system)
+
     def test_without_topics_the_request_is_unchanged(self):
         body = self.request([])
         self.assertNotIn("avoid_topics", body["messages"][1]["content"])
@@ -272,6 +355,39 @@ class ListIsDataTests(Base):
         self.assertEqual(result["warnings"], app.avoid_warnings([TOPIC]))
 
 
+class WhatTheUserIsToldTests(unittest.TestCase):
+    """The box and the messages must say what really happens: the list goes to the AI provider with each suggestion request (review of PR #64)."""
+
+    def html(self):
+        return (app.ROOT / "static" / "index.html").read_text(encoding="utf-8")
+
+    def test_the_box_says_the_list_is_sent_to_the_provider_and_what_happens_to_a_question_that_uses_it(self):
+        html = self.html()
+        for needed in ("this list is sent to the AI provider with the request", "The model is told not to raise these topics",
+                       "any question that still uses a topic's words is left out", "also with history off"):
+            self.assertIn(needed, html)
+
+    def test_the_box_no_longer_makes_the_misleading_claims(self):
+        html = self.html()
+        for gone in ("kept on this computer", "Suggestions will not raise them", "will not raise", "a sensitive project"):
+            self.assertNotIn(gone, html)
+
+    def test_the_placeholder_is_a_single_keyword_and_a_line_says_to_use_the_notes_word(self):
+        html = self.html()
+        self.assertIn('placeholder="For example: the reorg"', html)
+        self.assertIn("Use the word your notes use", html)
+
+    def test_the_message_after_adding_says_the_same_and_no_longer_promises(self):
+        source = (app.ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("The AI provider will be told not to raise it, and any question that still uses its words is left out.", source)
+        self.assertNotIn("Suggestions will not raise it", source)
+
+    def test_the_readme_privacy_note_covers_the_list(self):
+        readme = (app.ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("also sent to the AI provider with every suggestion request", readme)
+        self.assertIn("any question that still uses a topic's words is left out", readme)
+
+
 class EndToEndTests(Base):
     def test_without_a_marked_topic_the_ignoring_reply_shows_all_three_questions(self):
         result = self.suggest()
@@ -282,12 +398,14 @@ class EndToEndTests(Base):
     def test_with_the_topic_marked_the_delay_question_is_left_out_with_a_notice(self):
         self.add()
         result = self.suggest()
-        self.assertEqual(len(result["items"]), 2)
+        self.assertEqual(len(result["items"]), 3, "the safety net refills: five were asked for, the first three allowed are kept")
         for item in result["items"]:
             self.assertFalse(app.mentions_topic(TOPIC, item["question"] + " " + item["rationale"] + " " + item["quote"]))
         self.assertEqual(result["warnings"], app.avoid_warnings([TOPIC]))
         self.assertEqual(result["avoided_topics"], [TOPIC])
         self.assertIn("quarterly migration waves", " ".join(i["question"] for i in result["items"]), "a question sharing only one word is kept")
+        self.assertIn("which migrations to tackle first", " ".join(i["question"] for i in result["items"]), "the fourth question took the dropped one's place")
+        self.assertNotIn("operations group look for", " ".join(i["question"] for i in result["items"]), "the fifth was not needed")
 
     def test_notes_that_mention_the_topic_stay_in_the_context(self):
         self.add()
