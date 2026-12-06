@@ -878,3 +878,25 @@ What the 232 calls did show:
 ### Not claimed
 
 Why some calls never answer or which provider they ran on; whether retrying a failed reply with the failing provider in `provider.ignore` would help; whether a routing change (for example `provider.sort` by latency, which OpenRouter documents as bypassing its default load balancing) would help; whether the 35-second limit can be exceeded by a slow trickle of bytes. Provider mix changes from day to day, so the provider figures above describe December 5 only. No browser check was needed (no UI change).
+
+## Issue #38: add and edit contacts and companies (December 6, 2026)
+
+**What was checked.** The endpoints and forms for adding and editing contacts and companies (PR #48). No live AI was used and none is involved: nothing here sends data to a provider.
+
+| Check | Result |
+| --- | --- |
+| Automated, at the PR's own head | 125 Python tests (20 new in `tests/test_contacts_companies.py`), 49 isolated UI checks (10 new) and `http_acceptance.py` pass (PR description) |
+| Automated, after merging `main` on 2026-12-06 | 253 Python tests, 56 isolated UI checks and `http_acceptance.py` (9 of 9) pass. The UI checks use a mocked DOM and are not browser validation |
+| Browser check by the project lead (before review) | 9 of 9 cases passed: add contact, unsaved-note case, duplicate flow (same person and different person), edit contact, add and edit company, duplicate company, inline errors and layout. Recorded in the PR description (Chrome on macOS, fixture server, synthetic data); the exact commit was not recorded |
+| Browser check by the reviewer, head `35ddc53` | Passed on 2026-12-06 (Windows 11, Python 3.12.10, Chrome, fixture server, synthetic data): add contact with the privacy notice and a picker switch; an unsaved note on Maya stays and the picker does not move when another contact is added; duplicate "Maya Chen" with "same person" creates nothing, and "different person" asks for a detail and then accepts "Maya Chen (Cedar Impact)"; editing Eli Brooks' role keeps notes and actions unchanged and renaming Eli to "Maya Chen" is refused; adding a company with priority 1 and a deadline shows the row and its reminder, and clearing the deadline removes the reminder; an empty contact name keeps the form open with an inline error; after all edits Maya still has 2 saved notes and the tracker 0 actions |
+| Browser check of the refreshed branch (merged with `main`, head `f5fae6c`) | Passed 5 of 5 on 2026-12-06, checked by the project lead on the fixture server (synthetic data; browser and operating system not recorded): add a contact with the privacy notice; an unsaved note stays and the picker does not move when another contact is added; "Maya Chen" with "use the existing one" creates nothing; editing a company's priority and deadline updates its row and reminder; layout normal. The known wording issue below was not counted as a failure |
+
+**Known limits, recorded after review (not fixed in this PR).**
+- Only exact names (ignoring case and extra spaces) trigger the duplicate question. A near match, or the same accented name typed with a different Unicode composition, does not.
+- The picker switches to a new contact only when the note box is empty and nothing is unsaved. Saving a note does not clear the box, so after saving, a newly added contact does not take over the picker until the box is cleared. This is deliberate: switching would let the next Save file the same text under a different person.
+- Renaming a contact leaves older actions' stored target name unchanged. Actions linked to the contact follow it by id. An action with no linked contact and the old name typed in is matched to its contact by name in the topic suggestions (#6 part B), so a rename that changes the first name can drop such an action from the suggestions.
+- A list or object sent as `contact_id` or `company_id` returns a generic 500 ("Unexpected local error"). The app's UI never sends one, and the same happens on older endpoints (`save-note`, `extract`, `manual-draft`, `suggest`), so this is an app-wide finding, passed to the codebase review (#59), not a #38 defect.
+- After "Yes, use Maya Chen" when that contact is already selected and a note is unsaved, the message says the picker stays on Maya Chen because of the unsaved note, which is confusing. It will be reworded where #47 changes the same prompt.
+- Changing a contact's company, deleting, importing and multi-user accounts remain out of scope (#47 and later).
+
+Drafted with assistance from Claude Code (Anthropic), under the direction of the project author.
