@@ -612,3 +612,16 @@ button: focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vi
     font-weight: normal;
     margin-top: 6px;
 }
+
+/* Add and edit contacts and companies (#38). */
+.people-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin: 8px 0;
+}
+
+.people-form {
+    margin: 12px 0;
+}
