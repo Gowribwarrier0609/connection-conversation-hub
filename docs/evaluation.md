@@ -479,6 +479,48 @@ assistance from Codex (OpenAI), under the direction of the project author.
 
 Earlier "SQLite ResourceWarnings remain (#13)" entries above are historical records of runs on Python 3.15 before this fix.
 
+## Issue #30: truncated responses, plain-JSON fallbacks and reasoning effort
+
+**Problem.** The 2026-12-02 baseline had 1 truncated call in 96 (`n07-declined-and-done`, a short note) and the plain-JSON fallback in 5 of 95 runs. The baseline recorded neither token counts, finish reasons, fallback causes nor latency, so the cause could not be checked.
+
+**Documentation check (OpenRouter docs and the public model list, 2026-12-03).** Reasoning tokens share the `max_tokens` budget, and a reply that spends it all returns `finish_reason: "length"` with empty content (still billed). For `openai/gpt-oss-20b` reasoning cannot be disabled; the model list gives supported efforts `high`, `medium` and `low` (default `medium`), a maximum output of 65,536 tokens and a 131,072-token context. The request field is `reasoning: {"effort": "low"}`. `usage` carries token counts, reasoning tokens and cost with no extra flag.
+
+**What changed in the code.**
+- `call_llm` records, per call, the finish reason, prompt, completion and reasoning tokens, cost, provider, number of calls and the cause of any plain-JSON fallback (`schema_rejected`, `validation_failed`, `unreadable_json`). These are numbers and short labels only, never note or model text (a test checks this). They are also attached to a failed request's error reply.
+- A cut-off reply (`finish_reason: "length"`) is retried **once** with effort `low` and twice the token limit (12,000 for extraction) before the user sees the truncation message. The normal path is unchanged and the retry does not use up the plain-JSON fallback.
+- Optional `OPENROUTER_REASONING_EFFORT` (`low`, `medium`, `high`); unset by default, so the request is unchanged.
+- `evaluate_extraction.py` records per-call latency and diagnostics, prints a summary and takes `--label`.
+- Tests: `tests/test_llm_settings.py` (payload defaults, effort field, retry, diagnostics, fallback causes, runner summary) and one updated truncation test; 119 Python tests pass.
+
+**Live comparison (2026-12-03, project lead's key, `openai/gpt-oss-20b`, 32 notes x 3 runs per option, two servers with separate databases run at the same time).** Live model results, separate from fixture results. Decision rule fixed beforehand: adopt effort `low` only if it has no more failures, no more than 6 fewer perfect runs than the current settings (the run-to-run noise between two full runs is about 4 perfect runs, so a smaller gap cannot be told from chance), no new failure types, and clearly lower tokens and latency. Run A (current settings) had 7 infrastructure errors (5 DNS failures, 2 timeouts); its four affected notes were re-run (12 calls) to complete it.
+
+| | A: current settings | C: effort low |
+| --- | --- | --- |
+| Perfect runs (all / development / test) | 50 / 96 (32/54, 18/42) | 48 / 96 (36/54, 12/42) |
+| Perfect runs if completed items were filtered (as in #31) | 60 / 96 | 50 / 96 |
+| Missed / extras / completed items listed | 16 / 17 / 17 | 18 / 4 / 4 |
+| Truncated after any retry | 0 | 0 |
+| Truncation retry fired / recovered | 1 / 1 | 0 / 0 |
+| Plain-JSON fallbacks | 0 | 2 (both `seven-actions`, validation failed) |
+| Reasoning tokens: median (p95, max) | 518 (1,247; 6,318) | 84 (220; 356) |
+| Latency, seconds: median (p95, max) | 5.9 (16.5; 75) | 1.75 (5.2; 12) |
+| Total cost, 96 calls | $0.0095 | $0.0047 |
+| Problem types | timing_unexpected 6, uncertainty_missing 7, condition_not_in_uncertainty_note 4, category 3, timing_in_text_only 4, timing_lost 2, condition_lost 3 | category 7, timing_in_text_only 11, uncertainty_missing 10, condition_not_in_uncertainty_note 6, timing_unexpected 4, wrong_date 4, timing_lost 3, target_wrong 2, must_not 2 |
+
+Reference, 2026-12-02 baseline: 46 of 95 perfect runs, 1 truncated call, 5 plain-JSON fallbacks (cause not recorded; latency and cost not recorded).
+
+**Findings.**
+- **Effort low is rejected.** Its 48 against 50 perfect runs looks even only because it lists fewer completed items (4 against 17); with completed items filtered the gap is 50 against 60, about 10 runs, more than the noise. It also adds failure types the current settings do not show: the date for "tomorrow" lost in 4 runs (`relative`, `multiple-statuses`), a target lost in 2 (`cancelled-action`, `n08-identity-clash`), the `n08-identity-clash` trap failed in 2 runs (picked one Eli), and category errors rose from 3 to 7. It is 3 times faster and half the cost, but a full 96-call run costs about 1 cent and the median latency is already about 6 seconds, so the gain does not justify the loss.
+- **Truncation is a rare runaway, not a general problem.** Typical reasoning is about 500 tokens, far from the 6,000 limit. Once (`three-statuses` run 2, provider Darkbloom) the model reasoned past the limit and was cut off; the new retry recovered in the same request, so the user got a review instead of an error (the whole request took 75 seconds). Zero truncations reached the user in 192 calls. One recovery is evidence, not a rate.
+- **The baseline's 5 plain-JSON fallbacks did not reproduce** (0 in 96 on the current settings), so they were intermittent; the cause of the 5 is unknown because it was not recorded then. Both fallbacks seen with effort low were validation failures.
+- **Timeouts (not in this issue's scope).** Run A had 2 timeouts at the 35-second limit (latencies 75 s and 44 s, on `three-statuses` and `unconfirmed-target`), the same kind of slow, long-reasoning call as the truncation. A timeout is not retried. Tracked in a separate issue.
+- Cost per call is far lower than first estimated: about $0.0001 (the whole experiment, 204 calls, cost about 1.5 cents).
+
+**Decision.** Keep the default settings. Adopt the diagnostics and the one-time truncation retry. Keep `OPENROUTER_REASONING_EFFORT` as an optional setting that is off by default.
+
+**Limits.** One model, one prompt, one day, 3 runs per note, one run per option; the retry was observed once live. Providers varied between calls (six providers served the calls), which adds latency noise. Run A was completed by a re-run a few minutes later. Raw responses stay local and uncommitted.
+
+
 ## Issue #12: seeded deadlines relative to the launch date
 
 **Already in place before this change:** `initialize()` seeds each company deadline and each note date as an offset from the first-launch date (deadlines: Orbit +4, Harbor +7, Northstar +12 days, two companies with none; notes -3, -7, -18 and -46 days) and stores them as ordinary ISO dates. Seeding runs only when the `companies` table is empty, so an existing database is never rewritten. The fixed dates mentioned in the issue (2026-12-03, 12-06, 12-11) are what a database created on 2026-11-29 holds. A fresh database (for example the one `tests/fixture_server.py` creates on each run) always shifts with the launch date.

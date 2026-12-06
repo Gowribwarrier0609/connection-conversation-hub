@@ -24,6 +24,14 @@ USER_AGENT = "ConnectionConversationHub-Q4/0.1"
 AI_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 # Only use providers that honor the requested JSON schema and that do not store or train on prompts.
 PROVIDER_PREFERENCES = {"require_parameters": True, "data_collection": "deny"}
+# Optional reasoning effort for the model (issue #30). Unset keeps the provider default (medium for gpt-oss-20b).
+def parse_effort(value):
+    """The reasoning effort OpenRouter lists for gpt-oss-20b (low, medium, high); anything else means unset."""
+    value = (value or "").strip().lower()
+    return value if value in ("low", "medium", "high") else None
+
+
+REASONING_EFFORT = parse_effort(os.environ.get("OPENROUTER_REASONING_EFFORT"))
 # Who must act on a proposal. "unclear" preserves uncertainty rather than guessing.
 ACTORS = ("user", "other", "unclear")
 # Optional on input so older saved drafts and provider responses without them still validate.
@@ -41,6 +49,7 @@ class Problem(Exception):
     def __init__(self, message, status=400):
         super().__init__(message)
         self.status = status
+        self.diagnostics = None  # request metadata only (issue #30); never note or model text
 
 
 class ClosingConnection(sqlite3.Connection):
@@ -208,6 +217,15 @@ def connection_error(exc):
     return detail + " Nothing was saved."
 
 
+def usage_numbers(envelope):
+    """Token counts and cost from a provider reply. Numbers only: no note content, text or headers."""
+    usage = envelope.get("usage") if isinstance(envelope.get("usage"), dict) else {}
+    details = usage.get("completion_tokens_details") if isinstance(usage.get("completion_tokens_details"), dict) else {}
+    found = {"prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens"),
+             "reasoning_tokens": details.get("reasoning_tokens"), "cost": usage.get("cost")}
+    return {k: v for k, v in found.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+
+
 def call_llm(kind, sources, reference_date):
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
@@ -258,19 +276,40 @@ def call_llm(kind, sources, reference_date):
     started = time.monotonic()
     last_error = None
     used_fallback = False
-    for attempt in range(2):
+    # Issue #30: request metadata for diagnosis (finish reason, token counts, cost, fallback cause), never content.
+    base_tokens = 6000 if kind == "extract" else 2500
+    effort, max_tokens, truncation_retry = REASONING_EFFORT, base_tokens, False
+    diagnostics = {"requested_effort": REASONING_EFFORT or "provider default", "max_tokens": base_tokens, "calls": 0,
+                   "truncation_retry": False, "fallback_reason": "", "finish_reason": None, "provider": None}
+    totals = {}
+    attempt = 0
+    while attempt < 2:
         payload = {"model": MODEL, "messages": messages, "temperature": 0.2, "provider": PROVIDER_PREFERENCES,
-                   "max_tokens": 6000 if kind == "extract" else 2500,
+                   "max_tokens": max_tokens,
                    "response_format": ({"type": "json_object"} if used_fallback else
                         {"type": "json_schema", "json_schema": {"name": "extraction_review" if kind == "extract" else "conversation_questions", "strict": True, "schema": schema_for(kind)}})}
+        if effort:
+            payload["reasoning"] = {"effort": effort}
         request = urllib.request.Request(AI_ENDPOINT, data=json.dumps(payload).encode(),
                        headers={"Authorization": "Bearer " + key, "Content-Type": "application/json",
                                 "Accept": "application/json", "User-Agent": USER_AGENT})
+        diagnostics["calls"] += 1
         try:
             with urllib.request.urlopen(request, timeout=35) as response:
                 envelope = json.load(response)
+            for name, value in usage_numbers(envelope).items():
+                totals[name] = totals.get(name, 0) + value
+            diagnostics.update(totals)
             choice = envelope["choices"][0]
+            diagnostics["finish_reason"] = choice.get("finish_reason")
+            if isinstance(envelope.get("provider"), str):
+                diagnostics["provider"] = envelope["provider"][:60]
             if choice.get("finish_reason") == "length":
+                if not truncation_retry:
+                    # A cut-off reply is retried once with less reasoning and twice the room before the user sees an error.
+                    truncation_retry, effort, max_tokens = True, "low", base_tokens * 2
+                    diagnostics["truncation_retry"] = True
+                    continue
                 raise Problem("AI response was truncated. No review was created. Save the note and split it into smaller sections, or add missed items manually.", 502)
             result = json.loads(choice["message"]["content"])
             items = validate_output(kind, result, sources, reference_date)
@@ -280,7 +319,8 @@ def call_llm(kind, sources, reference_date):
                 warnings.append("Safety item limit reached; review for missing commitments.")
             return {"items": items, "complete": result.get("complete", True), "warnings": warnings,
                     "model": MODEL, "mode": "live", "seconds": round(time.monotonic()-started, 2),
-                    "attempts": attempt+1, "response_mode": "json_object_validated" if used_fallback else "strict_schema"}
+                    "attempts": attempt+1, "response_mode": "json_object_validated" if used_fallback else "strict_schema",
+                    "diagnostics": diagnostics}
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
                 raise Problem("AI quota/rate limit reached. Wait before retrying. You can still save notes and add manual items.", 429)
@@ -296,7 +336,9 @@ def call_llm(kind, sources, reference_date):
                             any(s in message for s in ("json schema", "json_schema", "failed to generate json", "response_format", "schema validation", "no endpoints found")))
             if attempt == 0 and recoverable:
                 used_fallback = True
+                diagnostics["fallback_reason"] = "schema_rejected"
                 messages.append({"role": "user", "content": "The structured response failed. Return valid JSON with exactly the required fields; make all suggestions real questions ending in ?."})
+                attempt += 1
                 continue
             detail = "Structured-output generation failed after one corrective attempt." if recoverable else f"AI provider rejected this request (HTTP {exc.code})."
             if exc.code == 401:
@@ -305,19 +347,30 @@ def call_llm(kind, sources, reference_date):
                 detail = "The AI account has no credits left. Add credits to the OpenRouter account."
             elif exc.code == 403:
                 detail = "AI provider denied access. Check project permissions and network policy."
-            raise Problem(detail + " No action was saved; manual capture remains available.", 502)
+            failure = Problem(detail + " No action was saved; manual capture remains available.", 502)
+            failure.diagnostics = diagnostics
+            raise failure
         except (TimeoutError, urllib.error.URLError, ssl.SSLError, ConnectionError) as exc:
-            raise Problem(connection_error(exc), 502)
+            failure = Problem(connection_error(exc), 502)
+            failure.diagnostics = diagnostics
+            raise failure
         except (KeyError, IndexError, TypeError, ValueError):
             last_error = Problem("AI returned unreadable JSON. Save the note or add manual items; no actions were saved.", 502)
+            reason = "unreadable_json"
         except Problem as exc:
             last_error = exc
+            reason = "validation_failed"
             if "truncated" in str(exc):
+                exc.diagnostics = diagnostics
                 raise
         if attempt == 0:
             used_fallback = True
+            diagnostics["fallback_reason"] = reason
             messages.append({"role": "user", "content": "Previous output failed validation. Use exactly the required schema, exact source quotes, and grounded dates. Suggestions must be questions ending in ?, with a useful rationale."})
-    raise last_error or Problem("AI result could not be validated. No actions saved.", 502)
+        attempt += 1
+    failure = last_error or Problem("AI result could not be validated. No actions saved.", 502)
+    failure.diagnostics = diagnostics
+    raise failure
 
 
 def date_supported(value, quote, reference_date):
@@ -660,7 +713,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem("Expected an object.")
             self.send(mutate(self.path, body))
         except Problem as e:
-            self.send({"error": str(e)}, e.status)
+            self.send({"error": str(e), **({"diagnostics": e.diagnostics} if e.diagnostics else {})}, e.status)
         except (ValueError, TypeError):
             self.send({"error": "Malformed request."}, 400)
         except Exception:
