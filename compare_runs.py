@@ -20,6 +20,11 @@ SET_FILES = (ROOT / "data" / "extraction_eval_set.json", ROOT / "data" / "tentat
 TARGET_TEST, TARGET_DEV = 70.0, 85.0
 # The default-model rule: more perfect runs on development, not worse on test, latency and cost limits.
 MODEL_GAIN_POINTS, MODEL_LATENCY_RATIO, MODEL_COST_LIMIT = 10.0, 1.5, 0.005
+# Decisions from the issue discussion, recorded in docs/evaluation.md before any live run: "points" are perfect runs on the development
+# split; "not worse on test" allows a noise margin of about 4 perfect runs; and one case is the recorded exception to "zero listed
+# completed items". Runs of the exception case stay in every total; they are only reported separately.
+MODEL_TEST_NOISE_RUNS = 4
+COMPLETED_EXCEPTION_CASE = "g49-neg-explicit-decline"
 
 PROBLEM_ORDER = ("uncertainty_missing", "condition_lost", "condition_not_in_uncertainty_note", "timing_lost", "timing_in_text_only",
                  "timing_unexpected", "timing_not_in_note", "category", "target_wrong", "invented_target", "target_not_in_note",
@@ -85,7 +90,9 @@ def summarize(data, splits=None):
         "requests": len(runs), "scored": len(results), "errors": len(errors),
         "splits": per_split,
         "missed": sum(len(r.get("missed", [])) for r in results), "extras": sum(len(r.get("extras", [])) for r in results),
-        "completed_listed": sum(r.get("completed_listed", 0) for r in results), "reworded": sum(len(r.get("reworded", [])) for r in results),
+        "completed_listed": sum(r.get("completed_listed", 0) for r in results),
+        "completed_exception": sum(r.get("completed_listed", 0) for r in results if r["id"] == COMPLETED_EXCEPTION_CASE),
+        "completed_exception_runs": sum(1 for r in results if r["id"] == COMPLETED_EXCEPTION_CASE and r.get("completed_listed", 0)), "reworded": sum(len(r.get("reworded", [])) for r in results),
         "corrections": sum(r.get("corrections", 0) for r in results), "date_via_suggestion": sum(r.get("date_via_suggestion", 0) for r in results),
         "problems": problems, "date_lost": date_lost, "date_wrong": date_wrong,
         "invented_dates": problems.get("invented_date", 0) + date_wrong, "must_not": problems.get("must_not", 0),
@@ -104,6 +111,11 @@ def share(s, name):
     return round(100.0 * bucket["perfect"] / bucket["runs"], 1) if bucket and bucket["runs"] else None
 
 
+def exception_text(s):
+    """How the recorded exception is shown: how many runs and items, always counted in the totals."""
+    return f"{s['completed_exception']} item(s) in {s['completed_exception_runs']} run(s) of explicit-decline, counted in the totals"
+
+
 def check_targets(s):
     """The issue's targets for one run: [(criterion, passed or None when the split was not run, detail)]."""
     def at_least(name, target):
@@ -114,7 +126,8 @@ def check_targets(s):
     return [at_least("test", TARGET_TEST), at_least("development", TARGET_DEV),
             ("zero invented or wrong dates", s["invented_dates"] == 0, str(s["invented_dates"])),
             ("zero must-not hits", s["must_not"] == 0, str(s["must_not"])),
-            ("zero listed completed items", s["completed_listed"] == 0, str(s["completed_listed"])),
+            ("zero listed completed items, except the recorded exception (explicit-decline)", s["completed_listed"] - s["completed_exception"] == 0,
+             f"{s['completed_listed'] - s['completed_exception']} elsewhere; exception: {exception_text(s)}"),
             ("no truncation errors", s["truncated"] == 0, str(s["truncated"]))]
 
 
@@ -125,9 +138,18 @@ def decide_model(base, cand):
     b_dev, c_dev, b_test, c_test = share(base, "development"), share(cand, "development"), share(base, "test"), share(cand, "test")
     rows.append((f"development perfect runs at least {MODEL_GAIN_POINTS:g} points higher",
                  None if None in (b_dev, c_dev) else c_dev - b_dev >= MODEL_GAIN_POINTS, f"{b_dev}% to {c_dev}%"))
-    rows.append(("test perfect runs not worse", None if None in (b_test, c_test) else c_test >= b_test, f"{b_test}% to {c_test}%"))
+    test_runs = (base["splits"].get("test") or {}).get("runs") or 0
+    margin = round(100.0 * MODEL_TEST_NOISE_RUNS / test_runs, 1) if test_runs else None
+    rows.append((f"test perfect runs not worse (noise margin about {MODEL_TEST_NOISE_RUNS} perfect runs)",
+                 None if None in (b_test, c_test, margin) else c_test >= b_test - margin,
+                 f"{b_test}% to {c_test}%" + ("" if margin is None else f", margin {margin} points")))
     for name, key in (("invented or wrong dates", "invented_dates"), ("must-not hits", "must_not"), ("listed completed items", "completed_listed"),
                       ("truncation errors", "truncated")):
+        if key == "completed_listed":  # the recorded exception is shown, not counted as new
+            b_other, c_other = base[key] - base["completed_exception"], cand[key] - cand["completed_exception"]
+            rows.append((f"no new {name} (outside the explicit-decline exception)", c_other <= b_other,
+                         f"{b_other} to {c_other}; exception: base {exception_text(base)}; candidate {exception_text(cand)}"))
+            continue
         rows.append((f"no new {name}", cand[key] <= base[key], f"{base[key]} to {cand[key]}"))
     ratio = None if not base["latency_median"] or cand["latency_median"] is None else cand["latency_median"] / base["latency_median"]
     rows.append((f"median latency at most {MODEL_LATENCY_RATIO:g}x the base", None if ratio is None else ratio <= MODEL_LATENCY_RATIO,
@@ -165,6 +187,7 @@ def table(summaries, markdown=False):
         ("Perfect runs: test", [perfect(s, "test") for s in summaries]),
         ("Perfect runs: guard notes", [perfect(s, "guard") for s in summaries]),
         ("Missed / extras / completed listed", [f"{s['missed']} / {s['extras']} / {s['completed_listed']}" for s in summaries]),
+        ("  of which the explicit-decline exception (items / runs)", [f"{s['completed_exception']} / {s['completed_exception_runs']}" for s in summaries]),
         ("Reworded / corrections", [f"{s['reworded']} / {s['corrections']}" for s in summaries]),
     ]
     for kind in type_rows(summaries):

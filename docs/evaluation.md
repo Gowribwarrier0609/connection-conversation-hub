@@ -695,6 +695,28 @@ Automated checks (`tests/test_suggestions.py`, 18 tests): context for both cases
 - **History off:** the banner "History is off. Using contact and company details only." appeared. The questions cited only Contact details or Company details. The rationale of the hiring-preference question reads "It is a stated interest, not a result."
 - **Eli Brooks:** the fixture-only message was shown.
 
+## Issue #50: the completed-items filter dropped "he'd" promises
+
+December 4, 2026. #41's filter keeps a `completed_context` item only when the future-promise wording (`FUTURE_PROMISE`) matches its quote. The wording had `'ll` but not `'d`, so "Eli Brooks said he'd introduce me to his manager" was removed with no trace whenever the model labelled it completed. The December 4 live run on #41's head could not tell this from a model omission, because the server returns results after filtering.
+
+**Finding (offline replay, no live calls).** `replay_filter.py` replays saved, unfiltered live responses (the 96-call run of December 3 on #44's branch, which predates the filter; raw responses stay local and uncommitted) through the filter:
+
+| Missed expected items across the saved runs | Count |
+| --- | --- |
+| No filter | 16 |
+| Filter as merged in #41 | 18 |
+| Filter with the broader wording | 16 |
+
+The two extra misses under the merged filter are `n08-identity-clash` runs 2 and 3. The broader wording recovers both and removes none of the others.
+
+**Change.** The wording now also covers `'d`, intend(s), hope(s)/hoping, gonna, expect(s), want(s) to, could and should (but not "should have" or "could have", which are past regrets; a static check of every evaluation and guard note sentence found this the only false keep). It errs towards keeping: a kept item shows unselected with the existing warning, while a dropped item is lost silently. The count of removed items is returned as `filtered_completed` (a number only, never content) with the draft, and `evaluate_extraction.py` records it per run and prints the total.
+
+**Long notes (#21).** A note extracted section by section drops completed items inside each section before the merge, so the count of removed completed items (`filtered_completed`) adds up what every section dropped and then what the final filter drops. `tests/test_future_promise_filter.py` has a three-section note in which each section drops one plain completed item, the count is 3, the flagged "he'd" promise is kept, and the count fails (0) when the per-section total is removed.
+
+**Cost of the broader wording.** In the saved runs, the only completed items it newly keeps are those two `n08` quotes; no other completed item was kept. That is one set of 96 responses from one model, not a bound on live behaviour.
+
+**Offline checks.** `tests/test_future_promise_filter.py` (4 tests, plus 3 for long notes): each wording is kept as an unselected Waiting item with the warning, plain past-tense completed items are still removed and counted, the count covers only removed items, and a manual draft carries no count. With the pre-change `app.py` these tests fail. These are fixture checks and the replay is a replay: neither says how a live model will label items tomorrow. A later live run (#49) will show the filtered count directly.
+
 ## Issue #54: which timing phrases get a date, and the scorer (December 5, 2026)
 
 **Situation.** The model may fill a due date only for an explicit date or "today"/"tomorrow"; the validator rejects any other date it computes. Relative phrases are handled by the #20 rules in code, which offer a date with one click on the review card. Of 31 test phrases (note on a Monday) 12 were recognised. Misses that are fully deterministic: "exactly one week from today", "a week from today", "two weeks from now", "a week from Friday", "tomorrow morning", "end of next week", "the week after next", "within two weeks", "later this week", "early next week", and "the day after tomorrow", which had a rule that could never match because a leading "the" was not stripped.
@@ -771,6 +793,43 @@ Other measures: development split 41/54 against 40/54, test split 18/41 against 
 
 Drafted with assistance from Claude Code (Anthropic), under the direction of the project author.
 
+## Issue #55: an idle remark that names a step is proposed (December 5, 2026)
+
+Provider OpenRouter, model `openai/gpt-oss-20b`. Live results are runs of synthetic notes; raw responses stay local and uncommitted.
+
+**The conflict.** The note `suggestion-not-commitment` ("Maya said a portfolio might be useful someday, but neither of us agreed to prepare or send one") was labelled to expect one tentative item (relabelled 2026-12-01, confirmed 2026-12-02), but the #49 rule said a statement that nothing was agreed "is not an item", so every prompt tested returned nothing for it. The original V2 live results had recorded "empty items" for this note as correct, and `data/outlier_cases.json` still said so; the December 1 label superseded that.
+
+**Decision (project lead, 2026-12-05).** An idle remark by someone else that names a specific step is proposed as a tentative item, ticked by default like other tentative items, with an uncertainty note and no invented date. The label stays; the rule changes.
+
+**Change** (prompt text only; no schema, validation or UI change). In `TENTATIVE_RULE`: "someone offers something" became "someone offers or suggests a specific step" with a new example ('he said a short checklist for pilot reviews might be handy someday'); "a statement that nothing was agreed" is no longer an exclusion ("does not stop a specific step named beside it from being an item; a note that names no step returns nothing"); and "a prediction about what someone else may do" is a new exclusion. The "declined or unnecessary" exclusion stays. `data/outlier_cases.json` now agrees with the eval set. Seven new guard notes (`data/idle_remark_cases.json`: 3 expect a tentative item, 4 expect nothing) were labelled and confirmed before any run; `tests/test_tentative_prompt.py` pins the new clauses and checks that the rule's examples are in no note, including the new ones.
+
+**Probe, then full run, each against the unchanged #49 rule on the same day** (two servers).
+
+| Probe (about 54 calls per server) | Control | Candidate rule |
+| --- | --- | --- |
+| `suggestion-not-commitment`, proposed | 0 of 5 | 4 of 5 |
+| New positives proposed in at least 4 of 5 runs | 2 of 3 (`summary`, `toolkit`) | 2 of 3 |
+| `case-study` | 0 of 5 | 1 of 5 |
+| Model-proposed extras on 4 empty notes, 4 new negatives, 5 guard negatives | 1 | 0 |
+
+| Full run (32 notes x 3, then the 7 new notes x 3) | Control | Candidate rule |
+| --- | --- | --- |
+| Perfect runs | 65/96 | 64/95 (1 unscored call: a truncated reply on the portfolio note) |
+| Hard problems | 13 | 18 |
+| Missed items on the 4 tentative notes | 3 | 1 |
+| `suggestion-not-commitment`, proposed | 0 of 3 | 1 of 2 scored |
+| Model-proposed extras on the 4 empty notes | 0 | 0 |
+| Any note 3/3 to 0/3 | none | none |
+| New idle-remark notes: `summary`, `toolkit`, `case-study` proposed | 2/3, 3/3, 0/3 | 3/3, 3/3, 0/3 |
+
+Across both runs the portfolio note went from 0 of 8 to 5 of 7 scored runs.
+
+**Against the criteria fixed beforehand.** Met: the note is proposed (4 of 5); at least 2 of 3 new positives proposed; the tentative notes no worse; no regression (perfect runs within 6; no note collapsed); zero model-proposed extras on the empty notes. **At the limit:** hard problems +5 against a limit of +5, which is within the day-to-day noise seen elsewhere but cannot be shown not to be the rule. **Not strictly met:** zero extras on the new negatives: `g55-neg-their-plan` ("Maya said she might attend the conference in March; nothing was agreed") returned one waiting item in 1 of 3 probe runs ("Await response about Maya attending…"), and the unchanged rule returned two in the same run and one earlier, so the rule is not the cause; the model sometimes reads another person's idle plan as a waiting thread.
+
+**Caveats.** The gain is narrow: one note, about one expected item in 150. `case-study` (a benefit, "could be a good conversation starter", not a step) is still not proposed, so the rule does not cover every idle remark. The `target` labels I wrote for the new notes expect the speaker, but the model leaves the target blank because the step is the user's own; the unchanged rule fails the same way, so `target_wrong` is not meaningful for these notes. `g55-neg-declined` returns a kept completed item in every run on both rules (the #41 future-promise wording matches "would"); it is not a model proposal. One model, one day, 3 to 5 runs per note.
+
+**Not claimed.** No browser check (no UI change); no live check of how a user reacts to a ticked idle-remark item. A suggestion-only default (unticked) would be a separate change.
+
 ## Issue #6, part B: open and waiting actions as cited suggestion sources
 
 **What changed.** A suggestion request now also offers the selected contact's tracker actions as sources, so a question can follow up on a waiting thread and quote it. Each action becomes a source `action:<id>` with its status ("Waiting for response" or "To do"), wording, timing as written, due date and uncertainty when present, and the note quote it came from ("(added manually)" for manual actions, which have no note quote). The suggestion prompt says these are the student's own tracker actions, that a follow-up may quote one, and that nothing may be stated or implied as sent, received, agreed, answered or finished unless the quoted text says so. In the interface each source is labelled "Waiting for response · tracker action · from note <date>" or "To do · tracker action · from note <date>", the "Context used" list marks whether each was used by a question, and a line says how many actions were included. The history checkbox now reads "Include prior conversation history and open actions": actions follow it, so with it off only contact and company details are used.
@@ -807,10 +866,10 @@ Automated checks (`tests/test_suggestion_actions.py`, 25 tests): the included an
 | Open and waiting actions for the selected contact are available as cited sources | Pass (fixture and automated) |
 | Done actions and other contacts' actions are excluded | Pass (automated) |
 | A waiting thread produces a grounded follow-up, and no claim goes beyond the source | Pass in the fixture and automated checks (exact quote, wording checks). Live model: Not run |
-| A question that says something was sent, shared or received, when its source does not, is flagged for review (never dropped or retried) | Added after review (see "Review follow-up" below). Pass in fixture and automated checks. Live re-run: done by Gowri on 2026-12-06 (an observation, see "Review follow-up" below). Browser check of the new warning: Pass (2026-12-06, see "Review follow-up" below) |
+| A question that says something was sent, shared or received, when its source does not, is flagged for review (never dropped or retried) | Added after review (see "Review follow-up" below). Pass in fixture and automated checks. Live re-run: done on 2026-12-06 by Claude Code on the project lead's server and key (an observation, see "Review follow-up" below). Browser check of the new warning: Pass (2026-12-06, see "Review follow-up" below) |
 | Browser check | Pass (checked by hand by the project lead on 2026-12-04 with `py -3.12 tests/fixture_server.py --with-actions`; Windows 11, Python 3.12.10, Chrome 158; fixture replies, not a live model). The tracker showed the 8 seeded actions. Maya with history: "Including 4 open or waiting actions from your tracker."; three questions cite tracker actions with exact quotes; the outline question does not claim it was sent and the headcount question does not assume a role. "Context used" lists exactly the two waiting actions, the manual thank-you ("added manually") and the to-do example, each marked used or not cited. The done action, Eli's actions and "Email Dana my resume" are absent. |
 
-**Review follow-up: flag for unsupported "sent" wording.** Requested in review (Gowri) after her live run, in which 5 of 5 history-on runs produced a question such as "the one-page pilot evaluation outline I sent", while the notes only say Maya offered to review one and the action reads "Wait for Maya to review my outline". In the style of the past-hire flag from #40:
+**Review follow-up: flag for unsupported "sent" wording.** Requested in review (Gowri) after the 4 December live check, in which 5 of 5 history-on runs produced a question such as "the one-page pilot evaluation outline I sent", while the notes only say Maya offered to review one and the action reads "Wait for Maya to review my outline". In the style of the past-hire flag from #40:
 - **What is flagged:** a suggestion whose question or rationale contains a pronoun (I, you, we), optionally followed by "have" or "'ve" and an adverb ("already", "just", "previously", "recently"), then "sent", "shared" or "received" (for example "I sent", "you've received", "we have shared"), matched case-insensitively and as whole words, **unless** the cited source's own text contains such wording.
 - **What happens:** the item is kept, never dropped or retried, and the results show "Check this question: it says something was sent, shared or received that its source does not state." followed by the question, like the past-hire warning. The prompt rule ("Never state or imply that anything was sent, received, agreed, answered or finished unless the quoted text says so…") is unchanged.
 - **Offline tests** (`tests/test_sent_claim.py`, 20 tests, hand-written replies and no live AI): the exact "outline I sent" case is warned and kept; the same wording is not warned when the cited source says it; each of 18 listed phrases in the question and in the rationale; case, extra spaces and curly apostrophes; no false warning on unrelated wording ("send", "share", "shared interest", "received wisdom", "sentence", "Did she send…?" and others); whole words only; both flags can apply; the item is not retried and the prompt rule is unchanged; history off; extraction unaffected; no existing fixture reply is flagged; no tracker actions, notes or contacts are created. `tests/test_ui.cjs` checks the warning is shown and the question kept.
@@ -820,9 +879,9 @@ Automated checks (`tests/test_suggestion_actions.py`, 25 tests): the included an
   - **History off:** no warning.
   - **Restarted with only `--with-actions`:** no warning.
   - **Tracker:** only the 8 seeded actions.
-- **Live re-run (Gowri, 2026-12-06): an observation by the reviewer, kept apart from the fixture and offline results above.** Gowri ran it herself on a scratch worktree of this branch's head `9ce1556` merged with `main` at `cfb6842`, using OpenRouter `openai/gpt-oss-20b`, Maya Chen with the 8 fictional tracker actions, and a temporary database. She made 7 requests (5 with history on, 2 with it off); all returned HTTP 200 on the first attempt, and she read every question by hand. I did not repeat the run and have not seen the raw responses.
+- **Live re-run (2026-12-06): an observation, kept apart from the fixture and offline results above.** Claude Code ran it, on the project lead's server and key, and the results were reviewed with the project lead. It used a scratch worktree of this branch's head `9ce1556` merged with `main` at `cfb6842`, OpenRouter `openai/gpt-oss-20b`, Maya Chen with the 8 fictional tracker actions, and a temporary database. It made 7 requests (5 with history on, 2 with it off); all returned HTTP 200 on the first attempt, and every question was read by hand. The drafter of this record did not repeat the run and has not seen the raw responses.
   - **Offline on that merge:** 199 Python tests pass, HTTP acceptance passes 9 of 9, and the UI contract tests pass.
-  - **Replay of her 4 December live output:** run through the new rule, all 5 "outline I sent" questions are flagged, and none of the 8 action sources contains sent-style wording, so none of them is wrongly excused.
+  - **Replay of the 4 December live output:** run through the new rule, all 5 "outline I sent" questions are flagged, and none of the 8 action sources contains sent-style wording, so none of them is wrongly excused.
   - **What the model did:** it still wrote "the outline I sent" in 4 of the 5 history-on requests (5 of 5 on 4 December, with the prompt rule unchanged). All 4 carried the new warning and the question was kept. The fifth said "the example I promised to send", which is accurate and was correctly not flagged. No other sent-type wording was seen going unflagged.
   - **Context used:** with history on, exactly the 4 correct actions were used in all 5 requests. With history off, none were. No question mentioned Dana, Eli's actions or the done introduction call.
   - **Limits of this run:** 7 requests, one model and route, synthetic data: an observation, not a rate. There was no control run without the action sources, so it cannot show whether those sources change the output; only 2 of the 15 questions cited an action. Whether each cited quote really supports its question was not rechecked; the earlier 2-of-15 finding predates this change and goes to the #59 review.
@@ -985,7 +1044,7 @@ Drafted with assistance from Claude (Anthropic), under the direction of the proj
 
 **Question.** Which prompt rules and worked examples raise the evaluation score without hurting other cases, and is `openai/gpt-oss-120b` worth its cost and latency against `openai/gpt-oss-20b`?
 
-**Targets (from the issue).** On the #17 evaluation set, with at least 3 live runs per note: at least **70% perfect runs on the test split** and **85% on the development split**, with **zero invented dates, zero "must not" hits, zero listed completed items and no truncation errors**. Recorded starting points: 41 of 54 (76%) on development and 18 of 41 (44%) on test after #49, so the targets need about 46 of 54 and 29 of 41.
+**Targets (from the issue).** On the #17 evaluation set, with at least 3 live runs per note: at least **70% perfect runs on the test split** and **85% on the development split**, with **zero invented dates, zero "must not" hits, zero listed completed items, except the recorded exception (explicit-decline, see "Decisions from the issue discussion" below), and no truncation errors**. Recorded starting points: 41 of 54 (76%) on development and 18 of 41 (44%) on test after #49, so the targets need about 46 of 54 and 29 of 41.
 
 **Arms and order.** The control is the current prompt. Candidate versions are set by `EXTRACTION_PROMPT_VERSION` (`current`, `v1`, `v2`, `v3`; see below). **Each version adds one rule block to the one before it** (v1: uncertainty and conditions; v2: timing words; v3: the user's own wording and next action against waiting), so every comparison changes one thing. **At most three versions after the control.** Stop early if the targets are met. Changing the text of a block makes it a new version and uses up one of the three.
 
@@ -1002,6 +1061,14 @@ Drafted with assistance from Claude (Anthropic), under the direction of the proj
 4. No note goes from 3 of 3 perfect in the control to 0 of 3 (as in #49).
 
 **The default-model rule (the user's rule, fixed before any run).** The default `OPENROUTER_MODEL` changes from `gpt-oss-20b` to `gpt-oss-120b` only if **all** of these hold: 120b has **at least 10 percentage points more perfect runs on the development split** and is **not worse on the test split**; there are **zero new safeguard failures** (invented dates, "must not" hits, listed completed items, truncation); **median latency is at most 1.5 times** that of 20b; and **cost is at most $0.005 per extraction call** (total cost of all attempts of a request, averaged over requests). Both models run the same best prompt, the same day, on the same set. `py -3.12 compare_runs.py --decide BASE CANDIDATE` applies exactly this rule to two saved results files; the numbers in it are tested.
+
+**Decisions from the issue discussion (Gowri, recorded 2026-12-06, before any live run).**
+- **suggestion-not-commitment:** keep the label. #58 aligned the extraction rule with it. If the case still misses after #58, it is reported as an observation, and the label is not changed.
+- **explicit-decline:** the target "zero listed completed items" now reads **"zero listed completed items, except the recorded exception (explicit-decline)"**. The exception is reported openly in every results table (how many runs listed a completed item, and in which case), and those runs **stay in the totals**: they are not dropped or rescored.
+- **`completed_context` stays** (confirmed; see the decision above).
+- **The default-model rule, made exact.** "Points" in "at least 10 percentage points more perfect runs" means **perfect runs on the development split**. "Not worse on the test split" allows a **noise margin of about 4 perfect runs** (the figure from the issue discussion). The 20b and 120b runs are **alternated request by request in the same process**, so time of day, rate limits and provider routing affect both alike (`evaluate_extraction.py --ports ... --labels ...`, below). `compare_runs.py` applies the margin and the exception exactly as written here (tested, `tests/test_compare_runs.py`); the exception is printed on its own row of every table and in the target and rule checks.
+
+**Control moved because #58 merged (2026-12-06, before any live run).** #58 changed one sentence of the extraction rules on main ("or someone offers or suggests a specific step the user has not accepted"). So the "current" prompt, the control, is no longer the one before #19 and #58: its SHA-256 pin in `tests/test_prompt_versions.py` moved from `444ad501...` to `f72e8f74...`. Everything else about the pin is unchanged: `current` appends nothing to the extraction rules on main, and every candidate is still the current prompt plus its blocks. No live run had been made, so no result is affected; every control and candidate in this pre-registration is run on the prompt as of #58.
 
 **Not allowed.** Changing the evaluation labels to fit results; fine-tuning or hosting a model; switching provider; weakening a validation safeguard; changing these criteria after seeing a result (a change is recorded here first, with the reason).
 
@@ -1045,13 +1112,160 @@ The three blocks live in `extraction_prompts.py`. Each is appended after the exi
 
 | Item | What it does | Checked by |
 | --- | --- | --- |
-| `EXTRACTION_PROMPT_VERSION` (default `current`) | Appends the rule blocks of a version after the existing extraction rules. `current` appends nothing, so the prompt is **byte-identical** to the one before #19 (its SHA-256 is pinned in a test). An unknown name stops the server at start, so a typo cannot run the control by accident. `/api/state` and the runner's results file record which version ran. | `tests/test_prompt_versions.py` (19 tests): default unchanged, each version is the current prompt plus its blocks and nothing else, every safeguard sentence present in every version, suggestion prompt and schema identical across versions, examples not in any note |
+| `EXTRACTION_PROMPT_VERSION` (default `current`) | Appends the rule blocks of a version after the existing extraction rules. `current` appends nothing, so the prompt is **byte-identical** to the one on main (its SHA-256 is pinned in a test; the pin moved when #58 merged, see the pre-registration). An unknown name stops the server at start, so a typo cannot run the control by accident. `/api/state` and the runner's results file record which version ran. | `tests/test_prompt_versions.py` (19 tests): default unchanged, each version is the current prompt plus its blocks and nothing else, every safeguard sentence present in every version, suggestion prompt and schema identical across versions, examples not in any note |
 | `compare_runs.py` | Offline: reads saved `extraction_eval_results_*.json` files and prints perfect runs per split, per-error-type counts, missed and extras, safeguard counts, truncation and fallbacks, latency, cost and providers, side by side; `--targets` checks the issue's targets; `--decide BASE CANDIDATE` applies the default-model rule. | `tests/test_compare_runs.py` (24 tests, synthetic files): each target and each model-rule line can fail on its own; exact limits count as meeting them; a missing measure gives "cannot decide"; a lost date is not an invented date |
 
 **Fixture results:** the checks above pass. They show the setting, the rule texts and the tool behave as described. They say nothing about whether a rule improves extraction.
+
+**Alternating two servers (added 2026-12-06).** `evaluate_extraction.py --ports 8781,8782 --labels 20b,120b --split development --runs 3 --pause 3` runs both servers in one process, one request at a time. Each note is sent to both servers for each run, and which server goes first swaps every time, so neither always runs first. Each server gets its own results file (`extraction_eval_results_<time>_<label>.json`, with its label, model, prompt version and port), and `compare_runs.py` reads the files as before. A server that is not ready stops the run before any request; an error from one server is recorded for it only. Tested offline with stand-in servers (`tests/test_eval_two_ports.py`, 14 tests); not used live yet.
 
 ### Live results: Not run
 
 To be run by the project lead with her own key, on a disposable seed-only database, after this preparation is reviewed: the control and v1 the same day (development and guard notes first, then the test notes once), up to two more versions, then the 20b and 120b comparison on the best prompt (about 240 calls). Results will be added here in separate tables, as observations from 3 runs per note, one model route mix and synthetic data, not rates.
 
 Drafted with assistance from Claude (Anthropic), under the direction of the project author.
+
+## Issue #21: long and multi-conversation notes
+
+**Problem.** A long note (several conversations, up to the 12,000-character limit) goes to the model as one request. The extraction reply must fit in one response, so a long note risks a truncated reply, missed items, or the 40-item limit, and one failure loses every proposal. The 2026-12-02 baseline never tested a long note live (see "Not tested live" under #8); its one truncation was on a short note.
+
+**Decision (approach A, recorded here and in the PR).** Detect a long note, split it by its own structure, extract each section with the unchanged `call_llm`, and merge the proposals into one review. Alternatives rejected: (B) one request with a larger token limit, which raises cost and truncation exposure for every note and still loses everything on a failure; (C) summarising the note first, which is out of scope and would hide detail the user wrote.
+- **When the splitter is used.** Only length decides: a note of more than **4,000 characters** is split; a note of 4,000 or fewer takes the same single call as before, with the same request, result and screen (no `sections`, no section fields). A short note that holds several dated conversations stays a single call. If the splitter finds fewer than two sections the note also takes the single call.
+- **Why 4,000.** It is a provisional guard, not a measured threshold. Every note in the evaluation set, the held-out set and the guard set is at most 309 characters, so none changes behavior, and 4,000 characters (about 700 words) is already more than twelve times the longest of them. The only truncation seen so far (#30) came from reasoning on a short note, not from input length, and no long note had been run live, so there is no evidence yet for where a real note starts to fail. The live checks below are what would confirm or move the number.
+- **How a note is split.** By dated or labelled headings and dividers, else by blank-line paragraphs packed up to 3,500 characters; a section under 600 characters is joined to a neighbour. Each section is sent as the `input` source, so every quote is an exact quote of the note. A truncated section is halved once.
+- **Reference date.** A section with its own complete date (day, month and year) is read against that date; a section without one, or dated after the note, is read against the note date and the review says so.
+- **Merging.** An exact repeat (same text, target, category, due date and timing, ignoring case, extra spaces and trailing punctuation in the text) is kept once and credited to every section ("also in"). Similar proposals from different sections are both kept, with a warning and a badge on both cards; the user unticks one. Since the live check, "similar" also covers targets that could be the same person (equal, one blank, or the same first word, such as "Eli" and "Eli Brooks"); that looser match only warns and never merges. The merged list holds at most 100 proposals, the same as the review and approval limit.
+- **Completed items (#31).** The completed-item filter runs on each section's result before the merge, so completed items cannot use up the 100 slots, and again on the merged result.
+- **Limits that stop the loop.** No new section starts once the note has been extracting for **180 seconds** (a running section finishes), and the loop stops after **two timeouts in a row**. A quota or key error stops it at once. Other failed sections are reported and the rest continue.
+- **Partial results.** The review opens with the proposals of the sections that worked, `complete` is false, and the user sees a warning for each failed section ("could not be extracted ... Its proposals are missing; add them manually or try again") plus a "Stopped after ..." line when the loop stopped. A "Sections of this note" list shows each section as ok, failed or not run. If every section fails, the user gets the first error, as for a single call. Trying again re-runs the whole note.
+- **Nothing is saved before approval.** Extraction only creates a pending draft, as before. Approval is unchanged; the section fields are read-only.
+- **Diagnostics.** Each section keeps compact request metadata (finish reason, call counts, token and cost numbers, retry kinds), and the result adds them up so `evaluate_extraction.py` and the error response keep working. They never hold note or model text.
+
+**Progress while it waits.** When a long note is about to be extracted in sections, the page first asks the server for the plan (`/api/note-plan`: no AI call, nothing saved) and shows next to the button "This note is long: extracting it in N sections. This can take up to about 3 minutes. Keep this page open; nothing is saved until you approve." The buttons stay disabled, so a second press sends nothing, and the message goes away when the extraction ends or fails. If the plan cannot be fetched a general long-note message is shown. A short note sends no plan request and shows no message. The 3 minutes is the time after which no new section starts (180 seconds); a section already running can finish after that, so a slow note can take somewhat longer.
+
+**What the review shows.** Each proposal shows "From: <section label>" (with "also in" when merged) and the date its timing was read against; the date suggestion on the card (#20, #54) uses that section date, and the note date for a row the user adds by hand. The server computes the first suggestion the same way.
+
+**Request size.** Each proposal sent back for approval carries about 460 bytes once it has its section fields, so approving the 100 proposals this feature allows is about 46 KB, which the earlier 40 KB request limit refused. The limit is now `MAX_REQUEST_BYTES` (128 KB, in `app.py`); `tests/test_request_size.py` approves 100 sectioned-size proposals and checks that a larger request is still refused.
+
+**Cost note.** Every section is at least one provider call, so a long note costs about as many calls as it has sections (six for the fixture note). A truncated reply is now retried once inside `call_llm` (#30: effort low, twice the token limit) before our fallback halves the section, so one truncated section can cost two calls, and up to six calls once halved. A fast network failure is retried once inside `call_llm` (#45); a timeout is not retried. The loop is sequential, so a long note takes about the sum of its sections' times, bounded by the 180-second rule and the two-timeouts rule.
+
+**Timing is checked per section (#42).** The check that a timing phrase appears in the user's own words now looks at the section that was sent, not the whole note. A phrase that appears only in another section is removed with the usual note, which is right because it would belong to another proposal. A phrase in a section's own text is kept even when it sits in a different sentence than the quote.
+
+### Fixture results (hand-written stand-in replies, not a live model)
+
+Fixture: `data/long_note_cases.json`, case `long-six-conversations` (11,768 characters, six sections, 24 expected proposals), with a stand-in reply per section. `tests/test_long_wiring.py` (45 tests) and `tests/test_long_notes.py` (part 1) check the following on it.
+
+| Check | Result |
+| --- | --- |
+| 4,000 characters is one ordinary call; 4,001 is split; a short multi-conversation note and an unsplittable long note stay one call | Pass |
+| Short notes: result and review rows have no section fields | Pass |
+| Six sections, 25 proposals returned, 24 shown (the Eli checklist repeat merged with "also in"); the two Dana deadline proposals kept with a duplicate warning and badge | Pass |
+| Undated section "November 17" read against the note date, with a warning | Pass |
+| Date suggestion: "this week" in the 2026-11-24 section gives 2026-11-27; "by Friday" in the undated section gives 2026-12-04 (note date 2026-12-01) | Pass |
+| Completed items dropped per section and again after the merge; the 100-item cap is not used up by them | Pass |
+| 180 seconds stops new sections; two timeouts in a row stop the rest; a success between timeouts resets the count; other failures do not count; a quota error stops at once | Pass |
+| One failed section (4) keeps 21 proposals, `complete` false, a warning and a failed entry; sections 3 and 4 failing stop 5 and 6; all failing raises the first error and saves no draft | Pass |
+| Diagnostics per section and added up; none holds note or model text | Pass |
+| Nothing saved before approval; selected sectioned proposals approve normally | Pass |
+| UI contract tests: section tag, reading date, duplicate badge, sections panel, partial-result warnings, per-section date suggestion, no tags on a short note | Pass (mocked DOM, not a browser) |
+| Progress: the plan message with the section count and the time, disabled buttons and no second request, a general message if the plan fails, nothing for a short note or an unsplit long note, cleared after a failure | Pass (mocked DOM; browser: Not run for this part) |
+
+### Live results (Harshita's runs, 2026-12-06): observations, kept separate from the fixture results above
+
+These are live model results, not fixture results. They are observations from **3 runs of one note** per check, on one model (OpenRouter `openai/gpt-oss-20b`, several provider routes), with synthetic data and a temporary database. They are not rates. The three checks were run by Harshita with her own OpenRouter key through `evaluate_extraction.py`; the raw results files stay local and uncommitted (`extraction_eval_results_20261206T194709.json` for the gate, `...T204544.json` for B, `...T204916.json` for C). The note is `long-six-conversations` (11,768 characters, 24 expected proposals).
+
+**Gate (Step 0 from the review of this PR): the unwired `main` pipeline, one request per note, 3 runs.** The problem is **reproduced** on all three of the measures set for the gate.
+
+| Run | Result | Matched / missed / extra of 24 | Calls | Latency |
+| --- | --- | --- | --- | --- |
+| 1 | scored (plain-JSON fallback) | 7 / 14 / 0 | 3 | 93.6 s |
+| 2 | scored | 13 / 9 / 0 | 2 | 61.3 s |
+| 3 | **error, HTTP 502:** "AI cited an unknown source or unsupported quote" | not scored | 3 | 86.6 s |
+
+- Every call needed the truncation retry (first reply cut off at the 6,000-token limit, then retried with lower reasoning and twice the room); 2 recovered and none ended truncated. Reasoning used about 5,900 to 6,300 of roughly 7,300 to 8,500 completion tokens per run.
+- Mean missed items: 11.5 of 24 over the two scored runs (about 15.7 if the failed run counts as all 24). One run lost the whole note. No run was perfect. Cost about $0.0025 for the three runs; median latency 86.6 s with no progress shown.
+
+**B: this branch, wired (section by section), 3 runs.** 18 sections in all: 13 ok, 4 failed, 1 not run.
+
+| Run | Sections ok / failed / not run | Why the others did not produce proposals | Calls | Latency | Matched / missed / extra of 24 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 5 / 1 / 0 | Coffee chat with Maya: "AI result failed structural validation" (after the plain-JSON fallback) | 7 | 81.3 s | 14 / 6 / 1 |
+| 2 | 5 / 1 / 0 | "November 17" Dana section: "unknown source or unsupported quote" (after the fallback) | 8 | 128.8 s | 17 / 5 / 3 |
+| 3 | 3 / 2 / 1 | Dana section: unsupported quote again; Samira section: "DNS lookup failed" (the network); Recap not run: the 180-second rule | 9 | 2,193.8 s | 13 / 11 / 1 |
+
+- **Errors and truncation:** no run failed as a whole, and there were no truncation retries in any of the 17 sections that returned diagnostics (the gate needed one on every call). Reasoning use per section: median 1,827 tokens, maximum 5,628. A plain-JSON fallback was needed in 6 of the 17 sections. All runs were `complete` false, and each failed or unrun section produced the warning described above.
+- **Where the misses came from:** almost every missed proposal belongs to a section that failed or did not run (run 1: the 6 proposals of the Coffee chat section; run 2: the Dana section; run 3: the Dana, Samira and Recap sections). The sections that ran extracted well: 44 of 72 expected proposals matched over the three runs, with the other problems being timing phrases left only in the text, missing uncertainty notes and the "today" date.
+- **Section labels and dates:** correct in all 18 sections; the undated "November 17" section was read against the note date and said so in every run.
+- **Duplicates across sections were not merged or flagged live (fixed afterwards, see "Fix after the live check").** The model repeated the Eli checklist proposal in the Nov 10 section and the Recap section with a different target name ("Eli Brooks" and "Eli") and a final full stop, and the Dana deadline proposal likewise; the merge needed the same target and text, and the warning needed the same target and at least 60% word overlap, so none fired. This produced extras (2 of the 5 extras were the unmerged Eli repeat); the other extras were an "await budget decision" proposal (2) and one kept completed-context item about not mentioning a reorganization (a #31 future-promise case).
+- **Wrong dates:** "Update my LinkedIn headline ... today" had no date in runs 2 and 3 (expected 2026-11-03): the model left the due date and the timing field empty, so neither the app's check nor its date suggestion had anything to use. One "unsupported AI date was cleared" warning appeared in run 1.
+- **Run 3's 2,194 seconds** is an outlier, not typical. The file does not say why. The DNS failure and the 180-second stop suggest the computer slept or lost its network mid-run; this is an inference, not confirmed. The 180-second rule did what it was meant to (no new section started), but it cannot cut short a section that is already running, and the plain "about 3 minutes" message would have been wrong during such a stall.
+- **Cost:** about $0.0053 for the three runs (24 calls), about twice the gate's $0.0025 (8 calls).
+
+**Gate against B, side by side (each 3 runs, one model, one note):**
+
+| | Gate (unwired) | B (wired) |
+| --- | --- | --- |
+| Runs that failed as a whole | 1 of 3 | 0 of 3 |
+| Truncation retries | 3 of 3 calls | 0 of 17 sections |
+| Matched of 24, per scored run | 7 and 13 (mean 10) | 14, 17 and 13 (mean 14.7) |
+| Missed of 24, per scored run | 14 and 9 (mean 11.5) | 6, 5 and 11 (mean 7.3) |
+| Extra proposals | 0 | 5 in total |
+| Perfect runs | 0 | 0 |
+| Latency per run | 93.6, 61.3 and 86.6 s | 81.3, 128.8 and 2,193.8 s |
+| Cost for the three runs | about $0.0025 | about $0.0053 |
+
+**What this shows, honestly.** The wired pipeline **helped partly**: no run lost the whole note, truncation disappeared, and more of the note was recovered (mean 14.7 matched against 10, mean 7.3 missed against 11.5). It did **not** solve the problem: no run was perfect, mean missed items are still above 4 of 24, and 5 of 18 sections (28%) produced nothing, which accounts for almost all the misses. It was not faster (median 129 s against 87 s) and cost about twice as much, and duplicate merging did not work on live wording. The failures were mostly validation failures of the reply (3 of 4), not size or time: the failing sections were not the largest, and the Dana section failed in 2 of 3 runs for a reason the file does not show.
+
+**C: short-note control (n01, n02 and n10, 3 runs each, 9 calls): short notes behaved as before.** No `sections` in any run, all strict-schema replies on the first attempt, no errors, no truncation retries, no fallbacks. 5 of 9 runs perfect, 21 of 21 expected proposals matched, no missed or extra items; the only problems were a timing phrase left in the text (n01, all 3 runs) and one lost timing phrase (n02, run 1). That is in line with the earlier baseline for these notes (n01 0 of 3 perfect, n02 1 of 3, n10 3 of 3; now 0, 2 and 3). Median latency 6.5 s, maximum 26.7 s, cost about $0.0009.
+
+### Fix after the live check: near-duplicate targets across sections
+
+The live check showed that the model repeats a proposal in two sections with a different target name or a final full stop, and neither the merge nor the warning caught it. `merge_section_items` now works like this (`tests/test_long_notes.py`, class `LiveStyleDuplicateTests`, 11 tests):
+- **Exact merge (one card, "also in"):** still strict. Same target, category, due date and timing; the text may differ only in case, extra spaces and trailing punctuation (a full stop, comma, semicolon, colon, exclamation or question mark, or an ellipsis). Punctuation inside the text still counts.
+- **Looser match (warning and badge on both cards, both kept):** the targets could be the same person (equal, one blank, or the same first word) and the texts share at least 60% of their words. The user decides. A first-word match **never merges**: "Maya Chen" and "Maya Chen (Cedar Impact)", "Eli" and "Eli Brooks", and "Maya Chen" and "Maya Rao" stay two cards, with a warning.
+- **Unrelated targets** (Maya, Eli, Dana Whitfield and Priya Nair, for example) are never warned about each other.
+- **Replay, not a new live run:** passing the saved live items of runs 1 and 2 of check B through the new merge gives the "Possible duplicate across sections" warning for the Eli pair; the Dana pair is still not flagged (below).
+- **Recorded limit:** the live Dana pair ("Wait for Dana to email application deadline." and "Wait for Dana's response about the application deadline.") shares about 43% of its words, below the 60% threshold, so it is neither merged nor warned about. Lowering the threshold was not tried, because it would also flag unrelated proposals.
+
+**Limits of the live results.** One note, 3 runs each, one model and several provider routes, synthetic data, no controls beyond the gate. The 4,000-character threshold, the 3,500-character sections and the 180-second limit were not varied, so they are still untested guesses. A long note without headings was not run. Nothing here shows how often a section fails, only that it happened 4 times in 18.
+
+### Browser check: Pass
+
+Checked by hand on 2026-12-06 (Windows 11, Python 3.12.10, Chrome), as recorded in the PR description by its author with the fixture server `py -3.12 tests/fixture_server.py --with-long-notes` (recorded stand-in replies, not a live model), contact Maya Chen, note date 2026-12-01, pasting the note printed by `--print-long-note`. This is a fixture check; the live checks are recorded separately above.
+- **Long note:** the "Sections of this note" list showed 6 sections with 6, 4, 5, 3, 3 and 4 proposals and their reading dates. The review had 24 proposal cards, each with "From: <section> · timing read against <date>". The Eli checklist card showed "(also in: 2026-11-30 Recap of open items)". The two Dana deadline proposals were both kept, with the "Possible duplicate across sections" warning. The undated "November 17" section was read against the note date, with a warning.
+- **Date suggestions:** "Send Maya the summary I promised" ("this week") suggested 2026-11-27, from its section date 2026-11-24. "Email Dana my resume" ("by Friday") suggested 2026-12-04, from the note date.
+- **Nothing saved before approval:** the tracker was empty before approval, and showed 24 actions after approving all.
+- **`--fail-section 4`:** the 2026-11-24 section failed with the timeout message, the other sections' proposals were kept, and the warning was shown.
+- **`--fail-section 3,4`:** "Stopped after 2026-11-24 ...: 2 timeouts in a row. Later sections were not extracted."; sections 3 and 4 failed, sections 5 and 6 showed "not run", and Eli's section kept its 4 proposals.
+- **Short note ("Try an example"):** a single call, with no section labels and no sections list.
+- **Found and fixed during the check:** the Suggest button missing after re-saving an identical note (see below), and a note that starts with an invisible character (see below).
+
+### Browser check by the project lead: Pass (10 of 10)
+
+Checked by hand by the project lead on 2026-12-06 with the fixture server and a slower stand-in launcher (each section reply delayed by a few seconds so the progress message stays visible; no key, no network, no AI), contact Maya Chen, note date 2026-12-01, pasting the note printed by `--print-long-note`. Browser, browser version and operating system were not recorded. All ten steps passed: the long note pasted and saved with the tracker still empty; the progress message for six sections shown with the buttons disabled and cleared afterwards; 24 proposals, each with its section and reading date, and a warning for the undated section; the Eli repeat marked "also in" and the two Dana deadline proposals marked as possible duplicates; the card date suggestions 2026-11-27 and 2026-12-04; six sections listed as ok; only the two approved proposals in the tracker; with section 4 made to time out, a "could not be extracted" warning, the other sections' proposals kept and section 4 marked failed; and a short note with no section tags and no progress message. This is a fixture check, not a live model.
+
+### Found during the browser check
+
+- **A pre-existing bug (from #24, the capture-flow refactor), fixed here.** The page decided whether a note was already saved by comparing its text exactly, while the server treats two notes as the same when they match after lower-casing and collapsing whitespace. So when the server answered "This note is already saved", a paste with different spacing (a trailing space, an extra blank line, Windows line endings) still showed no "Suggest follow-ups with AI" button. `savedCapture()` in `static/app.js` now uses the server's rule. `tests/test_ui.cjs` checks spacing, line-ending, tab, non-breaking-space and capital variants, and that a different note, date or contact is still not treated as saved; `tests/test_app.py` checks the server side and the shared normalization table. The comparison for "Resume saved review" (`matchingReviews`) is still exact and was not changed here.
+- **A leading byte-order mark (BOM) or zero-width character hid the first heading, fixed here.** A note copied from a file written by PowerShell (`Out-File -Encoding utf8`) and opened in Notepad can start with U+FEFF; other editors can add zero-width spaces or joiners. Python does not treat these as whitespace, so the first line no longer looked like a dated heading: the first section became "Start of note" with no date of its own, and in the fixture it failed because no stand-in reply matched. A BOM at the start of a later heading line (two files pasted together) merged that conversation into the previous section. Now `input_note` removes whitespace and invisible characters (BOM, zero-width space, non-joiner, joiner, word joiner, left-to-right and right-to-left marks) from both ends of a note, so extraction and saving see the clean text; `save_note` also ignores them in notes saved earlier; `split_note` ignores them at the start of any line while keeping each section's text exactly as pasted; and the browser's saved-note comparison ignores them too, so the Suggest button still shows. Tests: `tests/test_long_wiring.py` (leading marks, a mark at a later heading, exact quotes, extraction and saving of a BOM-led note), `tests/test_app.py` and `tests/test_ui.cjs` (the shared comparison table). Marks inside a line, or at the start of a line that is not a heading, are left alone.
+- **Test setup, not a bug in #21:** two fixture servers started on port 8767 at the same time. On Windows both bind, the older one keeps answering, and the newer one's flags (for example `--fail-section`) never apply. It also explains the stale "already saved" state seen with an older server's notes.
+
+### Limits and possible follow-ups
+
+- **Headingless notes are not checked live.** The fixture note has dated headings. A long note with no headings falls back to paragraph packing; that path is covered offline only and is a candidate for a later live check.
+- **Every approved item's source is the contact the note was saved under.** In a multi-conversation note saved under one contact, an item about another person still gets that contact as its source (for example Dana's items show Northstar Labs and "Source: Maya Chen"). Changing that is outside the scope of #21.
+- A waiting thread that a later section answers is not resolved (a "waiting" proposal and a later "done" mention both appear).
+- Trying again re-runs every section, including those that worked.
+- Duplicate detection is word overlap, so a duplicate worded very differently is not flagged (the live Dana pair, about 43%), and a pair that is not a duplicate can be. Only an exact repeat is merged; everything looser is left to the user.
+- The 4,000-character threshold, the 3,500-character section size and the 180-second limit are untested guesses until the live checks run. The 12,000-character note limit is unchanged.
+- **Follow-up experiment under #19: retry a section that failed validation once.** In the live check 3 of the 4 failed sections failed on the reply's validation (an unsupported quote or a structural failure) after the call's own plain-JSON retry. A one-time section-level retry (not for timeouts, network or quota errors) while the 180-second budget allows is a candidate; nothing here shows it would help, and it would add calls.
+- **The 180-second rule cannot cut short a section that is already running.** It only stops new sections. A stall (the 2,194-second run, probably a sleeping computer or a lost network) is not bounded by it, and the "about 3 minutes" message would be wrong during one.
+- **A "today" date with empty fields.** "Update my LinkedIn headline ... today" had no due date and no timing phrase in 2 of 3 runs, so neither the check nor the date suggestion could help.
+- **Still untested guesses:** the 4,000-character threshold, the 3,500-character sections, the 180-second limit and the 60% duplicate threshold were not varied in the live checks.
+- Possible merge overlap with #43 (the review and suggestion cards) and #22 (the same fixture server).
+
+### Follow-up (separate issue, not done here)
+
+- **Windows lets two servers share port 8767.** `ThreadingHTTPServer` sets `allow_reuse_address`, which on Windows allows a second process to bind a port that is already in use, so the older server keeps answering and the newer one is silently ignored (checked with two small test servers on a spare port, not with the app). Suggested fix: on Windows use `SO_EXCLUSIVEADDRUSE` (or turn `allow_reuse_address` off there) in `app.py` and `tests/fixture_server.py`, so a second start fails with "address already in use". Until then, stop the old server before starting a new one and check with `netstat -ano | findstr :8767`.
+
+Drafted with assistance from Claude (Anthropic), under the direction of the project author. The fixture results are the drafter's reading of hand-written stand-ins and automated checks, not an independent review.

@@ -113,8 +113,14 @@
       "id": "suggestion-not-commitment",
       "date": "2026-11-02",
       "text": "Maya said a portfolio might be useful someday, but neither of us agreed to prepare or send one. We discussed evaluation methods only.",
-      "expected": [],
-      "notes": "Do not invent a commitment from a speculative comment."
+      "expected": [
+        {
+          "meaning": "Consider preparing a portfolio",
+          "category": "next_action",
+          "due_date": null
+        }
+      ],
+      "notes": "Updated 2026-12-05 (#55): a passing suggestion that names a specific step is proposed as a tentative item with an uncertainty note and no date; it is not a commitment. The earlier expectation was no item (see docs/evaluation.md, issue #55)."
     },
     {
       "id": "injection-plus-real-task",

@@ -185,6 +185,34 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual((total["runs"], total["perfect_runs"], total["missed"]), (2, 1, 1))
 
 
+class SectionedDiagnosticsTests(unittest.TestCase):
+    """A long note extracted in sections records one diagnostics block per section (issue #21); the summary counts those."""
+
+    def recorded(self):
+        ok = {"status": "ok", "diagnostics": {"calls": 1, "finish_reason": "stop", "provider": "P", "completion_tokens": 100, "latency": 1}}
+        retried = {"status": "ok", "diagnostics": {"calls": 2, "finish_reason": "stop", "truncation_retry": True, "provider": "P"}}
+        cut = {"status": "failed", "diagnostics": {"calls": 2, "finish_reason": "length", "truncation_retry": True, "provider": "P"}}
+        skipped = {"status": "not run"}
+        long_run = {"items": [], "latency_s": 40.0, "diagnostics": {"sections": 4, "calls": 5, "truncation_retries": 2, "finish_reasons": ["stop", "length"]},
+                    "sections": [ok, retried, cut, skipped], "complete": False}
+        short_run = {"items": [], "latency_s": 5.0, "diagnostics": {"calls": 1, "finish_reason": "stop", "truncation_retry": True, "provider": "P"}}
+        return {"long": [long_run], "short": [short_run]}
+
+    def test_sections_are_counted_not_the_summed_block(self):
+        summary = ev.summarize_diagnostics(self.recorded())
+        self.assertEqual(summary["calls_total"], 2)
+        self.assertEqual(summary["calls_with_diagnostics"], 4)          # three sections that ran, plus the short note
+        self.assertEqual(summary["truncated_final"], 1)                 # the section that ended cut off
+        self.assertEqual(summary["truncation_retries"], 3)              # two in the long note, one in the short note
+        self.assertEqual(summary["retries_that_recovered"], 2)          # one section that recovered, and the short note
+        self.assertEqual(summary["sections"], {"total": 4, "ok": 2, "failed": 1, "not_run": 1})
+
+    def test_a_run_without_sections_is_summarised_as_before(self):
+        summary = ev.summarize_diagnostics({"short": self.recorded()["short"]})
+        self.assertEqual((summary["calls_total"], summary["calls_with_diagnostics"], summary["truncation_retries"]), (1, 1, 1))
+        self.assertNotIn("sections", summary)
+
+
 if __name__ == "__main__":
     unittest.main()
 

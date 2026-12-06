@@ -106,7 +106,7 @@ class TargetTests(unittest.TestCase):
         for problem, name in (("invented_date", "zero invented or wrong dates"), ("must_not", "zero must-not hits")):
             bad = [scored("t2", False, [(problem, "x")])]
             self.assertFalse(self.passed(cr.check_targets(cr.summarize(results_file(extra_results=bad), SPLITS)))[name])
-        self.assertFalse(self.passed(cr.check_targets(cr.summarize(results_file(extra_results=[scored("t2", False, completed=1)]), SPLITS)))["zero listed completed items"])
+        self.assertFalse(self.passed(cr.check_targets(cr.summarize(results_file(extra_results=[scored("t2", False, completed=1)]), SPLITS)))["zero listed completed items, except the recorded exception (explicit-decline)"])
         trunc = {"t2": [{"error": 502, "message": "response was truncated", "latency_s": 1}]}
         self.assertFalse(self.passed(cr.check_targets(cr.summarize(results_file(extra_raw=trunc), SPLITS)))["no truncation errors"])
 
@@ -151,9 +151,47 @@ class ModelRuleTests(unittest.TestCase):
         rows, verdict = cr.decide_model(self.base(), cr.summarize(results_file(model="120b", dev=(79, 100), test=(6, 10), latency=3.0, cost=0.004), SPLITS))
         self.assertTrue(verdict.startswith("not clear"))
 
-    def test_a_worse_test_split_is_not_clear_even_with_a_big_development_gain(self):
-        _, verdict = self.verdict(dev=(10, 10), test=(5, 10))
+    def test_a_test_split_worse_by_more_than_the_noise_margin_is_not_clear_even_with_a_big_development_gain(self):
+        _, verdict = self.verdict(dev=(10, 10), test=(1, 10))  # base has 6 of 10: five perfect runs fewer
         self.assertTrue(verdict.startswith("not clear"))
+
+    def test_the_test_split_may_be_worse_by_about_four_perfect_runs_but_not_five(self):
+        self.assertEqual(cr.MODEL_TEST_NOISE_RUNS, 4)
+        rows, verdict = self.verdict(dev=(10, 10), test=(2, 10))  # four perfect runs fewer than the base's 6
+        self.assertTrue(verdict.startswith("clear"), rows)
+        rows, verdict = self.verdict(dev=(10, 10), test=(1, 10))
+        self.assertTrue(verdict.startswith("not clear"), rows)
+        test_row = next(r for r in rows if r[0].startswith("test perfect runs not worse"))
+        self.assertIn("margin 40.0 points", test_row[2])
+
+    def test_the_noise_margin_does_not_touch_the_development_gain(self):
+        _, verdict = self.verdict(dev=(7, 10), test=(6, 10))  # no gain on development: still not clear
+        self.assertTrue(verdict.startswith("not clear"))
+
+    def test_the_explicit_decline_exception_is_reported_and_stays_in_the_totals(self):
+        exception = [scored("g49-neg-explicit-decline", False, completed=1), scored("g49-neg-explicit-decline", False, completed=2)]
+        s = cr.summarize(results_file(extra_results=exception), SPLITS)
+        self.assertEqual((s["completed_listed"], s["completed_exception"], s["completed_exception_runs"]), (3, 3, 2))
+        rows = cr.check_targets(s)
+        target = next(r for r in rows if r[0].startswith("zero listed completed items"))
+        self.assertTrue(target[1], "the recorded exception alone does not fail the target")
+        self.assertIn("3 item(s) in 2 run(s) of explicit-decline, counted in the totals", target[2])
+        self.assertIn("3", cr.table([s], False).split("Missed / extras / completed listed")[1].splitlines()[0], "the total still counts them")
+        self.assertIn("explicit-decline exception", cr.table([s], False))
+
+    def test_a_listed_completed_item_in_any_other_case_still_fails_beside_the_exception(self):
+        mixed = [scored("g49-neg-explicit-decline", False, completed=1), scored("t2", False, completed=1)]
+        target = next(r for r in cr.check_targets(cr.summarize(results_file(extra_results=mixed), SPLITS)) if r[0].startswith("zero listed completed items"))
+        self.assertFalse(target[1])
+        self.assertIn("1 elsewhere", target[2])
+
+    def test_the_model_rule_does_not_count_the_exception_as_new_but_does_count_other_cases(self):
+        exception = [scored("g49-neg-explicit-decline", False, completed=1)]
+        _, verdict = cr.decide_model(self.base(), self.candidate(extra_results=exception))
+        self.assertTrue(verdict.startswith("clear"))
+        rows, verdict = cr.decide_model(self.base(), self.candidate(extra_results=[scored("t2", False, completed=1)]))
+        self.assertTrue(verdict.startswith("not clear"))
+        self.assertTrue(any("listed completed items" in r[0] and not r[1] for r in rows))
 
     def test_a_new_safeguard_failure_is_not_clear(self):
         for extra in ([scored("t2", False, [("invented_date", "x")])], [scored("t2", False, [("must_not", "x")])], [scored("t2", False, completed=1)]):
