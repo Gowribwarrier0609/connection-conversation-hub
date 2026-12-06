@@ -79,6 +79,24 @@ module.exports = async function runUIContracts() {
   get('contact').value='maya';await get('contact').fire('change');
   suggestionResolve({ok:true,json:async()=>({items:[{question:'Old Samira question?',rationale:'Old context',source_id:'contact:samira',quote:'Samira context'}],sources:[],model:'fixture',seconds:0,attempts:1})});
   await pending;assert.match(get('status').textContent,/Previous results were not displayed/);passed.push('stale async results suppressed');
+  const runSuggest=async(sources,items,warnings)=>{const click=get('suggest').fire('click');await new Promise(resolve=>setImmediate(resolve));suggestionResolve({ok:true,json:async()=>({items,warnings,sources,model:'fixture',seconds:0,attempts:1})});await click;return textOf(get('suggestions'));};
+  const detailSources=[{id:'contact:maya',text:'Maya; Lead; Maya context'},{id:'company:n',text:'Northstar; context'}];
+  const oneQuestion=[{question:'What does evidence-based pilot evaluation look like for your team?',rationale:'Her details list it as an interest.',source_id:'contact:maya',quote:'Maya context'}];
+  get('contact').value='maya';await get('contact').fire('change');
+  let shown=await runSuggest(detailSources,oneQuestion,['Check this question: it mentions a past hire.']);
+  assert.match(shown,/No conversation history is recorded for this contact\. Using contact and company details only\./);assert.match(shown,/Contact details/);assert.match(shown,/Company details/);assert.match(shown,/Contact details · used by a question/);assert.match(shown,/Company details · not cited/);assert.match(shown,/Check this question/);passed.push('suggestions label their context and say when there is no history');
+  get('use-history').checked=false;shown=await runSuggest(detailSources,oneQuestion,[]);assert.match(shown,/History is off\. Using contact and company details only\./);get('use-history').checked=true;passed.push('suggestions say when history is off');
+  shown=await runSuggest([...detailSources,{id:'note:maya-2',date:'2026-11-26',text:'Maya said headcount is uncertain.'}],[{question:'Once headcount is clearer, what would the process look like?',rationale:'Follows the note.',source_id:'note:maya-2',quote:'headcount is uncertain'}],[]);assert.doesNotMatch(shown,/No conversation history|History is off/);assert.match(shown,/Conversation note · 2026-11-26 · used by a question/);passed.push('suggestions with notes show the note as cited context');
+  const actionSources=[...detailSources,{id:'action:7',status:'waiting',date:'2026-11-11',text:'Waiting for response: Wait for Maya to review my outline.'},{id:'action:8',status:'open',text:'To do: Send Maya an example.'}];
+  const actionQuestion=[{question:'Would you still be open to reviewing the outline, as you offered?',rationale:'A waiting thread records the offer.',source_id:'action:7',quote:'Wait for Maya to review my outline.'}];
+  shown=await runSuggest(actionSources,actionQuestion,[]);
+  for(const expected of ['No conversation notes are recorded for this contact. Using contact and company details and your tracker actions.','Including 2 open or waiting actions from your tracker.','Waiting for response · tracker action · from note 2026-11-11 · used by a question','To do · tracker action · not cited'])assert.ok(shown.includes(expected),expected);
+  assert.ok(!shown.includes('Using contact and company details only.'));passed.push('suggestions label tracker actions by status and say how many were used');
+  shown=await runSuggest([...detailSources,actionSources[2]],oneQuestion,[]);assert.ok(shown.includes('Including 1 open or waiting action from your tracker.'));passed.push('a single action is counted in the singular');
+  const sentWarning='Check this question: it says something was sent, shared or received that its source does not state. Would you still be open to reviewing the one-page pilot evaluation outline I sent?';
+  shown=await runSuggest(actionSources,[{...actionQuestion[0],question:'Would you still be open to reviewing the one-page pilot evaluation outline I sent?'}],[sentWarning]);
+  assert.ok(shown.includes(sentWarning));assert.ok(shown.includes('outline I sent?'),'the flagged question is still shown');passed.push('a sent, shared or received claim is shown as a review warning and the question is kept');
+  assert.ok(fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8').includes('Include prior conversation history and open actions'));passed.push('the history checkbox mentions open actions');
   fixture.notes=[{id:'saved-note',contact_id:'maya',date:'2026-11-01',text:'Saved synthetic conversation.'}];
   const savedDraft={id:'review-maya',contact_id:'maya',input:{date:'2026-11-01',text:'Saved synthetic conversation.'},result:{items:[],model:'fixture'},review:[
     {index:null,text:'Edited proposal',selected:true,company_id:'c',target_contact_id:'samira',target_name:'Samira',status:'open',time_window:'next month',uncertainty:'Only if confirmed'},

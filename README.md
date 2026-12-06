@@ -29,7 +29,7 @@ From a clone of this repository, run the server with Python 3.12. The app uses t
 | macOS | `python3.12 app.py --port 8766` |
 | Windows | `py -3.12 app.py --port 8766` |
 
-Open [the local app](http://127.0.0.1:8766). Keep the terminal open while using it and press Ctrl+C to stop it. Run one server per database and keep it on loopback. Each clone has its own local data, stored in `data/local.sqlite3`. To reset to the fictional seed data, stop the server and move or delete that file.
+Open [the local app](http://127.0.0.1:8766). Keep the terminal open while using it and press Ctrl+C to stop it. Run one server per database and keep it on loopback. Each clone has its own local data, stored in `data/local.sqlite3`. To reset to the fictional seed data, stop the server and move or delete that file. The seed deadlines and note dates are set relative to the first launch (deadlines 4, 7 and 12 days ahead), so a new database always shows upcoming deadlines; an existing database keeps the dates it was created with.
 
 **Windows tip:** if you clone into a OneDrive folder, OneDrive can lock files and git's automatic cleanup may repeatedly ask "Deletion of directory ... failed. Should I try again?". Clone outside OneDrive (for example into `C:\Users\<you>\Code`) or run `git config gc.auto 0` in the clone.
 
@@ -61,7 +61,9 @@ Remove-Variable secure
 py -3.12 app.py --port 8766
 ```
 
-The default model is `openai/gpt-oss-20b`. Set `OPENROUTER_MODEL` to override it. [`.env.example`](.env.example) lists the variables. The app reads them from the process environment and does not load `.env` files. The key lasts only for that terminal session.
+The default model is `openai/gpt-oss-20b`. Set `OPENROUTER_MODEL` to override it. An optional `OPENROUTER_REASONING_EFFORT` (`low`, `medium` or `high`) is off by default; low effort was faster and cheaper but less accurate in testing (see `docs/evaluation.md`, issue #30). [`.env.example`](.env.example) lists the variables. The app reads them from the process environment and does not load `.env` files. The key lasts only for that terminal session.
+
+A fast network failure (DNS lookup, connection reset, TLS hiccup) is retried once, after a one-second pause for a DNS failure; if the retry also fails you see the usual connection message. A timeout is not retried, because in testing the calls that hung once hung again on the retry (see `docs/evaluation.md`, issue #45). HTTP errors, a rejected key and a certificate that fails verification are never retried. An optional `OPENROUTER_TIMEOUT_SECONDS` (2 to 120, default 35) sets how long one call waits.
 
 ## Develop and test
 

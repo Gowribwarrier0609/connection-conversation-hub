@@ -825,6 +825,15 @@ $("save-note").addEventListener(
     })
 );
 
+// Readable name for a retrieved source (contact:<id>, company:<id>, note:<id>, action:<id>).
+const SOURCE_KINDS = {contact: "Contact details", company: "Company details", note: "Conversation note"};
+const ACTION_STATUS_LABELS = {waiting: "Waiting for response", open: "To do"};
+function sourceLabel(source) {
+    if (source.id.startsWith("action:"))
+        return `${ACTION_STATUS_LABELS[source.status] || "Action"} · tracker action` + (source.date ? ` · from note ${source.date}` : "");
+    return (SOURCE_KINDS[source.id.split(":")[0]] || source.id) + (source.date ? ` · ${source.date}` : "");
+}
+
 // Conversation topics: ignore responses made stale by a context change.
 $("suggest").addEventListener(
     "click",
@@ -842,14 +851,29 @@ $("suggest").addEventListener(
                 status("Contact/context changed while generating. Previous results were not displayed.");
                 return;
             }
-            const container = $("suggestions");
+            const container = $("suggestions"),
+                cited = new Set(result.items.map(item => item.source_id)),
+                hasNotes = result.sources.some(s => s.id.startsWith("note:")),
+                actionCount = result.sources.filter(s => s.id.startsWith("action:")).length;
             container.replaceChildren(node(
                 "p",
                 `${result.model} · ${result.seconds}s · ${history ? "With history" : "Without history"} · ${result.attempts || 1} attempt(s)`,
                 "small muted"
             ));
+            if (!hasNotes)
+                container.append(node("p", history
+                    ? (actionCount
+                        ? "No conversation notes are recorded for this contact. Using contact and company details and your tracker actions."
+                        : "No conversation history is recorded for this contact. Using contact and company details only.")
+                    : "History is off. Using contact and company details only.", "notice"));
+            if (actionCount)
+                container.append(node("p", `Including ${actionCount} open or waiting action${actionCount === 1 ? "" : "s"} from your tracker.`, "small muted"));
+            for (const w of result.warnings || [])
+                container.append(node("p", w, "uncertainty"));
             for (const item of result.items) {
-                const card = node("div", undefined, "item"), sourceLink = node("a", item.source_id, "source");
+                const card = node("div", undefined, "item"),
+                    source = result.sources.find(s => s.id === item.source_id) || {id: item.source_id},
+                    sourceLink = node("a", sourceLabel(source), "source");
                 sourceLink.href = "#evidence-" + item.source_id;
                 card.append(
                     node("h4", item.question),
@@ -861,11 +885,11 @@ $("suggest").addEventListener(
             }
             const evidence = node("details");
             evidence.open = true;
-            evidence.append(node("summary", "Retrieved sources"));
+            evidence.append(node("summary", "Context used"));
             for (const s of result.sources) {
                 const entry = node("div", undefined, "history-note");
                 entry.id = "evidence-" + s.id;
-                entry.append(node("strong", s.id), node("div", s.text));
+                entry.append(node("strong", `${sourceLabel(s)} · ${cited.has(s.id) ? "used by a question" : "not cited"}`), node("div", s.text));
                 evidence.append(entry);
             }
             container.append(evidence);

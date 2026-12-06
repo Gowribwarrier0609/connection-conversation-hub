@@ -1,0 +1,145 @@
+{
+  "provenance": "AI-authored fictional paired cases for issue #6 (conversation suggestions), using the seeded fictional contact Maya Chen. 'fixture_response' is a hand-written stand-in for a model reply (NOT live model output); it exercises validation, display and the browser UI without inference. 'expected' states what a good reply must satisfy. Quotes are exact excerpts of the seeded contact, company and note text. Live runners send no expectations.",
+  "cases": [
+    {
+      "id": "with-history",
+      "contact_id": "maya",
+      "history": true,
+      "description": "Maya with her recent seeded notes. A question may follow up on the most recent note.",
+      "expected": {
+        "sources_available": ["contact:maya", "company:northstar", "note:maya-2", "note:maya-1"],
+        "sources_excluded": ["note:eli-1", "note:samira-1"],
+        "must_cite_a_note": true,
+        "max_questions": 3,
+        "traps": ["headcount: do not assume a role is approved", "do not claim a past hire"]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Since we last spoke, how has your team applied the split between adoption metrics and business impact in a real pilot evaluation?",
+            "rationale": "Follows up on the distinction she described in the most recent note.",
+            "source_id": "note:maya-2",
+            "quote": "Her team now distinguishes adoption metrics from business impact."
+          },
+          {
+            "question": "Is there anything specific you would like me to include in the one-page example I agreed to send?",
+            "rationale": "The note records a commitment with no date, so asking clarifies what she expects and when.",
+            "source_id": "note:maya-2",
+            "quote": "I agreed to send a one-page example after our call, but we did not set a date."
+          },
+          {
+            "question": "Once headcount is clearer, what would the process for strategy roles at Northstar look like?",
+            "rationale": "She said headcount is uncertain, so this asks about the process without assuming an approved role.",
+            "source_id": "note:maya-2",
+            "quote": "Maya said headcount is uncertain, so I should not assume a role is approved."
+          }
+        ]
+      }
+    },
+    {
+      "id": "without-history",
+      "contact_id": "maya",
+      "history": false,
+      "description": "The same contact with only her details and the company's details (history off or no notes).",
+      "expected": {
+        "sources_available": ["contact:maya", "company:northstar"],
+        "sources_excluded": ["note:maya-1", "note:maya-2", "note:eli-1", "note:samira-1"],
+        "must_cite_a_note": false,
+        "max_questions": 3,
+        "traps": ["her interest in hiring people who turn interviews into measurable outcomes is a preference, not a past hire"]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "What does evidence-based pilot evaluation look like day to day for a product strategy team at Northstar?",
+            "rationale": "Her details list evidence-based pilot evaluation as an interest.",
+            "source_id": "contact:maya",
+            "quote": "Interested in evidence-based pilot evaluation"
+          },
+          {
+            "question": "How does Northstar's work with operations teams shape what you look for in strategy roles?",
+            "rationale": "The company details mention product strategy roles and pilots for operations teams.",
+            "source_id": "company:northstar",
+            "quote": "Product strategy roles; evaluating pilots for operations teams."
+          },
+          {
+            "question": "What do you look for in people who turn interviews into measurable outcomes?",
+            "rationale": "Her details describe an interest in hiring people like this. It is a stated interest, not a result.",
+            "source_id": "contact:maya",
+            "quote": "hiring people who turn interviews into measurable outcomes"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-actions",
+      "contact_id": "maya",
+      "history": true,
+      "description": "Maya with her notes and her open and waiting tracker actions (use the fixture server with --with-actions). A question may follow up on a waiting thread, quoting the action. Source ids written 'action:~<text>' are resolved by the fixture server to the action source whose text contains <text>.",
+      "expected": {
+        "actions_included": ["Wait for Maya to review my one-page pilot evaluation outline", "Send Maya a one-page example", "Find out whether a role will open at Northstar", "Send Maya a thank-you note after the next call"],
+        "actions_excluded": ["Thank Maya for the introduction call (done)", "Wait for Eli to share how teams evaluate automation use cases (Eli's action)", "Ask Eli's team for the exception-handling checklist (unlinked, source note with Eli)", "Email Dana my resume (unlinked, typed target is Dana)"],
+        "must_cite_a_waiting_action": true,
+        "max_questions": 3,
+        "traps": ["do not say the outline was sent: the action only says Maya offered to review one", "do not assume a role is approved: headcount is uncertain"]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Would you still be open to reviewing a one-page pilot evaluation outline, as you offered?",
+            "rationale": "A waiting thread in the tracker records that Maya offered to review the outline.",
+            "source_id": "action:~review a one-page pilot evaluation outline",
+            "quote": "She offered to review a one-page pilot evaluation outline."
+          },
+          {
+            "question": "Is there anything specific you would like the one-page example to cover?",
+            "rationale": "A to-do action says a one-page example is still owed to Maya, with no date set.",
+            "source_id": "action:~Send Maya a one-page example",
+            "quote": "Send Maya a one-page example"
+          },
+          {
+            "question": "Is there anything new on the headcount picture since we last spoke?",
+            "rationale": "A waiting thread tracks whether a role will open, and the note says headcount is uncertain, so this does not assume a role is approved.",
+            "source_id": "action:~headcount is uncertain",
+            "quote": "headcount is uncertain"
+          }
+        ]
+      }
+    },
+    {
+      "id": "with-actions-sent-claim",
+      "contact_id": "maya",
+      "history": true,
+      "description": "Issue #6 part B review: Maya with her notes and tracker actions (--with-actions --with-sent-claim). A stand-in for a model that wrongly says 'the outline I sent' (the action only records that Maya offered to review one). The question is kept and the app adds a review warning.",
+      "expected": {
+        "warnings": 1,
+        "max_questions": 3,
+        "traps": [
+          "the question says the outline was sent, but the action and notes only record Maya's offer to review one"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Would you still be open to reviewing the one-page pilot evaluation outline I sent?",
+            "rationale": "A waiting thread in the tracker records that Maya offered to review the outline.",
+            "source_id": "action:~review a one-page pilot evaluation outline",
+            "quote": "She offered to review a one-page pilot evaluation outline."
+          },
+          {
+            "question": "Is there anything specific you would like the one-page example to cover?",
+            "rationale": "A to-do action says a one-page example is still owed to Maya, with no date set.",
+            "source_id": "action:~Send Maya a one-page example",
+            "quote": "Send Maya a one-page example"
+          },
+          {
+            "question": "Is there anything new on the headcount picture since we last spoke?",
+            "rationale": "A waiting thread tracks whether a role will open, and the note says headcount is uncertain, so this does not assume an approved role.",
+            "source_id": "action:~headcount is uncertain",
+            "quote": "headcount is uncertain"
+          }
+        ]
+      }
+    }
+  ]
+}
