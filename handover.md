@@ -17,7 +17,7 @@ Historical results and four unresolved semantic cases are in [Evaluation](docs/e
 
 - `python3 -m unittest discover -s tests -v`: isolated tests; no live inference.
 - `node --test tests/test_ui.cjs`: isolated UI contracts if Node is available, not browser validation.
-- `python3 tests/fixture_server.py`: runs the app on port 8767 with a temporary database and recorded stand-in replies for the held-out notes in `data/heldout_cases.json`. No key, network or quota; not a live model.
+- `python3 tests/fixture_server.py`: runs the app on port 8767 with a temporary database and recorded stand-in replies for the held-out notes in `data/heldout_cases.json` and for Maya's conversation suggestions in `data/suggestion_cases.json`. With `--with-actions` it also seeds fictional open, waiting and done tracker actions for Maya and Eli. No key, network or quota; not a live model.
 - `python3 http_acceptance.py`: seven real HTTP checks against an ephemeral loopback server and temporary database, without inference. Writes an ignored summary under `data/`.
 - `python3 evaluate_extraction.py --self-check`: offline check of the labeled extraction evaluation set (`data/extraction_eval_set.json`); `--responses` scores recorded runs and `--port` scores live runs against your own key-configured server (#17).
 - `python3 diagnose_connection.py`: optional external HTTPS reachability check, without a key or inference. Does not validate model access.

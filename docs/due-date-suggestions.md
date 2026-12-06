@@ -6,9 +6,16 @@ The reference date is the **conversation note's date**, not today. Examples use 
 
 | Phrase (leading "by", "on", "sometime", "about" ignored) | Suggestion | Example |
 |---|---|---|
-| tomorrow / day after tomorrow | +1 / +2 days | 3 Dec / 4 Dec |
+| today, tonight, end of day | the note date | 2 Dec |
+| tomorrow / (the) day after tomorrow | +1 / +2 days (a time of day such as "morning" or "at 3pm" is ignored) | 3 Dec / 4 Dec |
 | next week | +7 days | 9 Dec |
 | in N days / weeks (N = number, a, an, a couple of, one to twelve) | +N days or +7N days | in two weeks → 16 Dec |
+| N days / weeks / months from today, now, tomorrow or a weekday ("exactly one week from today", "a week from Friday") | that long after that day (a weekday means its next occurrence) | a week from today → 9 Dec; a week from Friday → 11 Dec |
+| within N days / weeks / months, in the next N weeks | a deadline: that long after the note date | within two weeks → 16 Dec |
+| later this week | the Friday on or after the note date | 4 Dec |
+| end of next week | the Friday of the following Mon–Sun week | 11 Dec |
+| early next week, start of next week | the Monday of the following Mon–Sun week | 7 Dec |
+| the week after next | +14 days | 16 Dec |
 | next month, in N months | +N months, clamped to the month's last day | 2 Jan 2027 |
 | this week, end of the week | the Friday on or after the note date (a weekend note gets the coming Friday) | 4 Dec |
 | end of the month | last day of the note's month | 31 Dec |
@@ -18,7 +25,7 @@ The reference date is the **conversation note's date**, not today. Examples use 
 | before Christmas (holidays, break) | 23 December (next year's if already past) | 23 Dec |
 | before New Year | 30 December (next year's if already past) | 30 Dec |
 
-**No suggestion:** sometime, at some point, soon, closes soon, in the new year, a bare month or season, ranges ("January or February", "Monday or Tuesday"), "a few weeks", "after the holidays", and event triggers ("when recruiting starts"). Only full-phrase matches get a rule, so anything not listed gets none.
+**No suggestion:** sometime, at some point, soon, closes soon, in the new year, a bare month or season, ranges ("January or February", "Monday or Tuesday"), "a few days" or "a few weeks" (too vague; "a couple of" is 2), "this weekend", "after the holidays", and event triggers ("when recruiting starts"). Only full-phrase matches get a rule, so anything not listed gets none.
 
 ## Review card behaviour
 - Under the due date field: *Suggested from "next month": 2026-12-02. <rule>. Not saved unless you use it.* with a **Use this date** button. It shows only while the due date is blank.
@@ -29,3 +36,6 @@ The reference date is the **conversation note's date**, not today. Examples use 
 - Accepted dates appear as ordinary due dates in the tracker.
 
 How a date was set (suggested, edited, cleared) is not recorded here; that belongs to the feedback capture in #18.
+
+## Coverage test (issue #54)
+`tests/test_timing_coverage.py` lists 44 phrases with their expected dates for three note weekdays (Monday, Thursday, Saturday), a list of vague phrases that must stay empty, and a check that every rule can be reached. Phrases that continue past the rule ("tomorrow, maybe next week") get nothing, because only full-phrase matches count.

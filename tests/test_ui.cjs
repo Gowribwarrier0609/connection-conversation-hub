@@ -25,7 +25,9 @@ module.exports = async function runUIContracts() {
   let suggestionResolve, failStatus=false, confirmResult=true, failExtraction=false, failSave=false;
   const captureRequests=[];
   const timers=[];let suggestDateReply=async()=>({suggestion:null});
+  const peopleCalls=[];let peopleReply=async()=>({});
   const fetch=async(url,options)=>{
+    if(url.startsWith('/api/contact/')||url.startsWith('/api/company/')){const body=JSON.parse(options.body);peopleCalls.push({url,body});const out=await peopleReply(url,body);return out.__error?{ok:false,json:async()=>({error:out.__error})}:{ok:true,json:async()=>out};}
     if(url==='/api/suggest-date')return {ok:true,json:async()=>await suggestDateReply(JSON.parse(options.body))};
     if(url.startsWith('/api/state'))return {ok:true,json:async()=>structuredClone(fixture)};
     if(url==='/api/suggest')return await new Promise(resolve=>suggestionResolve=resolve);
@@ -77,6 +79,24 @@ module.exports = async function runUIContracts() {
   get('contact').value='maya';await get('contact').fire('change');
   suggestionResolve({ok:true,json:async()=>({items:[{question:'Old Samira question?',rationale:'Old context',source_id:'contact:samira',quote:'Samira context'}],sources:[],model:'fixture',seconds:0,attempts:1})});
   await pending;assert.match(get('status').textContent,/Previous results were not displayed/);passed.push('stale async results suppressed');
+  const runSuggest=async(sources,items,warnings)=>{const click=get('suggest').fire('click');await new Promise(resolve=>setImmediate(resolve));suggestionResolve({ok:true,json:async()=>({items,warnings,sources,model:'fixture',seconds:0,attempts:1})});await click;return textOf(get('suggestions'));};
+  const detailSources=[{id:'contact:maya',text:'Maya; Lead; Maya context'},{id:'company:n',text:'Northstar; context'}];
+  const oneQuestion=[{question:'What does evidence-based pilot evaluation look like for your team?',rationale:'Her details list it as an interest.',source_id:'contact:maya',quote:'Maya context'}];
+  get('contact').value='maya';await get('contact').fire('change');
+  let shown=await runSuggest(detailSources,oneQuestion,['Check this question: it mentions a past hire.']);
+  assert.match(shown,/No conversation history is recorded for this contact\. Using contact and company details only\./);assert.match(shown,/Contact details/);assert.match(shown,/Company details/);assert.match(shown,/Contact details · used by a question/);assert.match(shown,/Company details · not cited/);assert.match(shown,/Check this question/);passed.push('suggestions label their context and say when there is no history');
+  get('use-history').checked=false;shown=await runSuggest(detailSources,oneQuestion,[]);assert.match(shown,/History is off\. Using contact and company details only\./);get('use-history').checked=true;passed.push('suggestions say when history is off');
+  shown=await runSuggest([...detailSources,{id:'note:maya-2',date:'2026-11-26',text:'Maya said headcount is uncertain.'}],[{question:'Once headcount is clearer, what would the process look like?',rationale:'Follows the note.',source_id:'note:maya-2',quote:'headcount is uncertain'}],[]);assert.doesNotMatch(shown,/No conversation history|History is off/);assert.match(shown,/Conversation note · 2026-11-26 · used by a question/);passed.push('suggestions with notes show the note as cited context');
+  const actionSources=[...detailSources,{id:'action:7',status:'waiting',date:'2026-11-11',text:'Waiting for response: Wait for Maya to review my outline.'},{id:'action:8',status:'open',text:'To do: Send Maya an example.'}];
+  const actionQuestion=[{question:'Would you still be open to reviewing the outline, as you offered?',rationale:'A waiting thread records the offer.',source_id:'action:7',quote:'Wait for Maya to review my outline.'}];
+  shown=await runSuggest(actionSources,actionQuestion,[]);
+  for(const expected of ['No conversation notes are recorded for this contact. Using contact and company details and your tracker actions.','Including 2 open or waiting actions from your tracker.','Waiting for response · tracker action · from note 2026-11-11 · used by a question','To do · tracker action · not cited'])assert.ok(shown.includes(expected),expected);
+  assert.ok(!shown.includes('Using contact and company details only.'));passed.push('suggestions label tracker actions by status and say how many were used');
+  shown=await runSuggest([...detailSources,actionSources[2]],oneQuestion,[]);assert.ok(shown.includes('Including 1 open or waiting action from your tracker.'));passed.push('a single action is counted in the singular');
+  const sentWarning='Check this question: it says something was sent, shared or received that its source does not state. Would you still be open to reviewing the one-page pilot evaluation outline I sent?';
+  shown=await runSuggest(actionSources,[{...actionQuestion[0],question:'Would you still be open to reviewing the one-page pilot evaluation outline I sent?'}],[sentWarning]);
+  assert.ok(shown.includes(sentWarning));assert.ok(shown.includes('outline I sent?'),'the flagged question is still shown');passed.push('a sent, shared or received claim is shown as a review warning and the question is kept');
+  assert.ok(fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8').includes('Include prior conversation history and open actions'));passed.push('the history checkbox mentions open actions');
   fixture.notes=[{id:'saved-note',contact_id:'maya',date:'2026-11-01',text:'Saved synthetic conversation.'}];
   const savedDraft={id:'review-maya',contact_id:'maya',input:{date:'2026-11-01',text:'Saved synthetic conversation.'},result:{items:[],model:'fixture'},review:[
     {index:null,text:'Edited proposal',selected:true,company_id:'c',target_contact_id:'samira',target_name:'Samira',status:'open',time_window:'next month',uncertainty:'Only if confirmed'},
@@ -308,6 +328,87 @@ module.exports = async function runUIContracts() {
   await editTiming('sometime');
   assert.equal(dueDate(),'2026-12-23');assert.equal(dueField().value,'2026-12-23');assert.equal(suggestionBox().hidden,true);
   passed.push('a date the user already accepted is kept when the timing text is edited');
+  }
+  // Issue #38: add and edit contacts and companies.
+  {
+    const reset=()=>{vm.runInContext('draft=null;noteDirty=false;reviewDirty=false',context);get('note-text').value='';};
+    const all=(el,test,out=[])=>{if(test(el))out.push(el);for(const child of el.children||[])all(child,test,out);return out;};
+    const labelInput=(box,label)=>all(box,el=>el.tagName==='label'&&el.textContent===label)[0].children[0];
+    const button=(box,text)=>all(box,el=>el.tagName==='button'&&el.textContent.startsWith(text))[0];
+    const newContact=body=>({id:'user-'+body.name,company_id:body.company_id,name:body.name,role:body.role,context:body.context});
+    reset();
+    await vm.runInContext('refresh()',context);
+    await get('add-contact').fire('click');
+    assert.equal(get('contact-form').hidden,false);
+    assert.match(textOf(get('contact-form')),/send a contact's details and notes to the AI provider/);
+    passed.push('add-contact form opens only on request and shows the privacy notice');
+    peopleReply=async(url,body)=>{const c=newContact(body);fixture.contacts.push(c);return {created:true,contact:c};};
+    labelInput(get('contact-form'),'Name').value='Jordan Lee';labelInput(get('contact-form'),'Company').value='c';
+    await button(get('contact-form'),'Save').fire('click');
+    assert.deepEqual(peopleCalls.at(-1),{url:'/api/contact/create',body:{name:'Jordan Lee',company_id:'c',role:'',context:'',confirm_new:false}});
+    assert.equal(get('contact-form').hidden,true);assert.equal(get('contact').value,'user-Jordan Lee');
+    passed.push('a new contact is created on Save and selected when nothing is unsaved');
+    get('contact').value='maya';await get('contact').fire('change');
+    get('note-text').value='Half-typed note about Maya';await get('note-text').fire('input');
+    await get('add-contact').fire('click');labelInput(get('contact-form'),'Name').value='Sam Ito';
+    await button(get('contact-form'),'Save').fire('click');
+    assert.equal(get('contact').value,'maya');assert.match(get('status').textContent,/picker stays on Maya/);
+    assert.equal(get('note-text').value,'Half-typed note about Maya');
+    passed.push('adding a contact does not switch the picker away from an unsaved note');
+    reset();
+    const before=fixture.contacts.length;
+    peopleReply=async(url,body)=>body.confirm_new?{created:true,contact:newContact(body)}
+      :{created:false,needs_decision:'duplicate_name',kind:'contact',existing:[{id:'maya',name:'Maya',role:'Lead',company_id:'n',company_name:'Northstar'}]};
+    await get('add-contact').fire('click');labelInput(get('contact-form'),'Name').value='maya';
+    await button(get('contact-form'),'Save').fire('click');
+    assert.match(textOf(get('contact-form')),/named "Maya" already exists.*same person/);
+    assert.equal(fixture.contacts.length,before);assert.ok(button(get('contact-form'),'Yes, use Maya'));
+    await button(get('contact-form'),'No, add a different person').fire('click');
+    assert.match(textOf(get('contact-form')),/Add a detail to the name so they can be told apart/);
+    labelInput(get('contact-form'),'Name').value='Maya (Cedar Impact)';
+    await button(get('contact-form'),'Save').fire('click');
+    assert.equal(peopleCalls.at(-1).body.confirm_new,true);assert.equal(peopleCalls.at(-1).body.name,'Maya (Cedar Impact)');
+    passed.push('an exact duplicate name asks whether it is the same person, then asks for a qualifier');
+    reset();
+    await get('add-contact').fire('click');labelInput(get('contact-form'),'Name').value='maya';
+    peopleReply=async()=>({created:false,needs_decision:'duplicate_name',kind:'contact',existing:[{id:'maya',name:'Maya',role:'Lead',company_id:'n',company_name:'Northstar'}]});
+    await button(get('contact-form'),'Save').fire('click');
+    const created=fixture.contacts.length;
+    await button(get('contact-form'),'Yes, use Maya').fire('click');
+    assert.equal(get('contact').value,'maya');assert.equal(get('contact-form').hidden,true);assert.equal(fixture.contacts.length,created);
+    passed.push('choosing the existing contact creates nothing and selects it');
+    peopleReply=async()=>({__error:'Choose an existing company for the contact.'});
+    await get('add-contact').fire('click');
+    await button(get('contact-form'),'Save').fire('click');
+    assert.match(all(get('contact-form'),el=>el.className==='small error')[0].textContent,/Choose an existing company/);
+    assert.equal(get('contact-form').hidden,false);
+    passed.push('a server error is shown inside the form and nothing closes');
+    await button(get('contact-form'),'Cancel').fire('click');assert.equal(get('contact-form').hidden,true);
+    peopleReply=async(url,body)=>({updated:true,contact:{...fixture.contacts[0],name:body.name}});
+    get('contact').value='maya';await get('contact').fire('change');
+    await get('edit-contact').fire('click');
+    assert.match(textOf(get('contact-form')),/Changing a contact's company is not available yet/);
+    labelInput(get('contact-form'),'Name').value='Maya Chen';
+    await button(get('contact-form'),'Save').fire('click');
+    assert.equal(peopleCalls.at(-1).url,'/api/contact/update');assert.equal(peopleCalls.at(-1).body.contact_id,'maya');assert.equal(peopleCalls.at(-1).body.name,'Maya Chen');
+    passed.push('editing a contact sends only its own fields and says the company cannot change yet');
+    const firstCompany=fixture.companies[0];
+    peopleReply=async(url,body)=>({updated:true,company:{...firstCompany,priority:body.priority}});
+    await all(get('companies'),el=>el.tagName==='button'&&el.textContent==='Edit')[0].fire('click');
+    labelInput(get('company-form'),'Your priority').value='1';
+    await button(get('company-form'),'Save').fire('click');
+    assert.equal(peopleCalls.at(-1).url,'/api/company/update');assert.equal(peopleCalls.at(-1).body.priority,1);assert.equal(peopleCalls.at(-1).body.company_id,firstCompany.id);
+    passed.push('editing a company sends its priority as a number and its id');
+    peopleReply=async(url,body)=>body.confirm_new?{created:true,company:{id:'user-co',name:body.name,priority:body.priority,deadline:null,context:'',reasons:[]}}
+      :{created:false,needs_decision:'duplicate_name',kind:'company',existing:[{id:firstCompany.id,name:firstCompany.name}]};
+    await get('add-company').fire('click');labelInput(get('company-form'),'Company name').value=firstCompany.name.toLowerCase();
+    await button(get('company-form'),'Save').fire('click');
+    assert.match(textOf(get('company-form')),/company named .* already exists. Is this the same company/);
+    assert.equal(peopleCalls.at(-1).body.priority,2);
+    passed.push('adding a company with an exact existing name asks first');
+    const html=fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8');
+    for(const id of ['add-contact','edit-contact','add-company','contact-form','company-form'])assert.match(html,new RegExp('id="'+id+'"'));
+    passed.push('real HTML has the add and edit controls');
   }
   return {passed:passed.length,checks:passed,scope:'Isolated mocked DOM contracts, not browser rendering or live inference.'};
 };

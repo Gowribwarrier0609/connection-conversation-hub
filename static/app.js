@@ -99,6 +99,8 @@ function updateCaptureFlow() {
     $("manual-review").disabled = captureBusy || reviewing;
     $("load-example").disabled = captureBusy || reviewing;
     $("contact").disabled = captureBusy;
+    $("add-contact").disabled = captureBusy;
+    $("edit-contact").disabled = captureBusy;
     for (const id of ["note-text", "note-date"])
         $(id).disabled = captureBusy || reviewing;
     $("capture-guidance").textContent = reviewing
@@ -396,7 +398,9 @@ async function refresh() {
                 });
             }
         );
-        name.append(link);
+        const edit = node("button", "Edit", "secondary");
+        edit.addEventListener("click", () => openCompanyForm(c));
+        name.append(link, edit);
         tr.append(name, node("td", `Priority ${c.priority}`), node("td", c.deadline || "No date set"));
         const flags = node("td");
         for (const r of c.reasons)
@@ -821,6 +825,15 @@ $("save-note").addEventListener(
     })
 );
 
+// Readable name for a retrieved source (contact:<id>, company:<id>, note:<id>, action:<id>).
+const SOURCE_KINDS = {contact: "Contact details", company: "Company details", note: "Conversation note"};
+const ACTION_STATUS_LABELS = {waiting: "Waiting for response", open: "To do"};
+function sourceLabel(source) {
+    if (source.id.startsWith("action:"))
+        return `${ACTION_STATUS_LABELS[source.status] || "Action"} · tracker action` + (source.date ? ` · from note ${source.date}` : "");
+    return (SOURCE_KINDS[source.id.split(":")[0]] || source.id) + (source.date ? ` · ${source.date}` : "");
+}
+
 // Conversation topics: ignore responses made stale by a context change.
 $("suggest").addEventListener(
     "click",
@@ -838,14 +851,29 @@ $("suggest").addEventListener(
                 status("Contact/context changed while generating. Previous results were not displayed.");
                 return;
             }
-            const container = $("suggestions");
+            const container = $("suggestions"),
+                cited = new Set(result.items.map(item => item.source_id)),
+                hasNotes = result.sources.some(s => s.id.startsWith("note:")),
+                actionCount = result.sources.filter(s => s.id.startsWith("action:")).length;
             container.replaceChildren(node(
                 "p",
                 `${result.model} · ${result.seconds}s · ${history ? "With history" : "Without history"} · ${result.attempts || 1} attempt(s)`,
                 "small muted"
             ));
+            if (!hasNotes)
+                container.append(node("p", history
+                    ? (actionCount
+                        ? "No conversation notes are recorded for this contact. Using contact and company details and your tracker actions."
+                        : "No conversation history is recorded for this contact. Using contact and company details only.")
+                    : "History is off. Using contact and company details only.", "notice"));
+            if (actionCount)
+                container.append(node("p", `Including ${actionCount} open or waiting action${actionCount === 1 ? "" : "s"} from your tracker.`, "small muted"));
+            for (const w of result.warnings || [])
+                container.append(node("p", w, "uncertainty"));
             for (const item of result.items) {
-                const card = node("div", undefined, "item"), sourceLink = node("a", item.source_id, "source");
+                const card = node("div", undefined, "item"),
+                    source = result.sources.find(s => s.id === item.source_id) || {id: item.source_id},
+                    sourceLink = node("a", sourceLabel(source), "source");
                 sourceLink.href = "#evidence-" + item.source_id;
                 card.append(
                     node("h4", item.question),
@@ -857,11 +885,11 @@ $("suggest").addEventListener(
             }
             const evidence = node("details");
             evidence.open = true;
-            evidence.append(node("summary", "Retrieved sources"));
+            evidence.append(node("summary", "Context used"));
             for (const s of result.sources) {
                 const entry = node("div", undefined, "history-note");
                 entry.id = "evidence-" + s.id;
-                entry.append(node("strong", s.id), node("div", s.text));
+                entry.append(node("strong", `${sourceLabel(s)} · ${cited.has(s.id) ? "used by a question" : "not cited"}`), node("div", s.text));
                 evidence.append(entry);
             }
             container.append(evidence);
@@ -939,6 +967,248 @@ window.addEventListener(
         }
     }
 );
+
+// People: add and edit contacts and companies (issue #38). Nothing is created or changed until the user clicks Save.
+const PRIVACY_NOTE = "AI features send a contact's details and notes to the AI provider when you use them. Use fictional data unless you are comfortable with that.";
+const PRIORITY_CHOICES = [{id: "1", name: "1 (highest)"}, {id: "2", name: "2"}, {id: "3", name: "3"}];
+
+function openPeopleForm(box, title, specs, values, submit, intro) {
+    box.replaceChildren();
+    box.hidden = false;
+    const form = node("div", undefined, "card people-form"),
+        fields = {},
+        decision = node("div"),
+        message = node("p", undefined, "small"),
+        close = () => {
+            box.replaceChildren();
+            box.hidden = true;
+        };
+    form.append(node("h4", title));
+    if (intro)
+        form.append(node("p", intro, "small muted"));
+    for (const spec of specs) {
+        const wrap = node("label", spec.label);
+        let input;
+        if (spec.type === "textarea") {
+            input = document.createElement("textarea");
+            input.rows = 2;
+        }
+        else if (spec.type === "select") {
+            input = node("select");
+            options(input, spec.options);
+        }
+        else {
+            input = document.createElement("input");
+            input.type = spec.type || "text";
+        }
+        input.value = values[spec.key] ?? "";
+        fields[spec.key] = input;
+        wrap.append(input);
+        form.append(wrap);
+    }
+    form.append(node("p", PRIVACY_NOTE, "small muted"), decision, message);
+    const save = node("button", "Save"),
+        cancel = node("button", "Cancel", "secondary"),
+        row = node("div", undefined, "button-row"),
+        ui = {
+            fields,
+            close,
+            decision,
+            say: (text, error = false) => {
+                message.textContent = text;
+                message.className = error ? "small error" : "small";
+            }
+        };
+    cancel.addEventListener("click", close);
+    save.addEventListener(
+        "click",
+        async () => {
+            save.disabled = true;
+            decision.replaceChildren();
+            ui.say("Saving…");
+            try {
+                await submit(Object.fromEntries(Object.entries(fields).map(([k, el]) => [k, el.value])), ui);
+            }
+            catch (e) {
+                ui.say(e.message, true);
+            }
+            finally {
+                save.disabled = false;
+            }
+        }
+    );
+    row.append(save, cancel);
+    form.append(row);
+    box.append(form);
+}
+
+// Switch the picker to a contact only when no note or review would be left attached to the wrong person.
+function selectContactIfSafe(id, name) {
+    if (noteDirty || draft || $("note-text").value.trim()) {
+        status(`${name} is ready, but the picker stays on ${currentContact().name} because you have an unsaved note or review. Select ${name} when you are ready.`);
+        return false;
+    }
+    $("contact").value = id;
+    context();
+    status(`Now showing ${name}.`);
+    return true;
+}
+
+async function afterPeopleChange() {
+    await refresh();
+    if (draft)
+        renderReview();
+}
+
+function duplicatePanel(ui, result, onSame, onDifferent) {
+    const label = result.kind === "company" ? "company" : "person";
+    ui.decision.replaceChildren(node(
+        "p",
+        `A ${result.kind} named "${result.existing[0].name}" already exists. Is this the same ${label}?`,
+        "uncertainty"
+    ));
+    for (const found of result.existing.slice(0, 3)) {
+        const where = [found.company_name, found.role].filter(Boolean).join(" · "),
+            same = node("button", `Yes, use ${found.name}${where ? " (" + where + ")" : ""}`, "secondary");
+        same.addEventListener("click", () => onSame(found));
+        ui.decision.append(same);
+    }
+    const different = node("button", `No, add a different ${label}`, "secondary");
+    different.addEventListener("click", () => {
+        ui.decision.replaceChildren(node(
+            "p",
+            `Add a detail to the name so they can be told apart, for example "${result.existing[0].name} (${result.kind === "company" ? "West office" : "Cedar Impact"})", then Save.`,
+            "small"
+        ));
+        onDifferent();
+    });
+    ui.decision.append(different);
+}
+
+function openNewContactForm() {
+    let confirmNew = false;
+    openPeopleForm(
+        $("contact-form"),
+        "Add a contact",
+        [
+            {key: "name", label: "Name"},
+            {key: "company_id", label: "Company", type: "select", options: state.companies},
+            {key: "role", label: "Role (optional)"},
+            {key: "context", label: "Context (optional)", type: "textarea"}
+        ],
+        {company_id: currentContact()?.company_id},
+        async (body, ui) => {
+            const result = await api("/api/contact/create", {...body, confirm_new: confirmNew});
+            if (result.needs_decision) {
+                ui.say("");
+                duplicatePanel(
+                    ui,
+                    result,
+                    found => {
+                        ui.close();
+                        selectContactIfSafe(found.id, found.name);
+                    },
+                    () => {
+                        confirmNew = true;
+                    }
+                );
+                return;
+            }
+            const added = result.contact;
+            ui.close();
+            await afterPeopleChange();
+            if (!selectContactIfSafe(added.id, added.name))
+                status(`Contact added: ${added.name}. The picker stays on ${currentContact().name} because you have an unsaved note or review. Select ${added.name} when you are ready.`);
+            else
+                status(`Contact added: ${added.name}.`);
+        }
+    );
+}
+
+function openEditContactForm() {
+    const c = currentContact();
+    if (!c)
+        return;
+    const company = state.companies.find(x => x.id === c.company_id);
+    openPeopleForm(
+        $("contact-form"),
+        `Edit ${c.name}`,
+        [
+            {key: "name", label: "Name"},
+            {key: "role", label: "Role (optional)"},
+            {key: "context", label: "Context (optional)", type: "textarea"}
+        ],
+        c,
+        async (body, ui) => {
+            const result = await api("/api/contact/update", {...body, contact_id: c.id});
+            ui.close();
+            await afterPeopleChange();
+            status(`Saved changes to ${result.contact.name}. Saved notes and actions are unchanged.`);
+        },
+        `Company: ${company.name}. Changing a contact's company is not available yet.`
+    );
+}
+
+function openNewCompanyForm() {
+    let confirmNew = false;
+    openPeopleForm(
+        $("company-form"),
+        "Add a company",
+        [
+            {key: "name", label: "Company name"},
+            {key: "priority", label: "Your priority", type: "select", options: PRIORITY_CHOICES},
+            {key: "deadline", label: "Application deadline (optional)", type: "date"},
+            {key: "context", label: "Context (optional)", type: "textarea"}
+        ],
+        {priority: "2"},
+        async (body, ui) => {
+            const result = await api("/api/company/create", {...body, priority: Number(body.priority), confirm_new: confirmNew});
+            if (result.needs_decision) {
+                ui.say("");
+                duplicatePanel(
+                    ui,
+                    result,
+                    found => {
+                        ui.close();
+                        status(`Using the existing company ${found.name}. Nothing was added.`);
+                    },
+                    () => {
+                        confirmNew = true;
+                    }
+                );
+                return;
+            }
+            ui.close();
+            await afterPeopleChange();
+            status(`Company added: ${result.company.name}.`);
+        }
+    );
+}
+
+function openCompanyForm(company) {
+    openPeopleForm(
+        $("company-form"),
+        `Edit ${company.name}`,
+        [
+            {key: "name", label: "Company name"},
+            {key: "priority", label: "Your priority", type: "select", options: PRIORITY_CHOICES},
+            {key: "deadline", label: "Application deadline (optional; clear it to remove)", type: "date"},
+            {key: "context", label: "Context (optional)", type: "textarea"}
+        ],
+        {...company, priority: String(company.priority), deadline: company.deadline || ""},
+        async (body, ui) => {
+            const result = await api("/api/company/update", {...body, priority: Number(body.priority), company_id: company.id});
+            ui.close();
+            await afterPeopleChange();
+            status(`Saved changes to ${result.company.name}. Reminders now use the new values.`);
+        }
+    );
+    $("company-form").scrollIntoView?.({behavior: "smooth"});
+}
+
+$("add-contact").addEventListener("click", openNewContactForm);
+$("edit-contact").addEventListener("click", openEditContactForm);
+$("add-company").addEventListener("click", openNewCompanyForm);
 
 // Initial load.
 refresh().catch(e => status(e.message, true));
