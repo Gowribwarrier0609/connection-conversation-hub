@@ -1119,9 +1119,34 @@ The three blocks live in `extraction_prompts.py`. Each is appended after the exi
 
 **Alternating two servers (added 2026-12-06).** `evaluate_extraction.py --ports 8781,8782 --labels 20b,120b --split development --runs 3 --pause 3` runs both servers in one process, one request at a time. Each note is sent to both servers for each run, and which server goes first swaps every time, so neither always runs first. Each server gets its own results file (`extraction_eval_results_<time>_<label>.json`, with its label, model, prompt version and port), and `compare_runs.py` reads the files as before. A server that is not ready stops the run before any request; an error from one server is recorded for it only. Tested offline with stand-in servers (`tests/test_eval_two_ports.py`, 14 tests); not used live yet.
 
-### Live results: Not run
+### Live results, first round (2026-12-06): development and guard notes, control against v1
 
-To be run by the project lead with her own key, on a disposable seed-only database, after this preparation is reviewed: the control and v1 the same day (development and guard notes first, then the test notes once), up to two more versions, then the 20b and 120b comparison on the best prompt (about 240 calls). Results will be added here in separate tables, as observations from 3 runs per note, one model route mix and synthetic data, not rates.
+Run by Claude Code on the project lead's two local servers and key (Claude only called localhost), both servers `openai/gpt-oss-20b`, alternating request by request in one process (`--ports 8781,8782 --labels control,v1 --runs 3 --pause 3`). Observations from 3 runs per note on synthetic notes, one model and a changing provider mix; not rates. The test split has **not** been run yet at the time of this section. Files (ignored by git): `data/19-dev-control.json`, `19-dev-v1.json`, `19-guard-control.json`, `19-guard-v1.json`.
+
+| | control (`current`) | v1 |
+| --- | --- | --- |
+| Development perfect runs (18 notes x 3) | 46/54 (85.2%) | 45/54 (83.3%) |
+| Guard perfect runs (8 notes x 3) | 18/24 (75.0%) | 18/24 (75.0%) |
+| Errors (all 156 requests) | 0 | 0 |
+| Invented or wrong dates, must-not hits, listed completed items, truncation | 0 | 0 |
+| Explicit-decline exception (items / runs) | 0 / 0 | 0 / 0 |
+| Development error types | `target_wrong` 4, `condition_not_in_uncertainty_note` 1 | `target_wrong` 2, `timing_lost` 1, `timing_unexpected` 1, 2 reworded |
+| Guard error types | `uncertainty_missing` 3, `timing_lost` 4, `target_wrong` 2 | `uncertainty_missing` 1, `timing_lost` 3, `timing_in_text_only` 1, `target_wrong` 3 |
+| Median latency, development / guard | 3.98 s / 2.94 s | 4.23 s / 2.58 s |
+| Cost per request, development | $0.00007 | $0.00008 |
+
+**Decision: v1 is not kept**, as the pre-registered rule says. Criterion 1 fails: development perfect runs are lower (45 against 46) even though v1's targeted types are lower (1 against 0 on development, 3 against 1 on guard). Criteria 2 to 4 pass; the largest note-level drop was `multiple-statuses` (3 of 3 to 1 of 3, not 0). A one-run difference with 3 runs per note is within noise; the rule was not bent.
+
+**Decision rule for what happens next (Gowri, recorded 2026-12-06 before the control's test result was seen).** The test notes are run once on the control only (port 8781, `current`, 3 runs per note; not on v1, which is not kept).
+- If the control meets **all** targets (development at least 85%, test at least 70%, and the safeguards at zero, with the explicit-decline exception reported), **prompt iterations stop** and the work moves to the 20b against 120b comparison on the current prompt.
+- Otherwise **one more version** is tried: **v2-timing = the current prompt plus the timing block only** (a new name, not the existing `v2`, which also contains v1's block). It is run on the development and guard notes against the control, alternating, and kept only under the same rule as above. It uses one of the three versions allowed after the control (v1 used the first).
+
+**Control, test split (run once, 2026-12-06, after the rule above was recorded).** Port 8781, `current`, 3 runs per note, `data/19-test-control.json`: **22 of 42 perfect runs (52.4%) against the 70% target: not met.** One **must-not hit** (note `n07-declined-and-done`, one run: an extra item was listed), so "zero must-not hits" is not met either. No invented or wrong dates, no listed completed items (the explicit-decline exception did not occur) and no truncation errors; 0 errors in 42 requests. Median latency 6.5 s, cost $0.00009 per request, providers AkashML 19, Darkbloom 22, DeepInfra 1. Corrections by type: `uncertainty_missing` 6 (`unconfirmed-target` and `n08-identity-clash`, three runs each), `condition_lost` 3 (`n09-range-and-trigger`), `condition_not_in_uncertainty_note` 2 (`n05-scheduling-handshake`), `timing_lost` 6 and `timing_in_text_only` 1 (`n01-messy-bullets`, `n02-samira-end-of-month`, `n06-company-level`), `target_wrong` 4 (`n01-messy-bullets`, `n08-identity-clash`), `category` 1, `must_not` 1. By the rule above, the control does not meet all targets, so **one more version is tried**.
+
+**Recorded 2026-12-06, after the control's test result and before any v2-timing run.**
+- **v2-timing is added** (`EXTRACTION_PROMPT_VERSION=v2-timing`): the current prompt plus the timing block (`RULES_B`) only. `v1`, `v2` and `v3` are unchanged. Tests in `tests/test_prompt_versions.py` check that it is the current prompt plus exactly that block, that v1's block is not in it, that every safeguard sentence is present, and that the control's pinned hash is unchanged.
+- **Test look.** v2-timing gets a look at the test notes **only if it is kept** on the development and guard notes (one look per version). The control's test look is already used.
+- **Next after v2-timing, whatever its result.** The **20b against 120b comparison** runs next on the **best kept prompt** (the control if v2-timing is not kept), on the **full set including the test and guard notes**, with both models **alternating request by request in one process**, judged by the model rule above (`compare_runs.py --decide`). Note that the test notes would then be looked at again for the model comparison; that look is a different question (which model), not a further look at a prompt.
 
 Drafted with assistance from Claude (Anthropic), under the direction of the project author.
 

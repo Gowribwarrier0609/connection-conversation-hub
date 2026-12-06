@@ -2,7 +2,8 @@
 
 The server reads EXTRACTION_PROMPT_VERSION (default "current"). "current" adds nothing, so the extraction prompt is exactly the one
 in app.py; the other versions append rule blocks after it. Each version adds ONE block to the one before it, so a live comparison
-changes one thing at a time (see "Issue #19" in docs/evaluation.md). A version only changes the instruction text: the schema, the
+changes one thing at a time (see "Issue #19" in docs/evaluation.md). The exception is "v2-timing", added after v1 was not kept: it
+is the current prompt plus the timing block (RULES_B) only, so it is compared with the control on one change. A version only changes the instruction text: the schema, the
 validator and every safeguard are untouched.
 
 The worked examples inside the quotes are invented for this file. They must not come from any evaluation, guard, long-note or
@@ -34,7 +35,8 @@ RULES_C = (
     "asked, or when another person has already promised something. "
 )
 
-PROMPT_VERSIONS = {"current": "", "v1": RULES_A, "v2": RULES_A + RULES_B, "v3": RULES_A + RULES_B + RULES_C}
+PROMPT_VERSIONS = {"current": "", "v1": RULES_A, "v2": RULES_A + RULES_B, "v3": RULES_A + RULES_B + RULES_C,
+                   "v2-timing": RULES_B}  # the timing block alone, on top of the current prompt (not v1's block)
 DEFAULT_VERSION = "current"
 
 

@@ -76,9 +76,9 @@ class VersionSettingTests(unittest.TestCase):
             self.assertEqual(prompts.prompt_version(value), "current")
 
     def test_known_versions_are_accepted_and_an_unknown_one_is_an_error(self):
-        for name in ("v1", "v2", "v3"):
+        for name in ("v1", "v2", "v3", "v2-timing"):
             self.assertEqual(prompts.prompt_version(name), name)
-        for bad in ("v4", "V1", "control", "current2", "v1,v2"):
+        for bad in ("v4", "V1", "control", "current2", "v1,v2", "v2_timing", "V2-timing"):
             with self.subTest(value=bad), self.assertRaises(ValueError) as raised:
                 prompts.prompt_version(bad)
             self.assertIn("EXTRACTION_PROMPT_VERSION", str(raised.exception))
@@ -119,7 +119,24 @@ class VersionPromptTests(unittest.TestCase):
         for version, previous, block in order:
             with self.subTest(version=version):
                 self.assertEqual(prompts.PROMPT_VERSIONS[version], prompts.PROMPT_VERSIONS[previous] + block)
-        self.assertEqual(len({prompts.PROMPT_VERSIONS[v] for v in prompts.PROMPT_VERSIONS}), 4)
+        self.assertEqual(len({prompts.PROMPT_VERSIONS[v] for v in prompts.PROMPT_VERSIONS}), 5)
+
+    def test_v2_timing_is_the_current_prompt_plus_the_timing_block_only(self):
+        self.assertEqual(prompts.PROMPT_VERSIONS["v2-timing"], prompts.RULES_B)
+        self.assertEqual(request_prompt("v2-timing").replace(prompts.RULES_B, "", 1), request_prompt("current"))
+        self.assertEqual(request_prompt("v2-timing").count(prompts.RULES_B), 1)
+        self.assertNotIn(prompts.RULES_A, request_prompt("v2-timing"), "v1's block is not in v2-timing")
+        self.assertNotIn(prompts.RULES_C, request_prompt("v2-timing"))
+
+    def test_v1_and_v2_and_v3_are_unchanged_by_adding_v2_timing(self):
+        self.assertEqual(prompts.PROMPT_VERSIONS["v1"], prompts.RULES_A)
+        self.assertEqual(prompts.PROMPT_VERSIONS["v2"], prompts.RULES_A + prompts.RULES_B)
+        self.assertEqual(prompts.PROMPT_VERSIONS["v3"], prompts.RULES_A + prompts.RULES_B + prompts.RULES_C)
+        self.assertNotEqual(prompts.PROMPT_VERSIONS["v2-timing"], prompts.PROMPT_VERSIONS["v2"])
+
+    def test_the_default_prompt_is_still_the_pinned_control(self):
+        self.assertEqual(hashlib.sha256(request_prompt("current").encode()).hexdigest(), CURRENT_PROMPT_SHA256)
+        self.assertEqual(prompts.DEFAULT_VERSION, "current")
 
     def test_the_added_rules_come_after_the_existing_rules_and_before_the_schema(self):
         prompt = request_prompt("v3")
@@ -135,17 +152,17 @@ class VersionPromptTests(unittest.TestCase):
             self.assertIn(app.TENTATIVE_RULE, prompt)
 
     def test_no_version_weakens_a_rule_it_only_adds_text(self):
-        for name in ("v1", "v2", "v3"):
+        for name in ("v1", "v2", "v3", "v2-timing"):
             self.assertNotRegex(prompts.PROMPT_VERSIONS[name].lower(), r"ignore|disregard|skip the|no longer|instead of the above")
 
     def test_the_suggestion_prompt_is_the_same_for_every_version(self):
         base = request_prompt("current", "suggest")
-        for name in ("v1", "v2", "v3"):
+        for name in ("v1", "v2", "v3", "v2-timing"):
             self.assertEqual(request_prompt(name, "suggest"), base)
 
     def test_the_schema_and_the_validator_do_not_depend_on_the_version(self):
         before = json.dumps(app.schema_for("extract"), sort_keys=True)
-        for name in ("v1", "v2", "v3"):
+        for name in ("v1", "v2", "v3", "v2-timing"):
             with patch.object(app, "PROMPT_VERSION", name):
                 self.assertEqual(json.dumps(app.schema_for("extract"), sort_keys=True), before)
 
