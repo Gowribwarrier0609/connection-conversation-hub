@@ -895,9 +895,9 @@ Why some calls never answer or which provider they ran on; whether retrying a fa
 - Only exact names (ignoring case and extra spaces) trigger the duplicate question. A near match, or the same accented name typed with a different Unicode composition, does not.
 - The picker switches to a new contact only when the note box is empty and nothing is unsaved. Saving a note does not clear the box, so after saving, a newly added contact does not take over the picker until the box is cleared. This is deliberate: switching would let the next Save file the same text under a different person.
 - Renaming a contact leaves older actions' stored target name unchanged. Actions linked to the contact follow it by id. An action with no linked contact and the old name typed in is matched to its contact by name in the topic suggestions (#6 part B), so a rename that changes the first name can drop such an action from the suggestions.
-- A list or object sent as `contact_id` or `company_id` returns a generic 500 ("Unexpected local error"). The app's UI never sends one, and the same happens on older endpoints (`save-note`, `extract`, `manual-draft`, `suggest`), so this is an app-wide finding, passed to the codebase review (#59), not a #38 defect.
-- After "Yes, use Maya Chen" when that contact is already selected and a note is unsaved, the message says the picker stays on Maya Chen because of the unsaved note, which is confusing. It will be reworded where #47 changes the same prompt.
-- Changing a contact's company, deleting, importing and multi-user accounts remain out of scope (#47 and later).
+- A list or object sent as `contact_id` or `company_id` returns a generic 500 ("Unexpected local error"). The app's UI never sends one, and the same happens on older endpoints (`save-note`, `extract`, `manual-draft`, `suggest`), so this is an app-wide finding, passed to the codebase review (#59), not a #38 defect. Update (#47): the two update endpoints, `contact/update` and `company/update`, now return a clean 404 (or 400 for the target company); the other endpoints are unchanged.
+- After "Yes, use Maya Chen" when that contact is already selected and a note is unsaved, the message says the picker stays on Maya Chen because of the unsaved note, which is confusing. It will be reworded where #47 changes the same prompt. Update (#47): reworded to "Using the existing contact Maya Chen."
+- Changing a contact's company, deleting, importing and multi-user accounts remain out of scope (#47 and later). Update: changing a contact's company is done in #47; deleting, importing and multi-user accounts remain out of scope.
 
 Drafted with assistance from Claude Code (Anthropic), under the direction of the project author.
 
@@ -976,3 +976,31 @@ These are live model results, not fixture results, and they come from Gowri's ru
 **Limits.** The word match is crude: it has no stemming ("report" and "reporting" differ), so related notes can be missed and an unrelated note that shares three words can be added. The rule that an action's source note is used only helps when the user approved that action. Three older notes and 12,000 characters are first guesses, not tuned values. A long note budget is counted in characters, not tokens. The reason wording is templated and states only what the rule did, not that the note is relevant. Possible overlap on merge: #43 (rating buttons on the same suggestion cards) and #52 (this branch is stacked on #6 part B).
 
 Drafted with assistance from Claude (Anthropic), under the direction of the project author. The relevance reading above is the drafter's, not an independent rating.
+
+## Issue #47: move a contact to another company and keep past conversations (December 6, 2026)
+
+**What was checked.** Moving a contact between companies (PR for #47). No live AI is involved and nothing here sends data to a provider.
+
+**Decision record.** The issue asked for a `company_id` column on `notes` with a backfill migration. That was not done, on purpose, and the project lead approved the change on 2026-12-06: `notes` is written with a fixed four-value insert in five places (two in `app.py`, three in tests and fixtures, including fixtures in open PRs), and the project already adds note data through a side table (`note_metadata`). Instead:
+- A new table `note_company(note_id, company_id)`, created with `CREATE TABLE IF NOT EXISTS`. A note's company is its row if it has one, otherwise its contact's current company. The `notes` table is unchanged.
+- Moving a contact pins, in the same transaction as the company change, every note of that contact that has no row yet to the company being left. So a move A to B and back to A credits each note to the company it was saved at, and an existing database needs no migration and behaves exactly as before until its first move. "Every note resolves to a company" replaces "every note is backfilled".
+- Company reminders use each note's resolved company (one query in `state()`); the saved notes list shows "Credited to <company>"; actions keep their own company tag, so the tracker and its filters are unchanged.
+- A move needs a confirmation: `contact/update` first answers with the number of saved conversation notes and both company names, and only a request with `confirm_move` set to true moves the contact. The same company is ignored and an unknown company is rejected. The duplicate-name prompt offers "Move <name> to <company>" and uses the same confirmed update.
+- Folded in from the #48 review: a list or object `contact_id` or `company_id` on the two update endpoints gives a clean 404 or 400 instead of a 500; choosing the contact that is already selected in the duplicate prompt says "Using the existing contact X."
+
+| Check | Result |
+| --- | --- |
+| Python tests | 300 pass, including 18 new in `tests/test_move_contact.py` and two existing tests updated for the intended change (the old "not available yet" check, and a note snapshot that now excludes the derived company name) |
+| Mutation checks | With each of three deliberate breaks, the right tests fail: reminders ignoring the pinned company (3 tests), a move that does not pin past notes (5 tests), a move without confirmation (3 tests); the code was restored exactly afterwards |
+| Mocked-DOM UI checks | 63 pass (6 new). Three deliberate breaks (the confirm click not sending `confirm_move`, no Move button in the duplicate prompt, the notes list dropping the company) are each caught. Not browser validation |
+| `http_acceptance.py` | 9 of 9 |
+| End to end over real HTTP, temporary database | Ask to move: confirmation with 1 note counted. Confirm: moved, 1 note pinned. Cedar still shows "Latest saved conversation was more than 30 days ago"; Harbor shows "no conversation saved yet" and its deadline. A new note after the move: Harbor's reminders clear, Cedar's are unchanged. A list as `contact_id`: 404 (a 500 before) |
+| Browser check on the fixture server (`tests/fixture_server.py`, synthetic data, no AI) | Passed 8 of 8 on 2026-12-06, checked by the project lead (browser and operating system not recorded): reminders before the move (Cedar Impact stale, Harbor Analytics with no conversation); the edit form's company picker; choosing another company shows the confirmation naming the note count and both companies, and nothing moves until it is confirmed; after confirming, Cedar's reminder is unchanged; the old note shows "Credited to Cedar Impact"; a new note after the move shows "Credited to Harbor Analytics" and clears Harbor's reminders without changing Cedar's; the duplicate prompt offers "Move ... to ..." and cancelling sends nothing; choosing the already selected contact says "Using the existing contact ..." and keeps the unsaved text |
+
+**Known limits**
+- A draft saved before a move and approved after it meets the existing "Target connection belongs to a different company" message, and its company tag must be re-checked. This follows from "existing actions and drafts are not changed".
+- Notes saved after an earlier move are pinned at the next move, not when they are saved; between moves they follow their contact, which is the intended credit.
+- A note whose contact has no company row for it shows the contact's current company; a contact edited back to a former company shows the notes saved there under that company.
+- Deleting or merging contacts, a job-history timeline and multi-user accounts remain out of scope. The non-string id guard covers the two update endpoints only; the older endpoints still return a 500 for a list or object id (a backlog item from the codebase review).
+
+Drafted with assistance from Claude Code (Anthropic), under the direction of the project author.

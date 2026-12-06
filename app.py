@@ -121,6 +121,9 @@ def initialize(today=None):
         CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY, contact_id TEXT REFERENCES contacts(id), payload TEXT, state TEXT);
         CREATE TABLE IF NOT EXISTS actions(id INTEGER PRIMARY KEY, draft_id TEXT REFERENCES drafts(id), text TEXT, due_date TEXT, evidence TEXT, status TEXT DEFAULT 'open');
         CREATE TABLE IF NOT EXISTS note_metadata(note_id TEXT PRIMARY KEY REFERENCES notes(id), is_conversation INTEGER NOT NULL);
+        -- Issue #47: the company a note is credited to once its contact has moved. A note with no row here is credited to its
+        -- contact's current company, so an existing database behaves as before until its first move.
+        CREATE TABLE IF NOT EXISTS note_company(note_id TEXT PRIMARY KEY REFERENCES notes(id), company_id TEXT NOT NULL REFERENCES companies(id));
         """)
         if not db.execute("SELECT 1 FROM companies").fetchone():
             seed = json.loads((ROOT / "data" / "synthetic_seed.json").read_text())
@@ -759,7 +762,7 @@ def state(deadline_days=14, stale_days=30):
     with connect() as db:
         companies = [dict(c) for c in db.execute("SELECT * FROM companies ORDER BY priority,name")]
         for c in companies:
-            dates = [r[0] for r in db.execute("SELECT n.date FROM notes n JOIN contacts c ON n.contact_id=c.id LEFT JOIN note_metadata m ON m.note_id=n.id WHERE c.company_id=? AND coalesce(m.is_conversation,1)=1", (c["id"],))]
+            dates = [r[0] for r in db.execute("SELECT n.date FROM notes n JOIN contacts c ON n.contact_id=c.id LEFT JOIN note_metadata m ON m.note_id=n.id LEFT JOIN note_company nc ON nc.note_id=n.id WHERE coalesce(nc.company_id,c.company_id)=? AND coalesce(m.is_conversation,1)=1", (c["id"],))]
             c["reasons"] = attention(c, dates, dt.date.today(), deadline_days, stale_days)
         actions = [dict(a) for a in db.execute("""SELECT a.*,d.contact_id AS source_contact_id,
                    c.name AS company_name, t.name AS target_contact_name, s.name AS source_contact_name,
@@ -768,7 +771,11 @@ def state(deadline_days=14, stale_days=30):
                    LEFT JOIN companies c ON a.company_id=c.id LEFT JOIN contacts t ON a.target_contact_id=t.id
                    LEFT JOIN contacts s ON d.contact_id=s.id LEFT JOIN notes n ON a.source_note_id=n.id ORDER BY a.id DESC""")]
         return {"version": 2, "companies": companies, "contacts": [dict(c) for c in db.execute("SELECT * FROM contacts")],
-                "notes": [dict(n) for n in db.execute("SELECT n.*,coalesce(m.is_conversation,1) AS is_conversation FROM notes n LEFT JOIN note_metadata m ON m.note_id=n.id ORDER BY n.date DESC")], "actions": actions,
+                "notes": [dict(n) for n in db.execute("""SELECT n.*,coalesce(m.is_conversation,1) AS is_conversation,
+                         coalesce(nc.company_id,c.company_id) AS company_id, co.name AS company_name
+                         FROM notes n LEFT JOIN note_metadata m ON m.note_id=n.id LEFT JOIN note_company nc ON nc.note_id=n.id
+                         LEFT JOIN contacts c ON c.id=n.contact_id LEFT JOIN companies co ON co.id=coalesce(nc.company_id,c.company_id)
+                         ORDER BY n.date DESC""")], "actions": actions,
                 "pending_drafts": [draft_view(db, d) for d in db.execute("SELECT * FROM drafts WHERE state='pending' ORDER BY rowid DESC")],
                 "ai_ready": bool(os.environ.get("OPENROUTER_API_KEY")), "model": MODEL, "today": dt.date.today().isoformat(), "token": TOKEN}
 
@@ -788,14 +795,36 @@ def manage_people(path, body):
             db.execute("INSERT INTO contacts VALUES(?,?,?,?,?)", (contact_id, company_id, name, role, context))
             return {"created": True, "contact": dict(db.execute("SELECT * FROM contacts WHERE id=?", (contact_id,)).fetchone())}
         if path == "/api/contact/update":
+            if not isinstance(body.get("contact_id"), str):  # a list or object would otherwise reach SQLite and end as a 500
+                raise Problem("Contact not found.", 404)
             contact = source_contact(db, body.get("contact_id"))
             name, role, context = contact_form(body)
-            if "company_id" in body and body["company_id"] != contact["company_id"]:
-                raise Problem("Moving a contact to another company is not available yet.")
+            target_company = body.get("company_id", contact["company_id"])
+            if not isinstance(target_company, str):
+                raise Problem("Select an existing company.")
+            moving = target_company != contact["company_id"]
+            if moving:
+                new_company = db.execute("SELECT * FROM companies WHERE id=?", (target_company,)).fetchone()
+                if not new_company:
+                    raise Problem("Select an existing company.")
             if same_name(db, "contacts", name, contact["id"]):
                 raise Problem(f"Another contact is already named exactly \"{name}\". Add a detail so they can be told apart.", 409)
+            if moving and body.get("confirm_move") is not True:
+                old_company = db.execute("SELECT * FROM companies WHERE id=?", (contact["company_id"],)).fetchone()
+                counted = db.execute("""SELECT COUNT(*) FROM notes n LEFT JOIN note_metadata m ON m.note_id=n.id
+                                       WHERE n.contact_id=? AND coalesce(m.is_conversation,1)=1""", (contact["id"],)).fetchone()[0]
+                return {"updated": False, "needs_decision": "move_company", "contact": {"id": contact["id"], "name": name},
+                        "notes": counted, "from": {"id": old_company["id"], "name": old_company["name"]},
+                        "to": {"id": new_company["id"], "name": new_company["name"]}}
+            pinned = 0
+            if moving:
+                # Pin every note that has no company row yet to the company the contact is leaving, in the same transaction
+                # as the move. Without a row a note follows its contact, so notes saved after an earlier move are pinned too.
+                pinned = db.execute("INSERT OR IGNORE INTO note_company(note_id, company_id) SELECT id, ? FROM notes WHERE contact_id=?",
+                                    (contact["company_id"], contact["id"])).rowcount
+                db.execute("UPDATE contacts SET company_id=? WHERE id=?", (target_company, contact["id"]))
             db.execute("UPDATE contacts SET name=?, role=?, context=? WHERE id=?", (name, role, context, contact["id"]))
-            return {"updated": True, "contact": dict(db.execute("SELECT * FROM contacts WHERE id=?", (contact["id"],)).fetchone())}
+            return {"updated": True, "moved": moving, "pinned_notes": pinned, "contact": dict(db.execute("SELECT * FROM contacts WHERE id=?", (contact["id"],)).fetchone())}
         if path == "/api/company/create":
             name, priority, deadline, context = company_form(body)
             prompt = duplicate_prompt(db, "companies", name, body, "company")
@@ -804,7 +833,7 @@ def manage_people(path, body):
             company_id = "user-" + secrets.token_urlsafe(12)
             db.execute("INSERT INTO companies VALUES(?,?,?,?,?)", (company_id, name, priority, context, deadline))
             return {"created": True, "company": dict(db.execute("SELECT * FROM companies WHERE id=?", (company_id,)).fetchone())}
-        company = db.execute("SELECT * FROM companies WHERE id=?", (body.get("company_id"),)).fetchone()
+        company = db.execute("SELECT * FROM companies WHERE id=?", (body.get("company_id"),)).fetchone() if isinstance(body.get("company_id"), str) else None
         if not company:
             raise Problem("Company not found.", 404)
         name, priority, deadline, context = company_form(body)
