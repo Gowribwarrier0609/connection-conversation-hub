@@ -71,6 +71,10 @@ PAST_HIRE_CLAIM = re.compile(r"\b(hired|successful(?:ly)? hir\w+|past hires?|pre
 # Wording that claims something was sent, shared or received (used only to flag a suggestion whose source does not say it; issue #6 part B review).
 SENT_CLAIM = re.compile(r"\b(?:i|you|we)(?:['\u2019]ve|\s+have)?(?:\s+(?:already|just|previously|recently))?\s+(?:sent|shared|received)\b", re.I)
 # Suggestions shown per request, and the most a reply may contain before it is rejected as runaway output.
+# Largest request body the local server reads. A note is at most 12,000 characters (up to 48 KB when they are all four-byte
+# characters such as emoji), and approving up to 100 proposals of a long note sends about 460 bytes per proposal (issue #21),
+# so the limit leaves room for both.
+MAX_REQUEST_BYTES = 131072
 MAX_SUGGESTIONS = 3
 MAX_SUGGESTION_REPLY = 5
 
@@ -1385,7 +1389,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({"error": "Local request verification failed. Reload the app."}, 403)
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= 40000:
+            if not 0 < length <= MAX_REQUEST_BYTES:
                 raise Problem("Request too large or empty.", 413)
             body = json.loads(self.rfile.read(length))
             if not isinstance(body, dict):

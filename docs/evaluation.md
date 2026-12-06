@@ -997,6 +997,8 @@ Drafted with assistance from Claude (Anthropic), under the direction of the proj
 
 **What the review shows.** Each proposal shows "From: <section label>" (with "also in" when merged) and the date its timing was read against; the date suggestion on the card (#20, #54) uses that section date, and the note date for a row the user adds by hand. The server computes the first suggestion the same way.
 
+**Request size.** Each proposal sent back for approval carries about 460 bytes once it has its section fields, so approving the 100 proposals this feature allows is about 46 KB, which the earlier 40 KB request limit refused. The limit is now `MAX_REQUEST_BYTES` (128 KB, in `app.py`); `tests/test_request_size.py` approves 100 sectioned-size proposals and checks that a larger request is still refused.
+
 **Cost note.** Every section is at least one provider call, so a long note costs about as many calls as it has sections (six for the fixture note). A truncated reply is now retried once inside `call_llm` (#30: effort low, twice the token limit) before our fallback halves the section, so one truncated section can cost two calls, and up to six calls once halved. A fast network failure is retried once inside `call_llm` (#45); a timeout is not retried. The loop is sequential, so a long note takes about the sum of its sections' times, bounded by the 180-second rule and the two-timeouts rule.
 
 **Timing is checked per section (#42).** The check that a timing phrase appears in the user's own words now looks at the section that was sent, not the whole note. A phrase that appears only in another section is removed with the usual note, which is right because it would belong to another proposal. A phrase in a section's own text is kept even when it sits in a different sentence than the quote.
@@ -1020,11 +1022,11 @@ Fixture: `data/long_note_cases.json`, case `long-six-conversations` (11,768 char
 | UI contract tests: section tag, reading date, duplicate badge, sections panel, partial-result warnings, per-section date suggestion, no tags on a short note | Pass (mocked DOM, not a browser) |
 | Progress: the plan message with the section count and the time, disabled buttons and no second request, a general message if the plan fails, nothing for a short note or an unsplit long note, cleared after a failure | Pass (mocked DOM; browser: Not run for this part) |
 
-### Live results (project lead's runs, 2026-12-06): observations, kept separate from the fixture results above
+### Live results (Harshita's runs, 2026-12-06): observations, kept separate from the fixture results above
 
-These are live model results, not fixture results. They are observations from **3 runs of one note** per check, on one model (OpenRouter `openai/gpt-oss-20b`, several provider routes), with synthetic data and a temporary database. They are not rates. The three checks were run by the project lead with her own key through `evaluate_extraction.py`; the raw results files stay local and uncommitted (`extraction_eval_results_20261206T194709.json` for the gate, `...T204544.json` for B, `...T204916.json` for C). The note is `long-six-conversations` (11,768 characters, 24 expected proposals).
+These are live model results, not fixture results. They are observations from **3 runs of one note** per check, on one model (OpenRouter `openai/gpt-oss-20b`, several provider routes), with synthetic data and a temporary database. They are not rates. The three checks were run by Harshita with her own OpenRouter key through `evaluate_extraction.py`; the raw results files stay local and uncommitted (`extraction_eval_results_20261206T194709.json` for the gate, `...T204544.json` for B, `...T204916.json` for C). The note is `long-six-conversations` (11,768 characters, 24 expected proposals).
 
-**Gate (Gowri's Step 0): the unwired `main` pipeline, one request per note, 3 runs.** The problem is **reproduced** on all three of her measures.
+**Gate (Step 0 from the review of this PR): the unwired `main` pipeline, one request per note, 3 runs.** The problem is **reproduced** on all three of the measures set for the gate.
 
 | Run | Result | Matched / missed / extra of 24 | Calls | Latency |
 | --- | --- | --- | --- | --- |
@@ -1081,7 +1083,7 @@ The live check showed that the model repeats a proposal in two sections with a d
 
 ### Browser check: Pass
 
-Checked by hand by the project lead on 2026-12-06 (Windows 11, Python 3.12.10, Chrome) with the fixture server `py -3.12 tests/fixture_server.py --with-long-notes` (recorded stand-in replies, not a live model), contact Maya Chen, note date 2026-12-01, pasting the note printed by `--print-long-note`. This is a fixture check; the live checks above are still Not run.
+Checked by hand on 2026-12-06 (Windows 11, Python 3.12.10, Chrome), as recorded in the PR description by its author with the fixture server `py -3.12 tests/fixture_server.py --with-long-notes` (recorded stand-in replies, not a live model), contact Maya Chen, note date 2026-12-01, pasting the note printed by `--print-long-note`. This is a fixture check; the live checks are recorded separately above.
 - **Long note:** the "Sections of this note" list showed 6 sections with 6, 4, 5, 3, 3 and 4 proposals and their reading dates. The review had 24 proposal cards, each with "From: <section> · timing read against <date>". The Eli checklist card showed "(also in: 2026-11-30 Recap of open items)". The two Dana deadline proposals were both kept, with the "Possible duplicate across sections" warning. The undated "November 17" section was read against the note date, with a warning.
 - **Date suggestions:** "Send Maya the summary I promised" ("this week") suggested 2026-11-27, from its section date 2026-11-24. "Email Dana my resume" ("by Friday") suggested 2026-12-04, from the note date.
 - **Nothing saved before approval:** the tracker was empty before approval, and showed 24 actions after approving all.
@@ -1089,6 +1091,10 @@ Checked by hand by the project lead on 2026-12-06 (Windows 11, Python 3.12.10, C
 - **`--fail-section 3,4`:** "Stopped after 2026-11-24 ...: 2 timeouts in a row. Later sections were not extracted."; sections 3 and 4 failed, sections 5 and 6 showed "not run", and Eli's section kept its 4 proposals.
 - **Short note ("Try an example"):** a single call, with no section labels and no sections list.
 - **Found and fixed during the check:** the Suggest button missing after re-saving an identical note (see below), and a note that starts with an invisible character (see below).
+
+### Browser check by the project lead: Pass (10 of 10)
+
+Checked by hand by the project lead on 2026-12-06 with the fixture server and a slower stand-in launcher (each section reply delayed by a few seconds so the progress message stays visible; no key, no network, no AI), contact Maya Chen, note date 2026-12-01, pasting the note printed by `--print-long-note`. Browser, browser version and operating system were not recorded. All ten steps passed: the long note pasted and saved with the tracker still empty; the progress message for six sections shown with the buttons disabled and cleared afterwards; 24 proposals, each with its section and reading date, and a warning for the undated section; the Eli repeat marked "also in" and the two Dana deadline proposals marked as possible duplicates; the card date suggestions 2026-11-27 and 2026-12-04; six sections listed as ok; only the two approved proposals in the tracker; with section 4 made to time out, a "could not be extracted" warning, the other sections' proposals kept and section 4 marked failed; and a short note with no section tags and no progress message. This is a fixture check, not a live model.
 
 ### Found during the browser check
 
