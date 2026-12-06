@@ -85,7 +85,8 @@ def connect():
     return db
 
 
-def initialize():
+def initialize(today=None):
+    """Create or migrate the database. `today` is the reference date for first-launch seed dates (default: the real today)."""
     DB.parent.mkdir(exist_ok=True)
     # Back up an existing populated v1 database before additive migrations.
     if DB.exists():
@@ -108,7 +109,7 @@ def initialize():
         """)
         if not db.execute("SELECT 1 FROM companies").fetchone():
             seed = json.loads((ROOT / "data" / "synthetic_seed.json").read_text())
-            today = dt.date.today()
+            today = today or dt.date.today()
             for c in seed["companies"]:
                 deadline = (today + dt.timedelta(days=c["deadline_offset"])).isoformat() if c["deadline_offset"] is not None else None
                 db.execute("INSERT INTO companies VALUES(?,?,?,?,?)", (c["id"], c["name"], c["priority"], c["context"], deadline))
