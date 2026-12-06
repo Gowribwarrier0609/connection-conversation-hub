@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -432,6 +433,57 @@ class InvisibleCharacterTests(Base):
         again = app.mutate("/api/save-note", {"contact_id": "maya", "date": NOTE_DATE, "text": NOTE})
         self.assertTrue(again["reused"])
         self.assertEqual(again["note_id"], "saved-old")
+
+
+class NotePlanTests(Base):
+    """/api/note-plan tells the page, before the slow request, how a note will be read. No AI call and nothing is saved."""
+
+    def plan(self, text, date=NOTE_DATE):
+        return app.mutate("/api/note-plan", {"contact_id": "maya", "date": date, "text": text})
+
+    def test_the_long_fixture_note_is_planned_in_six_sections_with_the_time_limit(self):
+        plan = self.plan(NOTE)
+        self.assertTrue(plan["long"])
+        self.assertEqual(plan["sections"], [s["label"] for s in CASE["sections"]])
+        self.assertEqual(plan["seconds_limit"], 180)
+
+    def test_a_note_of_4000_characters_or_fewer_has_no_plan(self):
+        self.assertEqual(self.plan(filler(4000)), {"long": False, "sections": [], "seconds_limit": 180})
+        self.assertEqual(self.plan("A short note."), {"long": False, "sections": [], "seconds_limit": 180})
+
+    def test_a_note_of_4001_characters_is_planned(self):
+        plan = self.plan(filler(4001))
+        self.assertTrue(plan["long"])
+        self.assertGreaterEqual(len(plan["sections"]), 2)
+
+    def test_a_long_note_that_cannot_be_split_has_no_plan(self):
+        one = [{"label": "Start of note", "text": filler(4500), "start": 0, "end": 4500, "date": None}]
+        with patch.object(app, "split_note", return_value=one):
+            self.assertFalse(self.plan(filler(4500))["long"])
+
+    def test_the_plan_matches_what_extraction_does(self):
+        plan = self.plan(NOTE)
+        result = self.extract()
+        self.assertEqual(plan["sections"], [s["label"] for s in result["sections"]])
+        self.assertEqual(self.plan(self.BOM_NOTE)["sections"], plan["sections"])
+
+    BOM_NOTE = chr(0xFEFF) + NOTE
+
+    def test_planning_makes_no_ai_call_and_saves_nothing(self):
+        before = self.counts()
+        with patch.object(app, "call_llm", side_effect=AssertionError("the plan must not call the model")):
+            self.plan(NOTE)
+        self.assertEqual(self.counts(), before)
+
+    def test_an_empty_note_or_a_future_date_is_refused_like_any_extraction(self):
+        for text, date in (("   ", NOTE_DATE), (NOTE, "2999-01-01"), (5, NOTE_DATE)):
+            with self.subTest(date=date), self.assertRaises(app.Problem):
+                self.plan(text, date)
+
+    def test_the_page_uses_the_same_threshold_and_has_somewhere_to_show_the_message(self):
+        source = (app.ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertEqual(int(re.search(r"const LONG_NOTE_CHARS = (\d+);", source).group(1)), app.LONG_NOTE_CHARS)
+        self.assertIn('id="extract-progress"', (app.ROOT / "static" / "index.html").read_text(encoding="utf-8"))
 
 
 class FixtureServerTests(unittest.TestCase):

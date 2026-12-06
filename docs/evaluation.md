@@ -910,12 +910,14 @@ Drafted with assistance from Claude Code (Anthropic), under the direction of the
 - **Why 4,000.** It is a provisional guard, not a measured threshold. Every note in the evaluation set, the held-out set and the guard set is at most 309 characters, so none changes behavior, and 4,000 characters (about 700 words) is already more than twelve times the longest of them. The only truncation seen so far (#30) came from reasoning on a short note, not from input length, and no long note had been run live, so there is no evidence yet for where a real note starts to fail. The live checks below are what would confirm or move the number.
 - **How a note is split.** By dated or labelled headings and dividers, else by blank-line paragraphs packed up to 3,500 characters; a section under 600 characters is joined to a neighbour. Each section is sent as the `input` source, so every quote is an exact quote of the note. A truncated section is halved once.
 - **Reference date.** A section with its own complete date (day, month and year) is read against that date; a section without one, or dated after the note, is read against the note date and the review says so.
-- **Merging.** An exact repeat (same text, target, category, due date and timing) is kept once and credited to every section ("also in"). Similar proposals from different sections are both kept, with a warning and a badge on both cards; the user unticks one. The merged list holds at most 100 proposals, the same as the review and approval limit.
+- **Merging.** An exact repeat (same text, target, category, due date and timing, ignoring case, extra spaces and trailing punctuation in the text) is kept once and credited to every section ("also in"). Similar proposals from different sections are both kept, with a warning and a badge on both cards; the user unticks one. Since the live check, "similar" also covers targets that could be the same person (equal, one blank, or the same first word, such as "Eli" and "Eli Brooks"); that looser match only warns and never merges. The merged list holds at most 100 proposals, the same as the review and approval limit.
 - **Completed items (#31).** The completed-item filter runs on each section's result before the merge, so completed items cannot use up the 100 slots, and again on the merged result.
 - **Limits that stop the loop.** No new section starts once the note has been extracting for **180 seconds** (a running section finishes), and the loop stops after **two timeouts in a row**. A quota or key error stops it at once. Other failed sections are reported and the rest continue.
 - **Partial results.** The review opens with the proposals of the sections that worked, `complete` is false, and the user sees a warning for each failed section ("could not be extracted ... Its proposals are missing; add them manually or try again") plus a "Stopped after ..." line when the loop stopped. A "Sections of this note" list shows each section as ok, failed or not run. If every section fails, the user gets the first error, as for a single call. Trying again re-runs the whole note.
 - **Nothing is saved before approval.** Extraction only creates a pending draft, as before. Approval is unchanged; the section fields are read-only.
 - **Diagnostics.** Each section keeps compact request metadata (finish reason, call counts, token and cost numbers, retry kinds), and the result adds them up so `evaluate_extraction.py` and the error response keep working. They never hold note or model text.
+
+**Progress while it waits.** When a long note is about to be extracted in sections, the page first asks the server for the plan (`/api/note-plan`: no AI call, nothing saved) and shows next to the button "This note is long: extracting it in N sections. This can take up to about 3 minutes. Keep this page open; nothing is saved until you approve." The buttons stay disabled, so a second press sends nothing, and the message goes away when the extraction ends or fails. If the plan cannot be fetched a general long-note message is shown. A short note sends no plan request and shows no message. The 3 minutes is the time after which no new section starts (180 seconds); a section already running can finish after that, so a slow note can take somewhat longer.
 
 **What the review shows.** Each proposal shows "From: <section label>" (with "also in" when merged) and the date its timing was read against; the date suggestion on the card (#20, #54) uses that section date, and the note date for a row the user adds by hand. The server computes the first suggestion the same way.
 
@@ -940,14 +942,66 @@ Fixture: `data/long_note_cases.json`, case `long-six-conversations` (11,768 char
 | Diagnostics per section and added up; none holds note or model text | Pass |
 | Nothing saved before approval; selected sectioned proposals approve normally | Pass |
 | UI contract tests: section tag, reading date, duplicate badge, sections panel, partial-result warnings, per-section date suggestion, no tags on a short note | Pass (mocked DOM, not a browser) |
+| Progress: the plan message with the section count and the time, disabled buttons and no second request, a general message if the plan fails, nothing for a short note or an unsplit long note, cleared after a failure | Pass (mocked DOM; browser: Not run for this part) |
 
-### Live results: Not run
+### Live results (project lead's runs, 2026-12-06): observations, kept separate from the fixture results above
 
-No provider key has been used for #21. The checks below are for the project lead's key, on a disposable seed-only database:
-- **A. Reproduce the problem (criterion 1), old code:** run `long-six-conversations` 3 times on a checkout without this change (3 calls) with `evaluate_extraction.py --cases data/long_note_cases.json --runs 3 --port <old server>`. Record per run: finish reason, whether the truncation retry recovered, items returned against the 24 expected, missed items, time, and which limit was hit (6,000 tokens, the 40-item cap, the timeout) with the exact error text.
-- **B. The new code (criterion 4):** the same case, 3 runs (about 18 to 36 calls). Record per run: each section ok, failed or retried, calls per section, total time, `complete`, merged items against the labels (matched, missed, extras), duplicates merged or warned, correct section labels, the undated-section warning, and tokens and cost from the aggregated diagnostics.
-- **C. Short-note control:** three existing short notes, 3 runs each (9 calls): no `sections`, behavior unchanged.
-- About 40 calls in all. Results go in a separate table from the fixture results above.
+These are live model results, not fixture results. They are observations from **3 runs of one note** per check, on one model (OpenRouter `openai/gpt-oss-20b`, several provider routes), with synthetic data and a temporary database. They are not rates. The three checks were run by the project lead with her own key through `evaluate_extraction.py`; the raw results files stay local and uncommitted (`extraction_eval_results_20261206T194709.json` for the gate, `...T204544.json` for B, `...T204916.json` for C). The note is `long-six-conversations` (11,768 characters, 24 expected proposals).
+
+**Gate (Gowri's Step 0): the unwired `main` pipeline, one request per note, 3 runs.** The problem is **reproduced** on all three of her measures.
+
+| Run | Result | Matched / missed / extra of 24 | Calls | Latency |
+| --- | --- | --- | --- | --- |
+| 1 | scored (plain-JSON fallback) | 7 / 14 / 0 | 3 | 93.6 s |
+| 2 | scored | 13 / 9 / 0 | 2 | 61.3 s |
+| 3 | **error, HTTP 502:** "AI cited an unknown source or unsupported quote" | not scored | 3 | 86.6 s |
+
+- Every call needed the truncation retry (first reply cut off at the 6,000-token limit, then retried with lower reasoning and twice the room); 2 recovered and none ended truncated. Reasoning used about 5,900 to 6,300 of roughly 7,300 to 8,500 completion tokens per run.
+- Mean missed items: 11.5 of 24 over the two scored runs (about 15.7 if the failed run counts as all 24). One run lost the whole note. No run was perfect. Cost about $0.0025 for the three runs; median latency 86.6 s with no progress shown.
+
+**B: this branch, wired (section by section), 3 runs.** 18 sections in all: 13 ok, 4 failed, 1 not run.
+
+| Run | Sections ok / failed / not run | Why the others did not produce proposals | Calls | Latency | Matched / missed / extra of 24 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 5 / 1 / 0 | Coffee chat with Maya: "AI result failed structural validation" (after the plain-JSON fallback) | 7 | 81.3 s | 14 / 6 / 1 |
+| 2 | 5 / 1 / 0 | "November 17" Dana section: "unknown source or unsupported quote" (after the fallback) | 8 | 128.8 s | 17 / 5 / 3 |
+| 3 | 3 / 2 / 1 | Dana section: unsupported quote again; Samira section: "DNS lookup failed" (the network); Recap not run: the 180-second rule | 9 | 2,193.8 s | 13 / 11 / 1 |
+
+- **Errors and truncation:** no run failed as a whole, and there were no truncation retries in any of the 17 sections that returned diagnostics (the gate needed one on every call). Reasoning use per section: median 1,827 tokens, maximum 5,628. A plain-JSON fallback was needed in 6 of the 17 sections. All runs were `complete` false, and each failed or unrun section produced the warning described above.
+- **Where the misses came from:** almost every missed proposal belongs to a section that failed or did not run (run 1: the 6 proposals of the Coffee chat section; run 2: the Dana section; run 3: the Dana, Samira and Recap sections). The sections that ran extracted well: 44 of 72 expected proposals matched over the three runs, with the other problems being timing phrases left only in the text, missing uncertainty notes and the "today" date.
+- **Section labels and dates:** correct in all 18 sections; the undated "November 17" section was read against the note date and said so in every run.
+- **Duplicates across sections were not merged or flagged live (fixed afterwards, see "Fix after the live check").** The model repeated the Eli checklist proposal in the Nov 10 section and the Recap section with a different target name ("Eli Brooks" and "Eli") and a final full stop, and the Dana deadline proposal likewise; the merge needed the same target and text, and the warning needed the same target and at least 60% word overlap, so none fired. This produced extras (2 of the 5 extras were the unmerged Eli repeat); the other extras were an "await budget decision" proposal (2) and one kept completed-context item about not mentioning a reorganization (a #31 future-promise case).
+- **Wrong dates:** "Update my LinkedIn headline ... today" had no date in runs 2 and 3 (expected 2026-11-03): the model left the due date and the timing field empty, so neither the app's check nor its date suggestion had anything to use. One "unsupported AI date was cleared" warning appeared in run 1.
+- **Run 3's 2,194 seconds** is an outlier, not typical. The file does not say why. The DNS failure and the 180-second stop suggest the computer slept or lost its network mid-run; this is an inference, not confirmed. The 180-second rule did what it was meant to (no new section started), but it cannot cut short a section that is already running, and the plain "about 3 minutes" message would have been wrong during such a stall.
+- **Cost:** about $0.0053 for the three runs (24 calls), about twice the gate's $0.0025 (8 calls).
+
+**Gate against B, side by side (each 3 runs, one model, one note):**
+
+| | Gate (unwired) | B (wired) |
+| --- | --- | --- |
+| Runs that failed as a whole | 1 of 3 | 0 of 3 |
+| Truncation retries | 3 of 3 calls | 0 of 17 sections |
+| Matched of 24, per scored run | 7 and 13 (mean 10) | 14, 17 and 13 (mean 14.7) |
+| Missed of 24, per scored run | 14 and 9 (mean 11.5) | 6, 5 and 11 (mean 7.3) |
+| Extra proposals | 0 | 5 in total |
+| Perfect runs | 0 | 0 |
+| Latency per run | 93.6, 61.3 and 86.6 s | 81.3, 128.8 and 2,193.8 s |
+| Cost for the three runs | about $0.0025 | about $0.0053 |
+
+**What this shows, honestly.** The wired pipeline **helped partly**: no run lost the whole note, truncation disappeared, and more of the note was recovered (mean 14.7 matched against 10, mean 7.3 missed against 11.5). It did **not** solve the problem: no run was perfect, mean missed items are still above 4 of 24, and 5 of 18 sections (28%) produced nothing, which accounts for almost all the misses. It was not faster (median 129 s against 87 s) and cost about twice as much, and duplicate merging did not work on live wording. The failures were mostly validation failures of the reply (3 of 4), not size or time: the failing sections were not the largest, and the Dana section failed in 2 of 3 runs for a reason the file does not show.
+
+**C: short-note control (n01, n02 and n10, 3 runs each, 9 calls): short notes behaved as before.** No `sections` in any run, all strict-schema replies on the first attempt, no errors, no truncation retries, no fallbacks. 5 of 9 runs perfect, 21 of 21 expected proposals matched, no missed or extra items; the only problems were a timing phrase left in the text (n01, all 3 runs) and one lost timing phrase (n02, run 1). That is in line with the earlier baseline for these notes (n01 0 of 3 perfect, n02 1 of 3, n10 3 of 3; now 0, 2 and 3). Median latency 6.5 s, maximum 26.7 s, cost about $0.0009.
+
+### Fix after the live check: near-duplicate targets across sections
+
+The live check showed that the model repeats a proposal in two sections with a different target name or a final full stop, and neither the merge nor the warning caught it. `merge_section_items` now works like this (`tests/test_long_notes.py`, class `LiveStyleDuplicateTests`, 11 tests):
+- **Exact merge (one card, "also in"):** still strict. Same target, category, due date and timing; the text may differ only in case, extra spaces and trailing punctuation (a full stop, comma, semicolon, colon, exclamation or question mark, or an ellipsis). Punctuation inside the text still counts.
+- **Looser match (warning and badge on both cards, both kept):** the targets could be the same person (equal, one blank, or the same first word) and the texts share at least 60% of their words. The user decides. A first-word match **never merges**: "Maya Chen" and "Maya Chen (Cedar Impact)", "Eli" and "Eli Brooks", and "Maya Chen" and "Maya Rao" stay two cards, with a warning.
+- **Unrelated targets** (Maya, Eli, Dana Whitfield and Priya Nair, for example) are never warned about each other.
+- **Replay, not a new live run:** passing the saved live items of runs 1 and 2 of check B through the new merge gives the "Possible duplicate across sections" warning for the Eli pair; the Dana pair is still not flagged (below).
+- **Recorded limit:** the live Dana pair ("Wait for Dana to email application deadline." and "Wait for Dana's response about the application deadline.") shares about 43% of its words, below the 60% threshold, so it is neither merged nor warned about. Lowering the threshold was not tried, because it would also flag unrelated proposals.
+
+**Limits of the live results.** One note, 3 runs each, one model and several provider routes, synthetic data, no controls beyond the gate. The 4,000-character threshold, the 3,500-character sections and the 180-second limit were not varied, so they are still untested guesses. A long note without headings was not run. Nothing here shows how often a section fails, only that it happened 4 times in 18.
 
 ### Browser check: Pass
 
@@ -972,8 +1026,12 @@ Checked by hand by the project lead on 2026-12-06 (Windows 11, Python 3.12.10, C
 - **Every approved item's source is the contact the note was saved under.** In a multi-conversation note saved under one contact, an item about another person still gets that contact as its source (for example Dana's items show Northstar Labs and "Source: Maya Chen"). Changing that is outside the scope of #21.
 - A waiting thread that a later section answers is not resolved (a "waiting" proposal and a later "done" mention both appear).
 - Trying again re-runs every section, including those that worked.
-- Duplicate detection is word overlap, so a duplicate worded very differently is not flagged, and a pair that is not a duplicate can be.
+- Duplicate detection is word overlap, so a duplicate worded very differently is not flagged (the live Dana pair, about 43%), and a pair that is not a duplicate can be. Only an exact repeat is merged; everything looser is left to the user.
 - The 4,000-character threshold, the 3,500-character section size and the 180-second limit are untested guesses until the live checks run. The 12,000-character note limit is unchanged.
+- **Follow-up experiment under #19: retry a section that failed validation once.** In the live check 3 of the 4 failed sections failed on the reply's validation (an unsupported quote or a structural failure) after the call's own plain-JSON retry. A one-time section-level retry (not for timeouts, network or quota errors) while the 180-second budget allows is a candidate; nothing here shows it would help, and it would add calls.
+- **The 180-second rule cannot cut short a section that is already running.** It only stops new sections. A stall (the 2,194-second run, probably a sleeping computer or a lost network) is not bounded by it, and the "about 3 minutes" message would be wrong during one.
+- **A "today" date with empty fields.** "Update my LinkedIn headline ... today" had no due date and no timing phrase in 2 of 3 runs, so neither the check nor the date suggestion could help.
+- **Still untested guesses:** the 4,000-character threshold, the 3,500-character sections, the 180-second limit and the 60% duplicate threshold were not varied in the live checks.
 - Possible merge overlap with #43 (the review and suggestion cards) and #22 (the same fixture server).
 
 ### Follow-up (separate issue, not done here)

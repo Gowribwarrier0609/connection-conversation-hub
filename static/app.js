@@ -99,6 +99,9 @@ function normalizeNote(text) {
     return text.replace(NOTE_ENDS, "").toLowerCase().replace(/\u00df/g, "ss").split(NOTE_SPACE).filter(Boolean).join(" ");
 }
 
+// A note of more than this many characters may be extracted in several sections (LONG_NOTE_CHARS in app.py); the server decides.
+const LONG_NOTE_CHARS = 4000;
+
 function savedCapture() {
     const input = capture(),
         wanted = normalizeNote(input.text);
@@ -811,10 +814,35 @@ $("extract").addEventListener(
             throw Error("Save and close or finish the current review first.");
         if (!savedCapture())
             throw Error("Save this note before requesting AI follow-ups.");
-        const result = await api("/api/extract", capture());
-        showReview(result.draft);
-        await refresh();
-        status("Review the AI proposals below. No actions have been approved.");
+        const input = capture(),
+            progress = $("extract-progress");
+        try {
+            // Only a long note is told how it will be read; a short note goes straight to the one request, as before.
+            if (input.text.replace(NOTE_ENDS, "").length > LONG_NOTE_CHARS) {
+                let plan = null;
+                try {
+                    plan = await api("/api/note-plan", input);
+                }
+                catch (e) {
+                    plan = {long: true, sections: [], seconds_limit: 180};
+                }
+                if (plan.long) {
+                    const minutes = Math.ceil((plan.seconds_limit || 180) / 60);
+                    progress.textContent = plan.sections.length
+                        ? `This note is long: extracting it in ${plan.sections.length} sections. This can take up to about ${minutes} minutes. Keep this page open; nothing is saved until you approve.`
+                        : `This note is long and may be extracted in several sections. This can take up to about ${minutes} minutes. Keep this page open; nothing is saved until you approve.`;
+                    progress.hidden = false;
+                }
+            }
+            const result = await api("/api/extract", input);
+            showReview(result.draft);
+            await refresh();
+            status("Review the AI proposals below. No actions have been approved.");
+        }
+        finally {
+            progress.hidden = true;
+            progress.textContent = "";
+        }
     })
 );
 $("manual-review").addEventListener(

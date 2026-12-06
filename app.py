@@ -709,15 +709,28 @@ def _similarity(first, second):
     return len(a & b) / len(a | b) if a | b else 0.0
 
 
+_TRAILING_PUNCTUATION = " .,;:!?" + chr(0x2026)
+
+
+def _related_targets(first, second):
+    """True if two target names could be the same person: equal, one blank, or the same first word ('Eli' and 'Eli Brooks',
+    or 'Maya Chen' and 'Maya Chen (Cedar Impact)'). This only decides whether to WARN; two items are never merged on it."""
+    a, b = normalized(first or ""), normalized(second or "")
+    if a == b or not a or not b:
+        return True
+    return a.split()[0] == b.split()[0]
+
+
 def merge_section_items(tagged):
     """Merge proposals from several sections. `tagged` is [(section label, item), ...] in note order. An exact repeat
-    (same text, target, category, due date and timing) is kept once and credited to every section it came from.
-    Similar proposals from different sections are both kept and reported as possible duplicates. Each kept item gets a
-    'section' label. Returns {items, warnings, capped}."""
+    (same text, target, category, due date and timing, ignoring case, extra spaces and trailing punctuation in the text)
+    is kept once and credited to every section it came from. Similar proposals from different sections whose targets
+    could be the same person (see _related_targets) are both kept and reported as possible duplicates, so the user
+    decides; they are never merged. Each kept item gets a 'section' label. Returns {items, warnings, capped}."""
     kept, seen, warnings = [], {}, []
     for label, original in tagged:
         item = dict(original)
-        key = (normalized(item["text"]), normalized(item.get("target_name", "")), item.get("category"),
+        key = (normalized(item["text"]).rstrip(_TRAILING_PUNCTUATION), normalized(item.get("target_name", "")), item.get("category"),
                item.get("due_date"), normalized(item.get("time_window", "")))
         if key in seen:
             if label not in seen[key]["_labels"]:
@@ -730,7 +743,7 @@ def merge_section_items(tagged):
         for second in kept[number + 1:]:
             if set(first["_labels"]) & set(second["_labels"]):
                 continue
-            if normalized(first.get("target_name", "")) == normalized(second.get("target_name", "")) \
+            if _related_targets(first.get("target_name", ""), second.get("target_name", "")) \
                     and _similarity(first["text"], second["text"]) >= SIMILAR_PROPOSAL:
                 warnings.append(f"Possible duplicate across sections: \"{first['text']}\" ({first['_labels'][0]}) and "
                                 f"\"{second['text']}\" ({second['_labels'][0]}). Both are kept; untick one if they are the same task.")
@@ -741,6 +754,14 @@ def merge_section_items(tagged):
         item["section"] = labels[0] + (f" (also in: {', '.join(labels[1:])})" if len(labels) > 1 else "")
     capped = len(kept) > MAX_MERGED_ITEMS
     return {"items": kept[:MAX_MERGED_ITEMS], "warnings": warnings, "capped": capped}
+
+
+def planned_sections(text):
+    """The sections a long note will be extracted in, or [] when it takes the single call (issue #21)."""
+    if not needs_sections(text):
+        return []
+    sections = split_note(text)
+    return sections if len(sections) >= 2 else []
 
 
 def drop_completed(items):
@@ -1143,6 +1164,10 @@ def manage_people(path, body):
 
 def mutate(path, body):
     contact_id = body.get("contact_id")
+    if path == "/api/note-plan":
+        # Issue #21: how a note will be read, so the page can say so while it waits. No AI call; nothing is saved.
+        sections = planned_sections(input_note(body)["text"])
+        return {"long": bool(sections), "sections": [s["label"] for s in sections], "seconds_limit": SECTION_TOTAL_SECONDS}
     if path in ("/api/extract", "/api/save-note", "/api/manual-draft"):
         note = input_note(body)
         with connect() as db:
@@ -1152,7 +1177,7 @@ def mutate(path, body):
                 return {"note_id": note_id, "reused": reused}
         if path == "/api/extract":
             sources = [note, {"id": "source_contact", "text": f"Source contact: {contact['name']}; company id {contact['company_id']}. This is not necessarily the action target."}]
-            if needs_sections(note["text"]) and len(split_note(note["text"])) >= 2:
+            if planned_sections(note["text"]):
                 result = extract_in_sections(note, sources[1:])  # issue #21: a long note, section by section
             else:
                 result = call_llm("extract", sources, note["date"])

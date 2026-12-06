@@ -179,6 +179,99 @@ class SplitterTests(unittest.TestCase):
                           and None)
 
 
+class LiveStyleDuplicateTests(unittest.TestCase):
+    """Duplicates seen in the live #21 check: the model repeated a proposal in two sections with a different target name or
+    final full stop. Exact repeats (ignoring case, spaces and trailing punctuation) are merged; a looser match only warns."""
+
+    def item(self, text, target="", category="next_action", due=None, window=""):
+        return {"text": text, "target_name": target, "category": category, "due_date": due, "time_window": window, "quote": text}
+
+    def merge(self, *tagged):
+        return app.merge_section_items(list(tagged))
+
+    def test_a_difference_only_in_trailing_punctuation_is_merged(self):
+        for first, second in (("Ask Eli for the checklist", "Ask Eli for the checklist."), ("Ask Eli for the checklist.", "ask  eli for the CHECKLIST"),
+                              ("Ask Eli for the checklist", "Ask Eli for the checklist!?"), ("Ask Eli for the checklist;", "Ask Eli for the checklist " + chr(0x2026))):
+            with self.subTest(first=first, second=second):
+                merged = self.merge(("Nov 10", self.item(first, "Eli")), ("Recap", self.item(second, "Eli")))
+                self.assertEqual(len(merged["items"]), 1)
+                self.assertEqual(merged["items"][0]["section"], "Nov 10 (also in: Recap)")
+                self.assertEqual(merged["warnings"], [])
+                self.assertNotIn("possible_duplicate_of", merged["items"][0])
+
+    def test_punctuation_inside_the_text_is_not_ignored(self):
+        merged = self.merge(("A", self.item("Send the deck, then call", "Maya")), ("B", self.item("Send the deck then call", "Maya")))
+        self.assertEqual(len(merged["items"]), 2)
+
+    def test_the_live_eli_pair_is_warned_not_merged(self):
+        merged = self.merge(("Nov 10, 2026 - Call with Eli Brooks", self.item("Ask Eli for the exception-handling checklist his team uses", "Eli Brooks")),
+                            ("2026-11-30 Recap of open items", self.item("Ask Eli for the exception-handling checklist his team uses.", "Eli")))
+        self.assertEqual(len(merged["items"]), 2)
+        self.assertEqual([i["section"] for i in merged["items"]], ["Nov 10, 2026 - Call with Eli Brooks", "2026-11-30 Recap of open items"])
+        self.assertEqual(len(merged["warnings"]), 1)
+        self.assertIn("Possible duplicate across sections", merged["warnings"][0])
+        for found in merged["items"]:
+            self.assertTrue(found["possible_duplicate_of"])
+        self.assertIn("Recap", merged["items"][0]["possible_duplicate_of"])
+        self.assertIn("Nov 10", merged["items"][1]["possible_duplicate_of"])
+
+    def test_maya_chen_and_maya_chen_in_brackets_are_never_merged(self):
+        merged = self.merge(("A", self.item("Send the one-page summary", "Maya Chen")), ("B", self.item("Send the one-page summary", "Maya Chen (Cedar Impact)")))
+        self.assertEqual(len(merged["items"]), 2)
+        self.assertTrue(all("also in" not in i["section"] for i in merged["items"]))
+        self.assertEqual(len(merged["warnings"]), 1)
+
+    def test_a_first_word_match_never_merges_even_with_identical_text(self):
+        for one, other in (("Eli", "Eli Brooks"), ("Maya", "Maya Chen"), ("Maya Chen", "Maya Rao"), ("", "Dana")):
+            with self.subTest(one=one, other=other):
+                merged = self.merge(("A", self.item("Send the deck", one)), ("B", self.item("Send the deck", other)))
+                self.assertEqual(len(merged["items"]), 2)
+                self.assertEqual([i["section"] for i in merged["items"]], ["A", "B"])
+                self.assertEqual(len(merged["warnings"]), 1)
+
+    def test_a_blank_target_and_a_named_target_are_related_for_the_warning(self):
+        merged = self.merge(("A", self.item("Wait for Dana to email the application deadline", "")),
+                            ("B", self.item("Wait for Dana to email the application deadline.", "Dana")))
+        self.assertEqual(len(merged["items"]), 2)
+        self.assertEqual(len(merged["warnings"]), 1)
+
+    def test_unrelated_targets_are_never_warned(self):
+        merged = self.merge(("A", self.item("Send the deck", "Maya")), ("B", self.item("Send the deck", "Eli")),
+                            ("C", self.item("Send the deck", "Dana Whitfield")), ("D", self.item("Send the deck", "Priya Nair")))
+        self.assertEqual(len(merged["items"]), 4)
+        self.assertEqual(merged["warnings"], [])
+        self.assertFalse(any("possible_duplicate_of" in i for i in merged["items"]))
+
+    def test_a_different_date_category_or_timing_with_related_targets_is_warned_not_merged(self):
+        base = self.item("Send the deck", "Eli")
+        for variant in (self.item("Send the deck", "Eli Brooks", due="2026-11-10"), self.item("Send the deck", "Eli Brooks", category="waiting"),
+                        self.item("Send the deck", "Eli Brooks", window="next week")):
+            with self.subTest(variant=variant):
+                merged = self.merge(("A", base), ("B", variant))
+                self.assertEqual(len(merged["items"]), 2)
+                self.assertEqual(len(merged["warnings"]), 1)
+
+    def test_the_live_dana_pair_is_a_recorded_limit_neither_merged_nor_warned(self):
+        first = self.item("Wait for Dana to email application deadline.", "")
+        second = self.item("Wait for Dana's response about the application deadline.", "Dana")
+        self.assertLess(app._similarity(first["text"], second["text"]), app.SIMILAR_PROPOSAL)
+        merged = self.merge(("Nov 17", first), ("Recap", second))
+        self.assertEqual(len(merged["items"]), 2)
+        self.assertEqual(merged["warnings"], [])
+
+    def test_the_same_section_is_never_warned_against_itself(self):
+        merged = self.merge(("A", self.item("Send the deck", "Eli")), ("A", self.item("Send the deck now", "Eli Brooks")))
+        self.assertEqual(merged["warnings"], [])
+
+    def test_a_warned_item_reaches_the_review_row_as_a_badge(self):
+        merged = self.merge(("A", self.item("Ask Eli for the checklist", "Eli Brooks")), ("B", self.item("Ask Eli for the checklist.", "Eli")))
+        for found in merged["items"]:
+            found.setdefault("category", "next_action")
+            row = app.review_extras(found)
+            self.assertTrue(row["possible_duplicate_of"])
+            self.assertTrue(row["section"])
+
+
 class MergeTests(unittest.TestCase):
     def item(self, text, target="", category="next_action", due=None, window=""):
         return {"text": text, "target_name": target, "category": category, "due_date": due, "time_window": window, "quote": text}

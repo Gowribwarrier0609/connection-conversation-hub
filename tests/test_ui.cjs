@@ -24,6 +24,7 @@ module.exports = async function runUIContracts() {
       {id:2,text:'Await query response',company_id:'c',company_name:'Cedar',target_contact_id:'samira',target_name:'Samira',source_contact_name:'Samira',status:'waiting',due_date:null,evidence:'Asked',source_note:'Asked',source_date:'2026-11-02'}]};
   let suggestionResolve, failStatus=false, confirmResult=true, failExtraction=false, failSave=false;
   const captureRequests=[];
+  let holdExtract=null,planFail=false,planReply={long:true,sections:['a','b'],seconds_limit:180};const planRequests=[];
   const dateRequests=[];const timers=[];let suggestDateReply=async()=>({suggestion:null});
   const peopleCalls=[];let peopleReply=async()=>({});
   const fetch=async(url,options)=>{
@@ -39,6 +40,7 @@ module.exports = async function runUIContracts() {
     }
     if(['/api/save-note','/api/extract','/api/manual-draft','/api/approve'].includes(url)){
       const body=JSON.parse(options.body);captureRequests.push({url,body});
+      if(url==='/api/extract'&&holdExtract)await holdExtract;
       if(url==='/api/save-note'){
         if(failSave)return {ok:false,json:async()=>({error:'Synthetic note save failure'})};
         const exists=fixture.notes.some(n=>n.contact_id===body.contact_id&&n.date===body.date&&n.text===body.text.trim());
@@ -58,6 +60,7 @@ module.exports = async function runUIContracts() {
       fixture.pending_drafts=[structuredClone(draft)];
       return {ok:true,json:async()=>({draft})};
     }
+    if(url==='/api/note-plan'){planRequests.push(JSON.parse(options.body));if(planFail)return {ok:false,json:async()=>({error:'Synthetic plan failure'})};return {ok:true,json:async()=>planReply};}
     throw Error('Unexpected mocked request '+url);
   };
   const makeContext=()=>vm.createContext({document:{getElementById:get,createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})},window:{addEventListener(){}},setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout:id=>{if(id)timers[id-1]=null;},fetch,structuredClone,confirm:()=>confirmResult,console});
@@ -403,6 +406,71 @@ module.exports = async function runUIContracts() {
   passed.push('the browser\'s note comparison rule gives the same results as the server\'s for whitespace, capitals and the sharp s');
   fixture.notes=before.notes;get('note-text').value=before.text;get('note-date').value=before.date;get('contact').value=before.contact;
   await vm.runInContext('refresh()',context);
+  }
+  // Issue #21: a long note says how it will be read while it waits, and the button cannot be pressed twice.
+  {
+  const before={notes:fixture.notes,text:get('note-text').value,date:get('note-date').value,contact:get('contact').value};
+  const longText=('A sentence about a long conversation. '.repeat(120)).trim()+'\n\n'+('Another sentence about the same call. '.repeat(120)).trim();
+  const shortText='A short saved note. I will send the outline.';
+  const tick=async()=>{for(let n=0;n<5;n++)await new Promise(resolve=>setImmediate(resolve));};
+  const prepare=async text=>{
+    await tick();  // let any refresh started earlier finish, so it cannot overwrite the notes set below
+    vm.runInContext('draft=null;noteDirty=false;reviewDirty=false',reloaded);
+    fixture.notes=[{id:'progress-note',contact_id:'maya',date:'2026-12-01',text}];fixture.pending_drafts=[];
+    get('contact').value='maya';get('note-date').value='2026-12-01';await vm.runInContext('refresh()',reloaded);await tick();
+    get('contact').value='maya';get('note-date').value='2026-12-01';get('note-text').value=text;vm.runInContext('updateCaptureFlow()',reloaded);
+    captureRequests.length=0;planRequests.length=0;
+  };
+  const progress=()=>get('extract-progress');
+  const extractRequests=()=>captureRequests.filter(r=>r.url==='/api/extract').length;
+  assert.ok(longText.length>4000);
+  await prepare(longText);
+  planFail=false;planReply={long:true,sections:['s1','s2','s3','s4','s5','s6'],seconds_limit:180};
+  let release;holdExtract=new Promise(resolve=>release=resolve);
+  const first=get('extract').fire('click');await tick();
+  assert.equal(planRequests.length,1);assert.equal(planRequests[0].text,longText);
+  assert.equal(progress().hidden,false);
+  assert.match(progress().textContent,/This note is long: extracting it in 6 sections\./);assert.match(progress().textContent,/up to about 3 minutes/);assert.match(progress().textContent,/nothing is saved until you approve/);
+  assert.equal(get('extract').disabled,true);assert.equal(get('save-note').disabled,true);assert.equal(get('manual-review').disabled,true);assert.equal(get('note-text').disabled,true);
+  const second=get('extract').fire('click');await tick();
+  assert.equal(extractRequests(),1,'a second press while it waits sends nothing');assert.equal(planRequests.length,1);
+  release();await first;await second;holdExtract=null;
+  assert.equal(extractRequests(),1);assert.equal(progress().hidden,true);assert.equal(progress().textContent,'');
+  passed.push('a long note says it is extracting in N sections and for about 3 minutes while it waits, the buttons stay disabled, a second press sends nothing, and the message goes away');
+
+  // The plan could not be fetched: a general message, and extraction still goes ahead.
+  await prepare(longText);planFail=true;holdExtract=new Promise(resolve=>release=resolve);
+  const unplanned=get('extract').fire('click');await tick();
+  assert.match(progress().textContent,/This note is long and may be extracted in several sections\. This can take up to about 3 minutes\./);
+  release();await unplanned;holdExtract=null;planFail=false;
+  assert.equal(extractRequests(),1);assert.equal(progress().hidden,true);
+  passed.push('if the plan cannot be fetched, a general long-note message is shown and extraction still runs');
+
+  // A long note that is not split (one section) has no message, but still extracts.
+  await prepare(longText);planReply={long:false,sections:[],seconds_limit:180};
+  await get('extract').fire('click');
+  assert.equal(planRequests.length,1);assert.equal(progress().hidden,true);assert.equal(extractRequests(),1);
+  passed.push('a long note that will be one request shows no section message');
+
+  // A short note is unchanged: no plan request, no message, one extraction request.
+  await prepare(shortText);planReply={long:true,sections:['a','b'],seconds_limit:180};
+  holdExtract=new Promise(resolve=>release=resolve);
+  const shortRun=get('extract').fire('click');await tick();
+  assert.equal(planRequests.length,0);assert.equal(progress().hidden,true);assert.equal(progress().textContent,'');
+  release();await shortRun;holdExtract=null;
+  assert.equal(planRequests.length,0);assert.equal(extractRequests(),1);assert.equal(progress().hidden,true);
+  passed.push('a short note sends no plan request and shows no message');
+
+  // An extraction that fails clears the message too.
+  await prepare(longText);planReply={long:true,sections:['a','b','c'],seconds_limit:180};failExtraction=true;
+  await get('extract').fire('click');
+  assert.equal(progress().hidden,true);assert.equal(progress().textContent,'');assert.equal(get('extract').disabled,false);
+  failExtraction=false;
+  passed.push('a failed extraction clears the long-note message and frees the button');
+
+  vm.runInContext('draft=null;noteDirty=false;reviewDirty=false',reloaded);
+  fixture.notes=before.notes;fixture.pending_drafts=[];get('note-text').value=before.text;get('note-date').value=before.date;get('contact').value=before.contact;
+  await vm.runInContext('refresh()',reloaded);
   }
   // Issue #38: add and edit contacts and companies.
   {
