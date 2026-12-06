@@ -764,7 +764,7 @@ Automated checks (`tests/test_suggestions.py`, 18 tests): context for both cases
 | 1. Paired cases for one contact | Pass (fixture). Browser: Pass (see below) |
 | 2. Rationale and quote support each topic; unrelated notes excluded; preference not a past hire | Pass in fixture and automated checks (exact quotes, no cross-contact notes, flag for unsupported past-hire claims). Live model: Not run |
 | 3. Optional conversation purpose | Built in part D (fixture and automated checks); browser and live: Not run (see the part D section) |
-| 4. Variety of question kinds | Not started (part E) |
+| 4. Variety of question kinds | Built in part E (fixture and automated checks); browser and live: Not run (see the part E section) |
 | 5. Open and waiting actions as cited sources | Not started (part B) |
 | 6. Record relevance, answerability, unsupported assumptions, fixture versus live | Fixture recorded above (author's reading). Live: Not run |
 | Lead's comment: a topic marked "do not raise" is never suggested and not turned into a task | Partly done: suggestions (part C); extraction warning planned as C2 after #42 |
@@ -1377,3 +1377,61 @@ Drafted with assistance from Claude (Anthropic), under the direction of the proj
 **Limits.** The purpose is a hint, not a guarantee: a real model may ignore it, and the app has no way to measure fit beyond the quote and do-not-raise checks. The follow-up notice only looks at whether any note or action is among the sources, not whether they are relevant. Question variety (part E) is separate and not started. Possible merge overlap with #22, #52, #43 and part E (the same suggest request, prompt and cards).
 
 Drafted with assistance from Claude (Anthropic), under the direction of the project author. The fit judgements above are the drafter's, not an independent rating.
+
+## Issue #6, part E: variety of question kinds
+
+**What "variety" means here.** The repository defines no kinds, so this is a working definition. Each suggested question carries one of four labels:
+- **Follow up:** builds on something said or promised in a note or action.
+- **Clarify:** asks about an uncertain or missing detail (timing, scope).
+- **Their view:** an open question about their experience, view or path.
+- **Next step:** asks about a role, process, introduction or what happens next.
+
+**How the model is asked for variety.** The live schema requires a `kind` for every question. The prompt asks for a mix of kinds rather than three of the same kind, and not to draw all three questions from one source when other relevant sources are supplied, **only where the sources support it**: never invent context to add variety, and return fewer questions if the sources support only one kind. Sources, exact quotes, three at most, the do-not-raise list, the purpose and "no tracker actions" are unchanged.
+
+**What the app does.**
+- **Validation:** a `kind` must be one of the four (anything else is rejected like any malformed item); a **missing** kind is tolerated, so older replies and the JSON-mode fallback still work. The app never guesses a kind from the wording.
+- **Soft note:** if a reply has three questions that all carry the same kind and **no purpose is chosen** (a purpose legitimately narrows the kinds), the results show "All three questions are the same kind (…). Check whether another angle is worth asking." Nothing is dropped and nothing is retried. No note for fewer than three questions (for example after a do-not-raise drop), for missing kinds, or when a purpose is set.
+- **Screen:** each question shows a small tag with its kind (none if the reply has no kind).
+- **Not stored:** kinds are not saved anywhere.
+- **Source spread is not an app warning.** One note can legitimately drive all three follow-ups, so spread is only a test metric on the stand-ins.
+
+**Observation: repetition in the existing stand-in replies (before part E).** Counting distinct cited sources in the 15 hand-written replies that existed before part E (none carries a kind), 14 of which have questions:
+
+| Distinct cited sources | Replies |
+| --- | --- |
+| 1 (all three questions from one source) | 2: `with-history` (all from `note:maya-2`), `purpose-get-to-know` (all from her contact details) |
+| 2 | 8: `without-history`, `long-history-off`, `avoid-complying`, `avoid-ignoring`, `avoid-details-only`, `purpose-follow-up`, and the get-to-know and role history-off replies |
+| 3 | 4: `with-actions`, `long-history-baseline`, `long-history-retrieval`, `purpose-role` |
+
+History-off contexts hold only two sources (contact and company details), so at most two distinct sources is unavoidable there. This is an observation about **hand-written fixtures**, not about a model's behavior. Maya's existing `with-history` reply was deliberately **not changed** (earlier browser checks and PR #43's rating tests rely on it), and none of the existing replies was touched; because a missing kind is tolerated, they show no tag and no note.
+
+**New fixture-only cases** (flag `--with-variety`; contacts Jordan Lee and Sam Ortiz, both at Northstar, not in `synthetic_seed.json`; without the flag nothing changes). Hand-written stand-ins, not a live model.
+
+| Case | Contact, history | Questions | Kinds | Distinct sources | Note |
+| --- | --- | --- | --- | --- | --- |
+| `variety-mixed` | Jordan, on | 3 | follow up, clarify, their view | 3 (two notes, contact details) | None |
+| `variety-same-kind` | Sam, on (a model that ignores the rule) | 3 | follow up ×3 | 2 | "All three questions are the same kind (follow up)…" |
+| `variety-sparse` | Jordan, off | 2 | their view ×2 | 1 (contact details) | None: details support one kind, fewer than three questions, nothing invented |
+| `variety-same-kind-history-off` | Sam, off | 2 | their view ×2 | 2 | None |
+
+**Fixture results:** pass (`tests/test_variety.py`, 27 tests; `tests/test_ui.cjs`; `http_acceptance.py`). They check the schema and validation, the prompt wording, the note rules, that nothing is dropped or retried, exact quotes in every new reply, isolation from colleagues' notes, no tracker changes, and that no existing reply carries a kind. They show the labels are validated, shown and counted, **not that a real model varies its questions**. Live results: **Not run.**
+
+| Criterion | Status |
+| --- | --- |
+| Questions are labelled with a small fixed set of kinds; the model is asked for a mix without inventing context | Pass in fixture and automated checks. Live: Not run |
+| A reply with all one kind gets a soft note; nothing is dropped or retried; no note with a purpose, fewer than three questions or missing kinds | Pass (automated) |
+| Sources that support only one kind give fewer or same-kind questions with nothing invented | Pass in the fixture (`variety-sparse`). Live: Not run |
+| Existing rules and existing replies unchanged | Pass (automated) |
+| Browser check | Pass (as recorded in the PR description by its author, checked on 2026-12-06 with `py -3.12 tests/fixture_server.py --with-variety`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model; "No specific purpose" throughout). Details below |
+
+**Browser check, as observed (fixture replies):**
+- **Jordan Lee, history on:** three questions tagged Follow up, Clarify and Their view, from three different sources (the notes of 2026-11-24 and 2026-10-27, and his contact details). No same-kind note.
+- **Sam Ortiz, history on:** three questions all tagged Follow up, the note "All three questions are the same kind (follow up)..." shown, and all three kept.
+- **History off:** Jordan gave two Their view questions from contact details and no note; Sam gave two details-only questions and no note.
+- **Sam with the do-not-raise topic "decision-log template":** one question left out with its notice, two remained, and no same-kind note.
+- **Maya Chen unchanged:** her usual three questions, no tags and no note.
+- **Tracker:** no actions.
+
+**Limits.** The kind is the model's own claim: the app cannot check that a question matches its label, and it does not guess. A model can label questions as different kinds while asking near-identical things. The soft note only catches three identical labels. Variety within a chosen purpose is not measured. Known fixture limit: purpose replies exist only for Maya, so choosing a purpose for Jordan or Sam gives a fixture-only message; that is the fixture server, not app behavior. Possible merge overlap with #43 (rating buttons on the same cards), #22/#52 and parts C and D (the same suggest request, prompt and cards).
+
+Drafted with assistance from Claude (Anthropic), under the direction of the project author. The observations above are the drafter's reading of hand-written stand-ins, not an independent rating.
