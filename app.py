@@ -55,14 +55,16 @@ OPTIONAL_EXTRACT_FIELDS = {"actor", "time_window"}
 # (tests/test_tentative_prompt.py) so a measured improvement cannot come from copying a test note.
 TENTATIVE_RULE = (
     "Tentative steps: when the user says they might, could or maybe will do something specific "
-    "(for example 'I might look into their mentorship program sometime'), or someone offers something the user has not accepted "
-    "('she said I could borrow her slides if I wanted'), return an item. Category next_action. The text names the step without the timing words. "
+    "(for example 'I might look into their mentorship program sometime'), or someone offers or suggests a specific step the user has not accepted "
+    "('she said I could borrow her slides if I wanted', 'he said a short checklist for pilot reviews might be handy someday'), return an item. "
+    "Category next_action. The text names the step without the timing words. "
     "time_window holds the vague timing phrase exactly as written (empty if none). "
     "For a tentative item the due_date stays null unless the note gives a specific date or says today or tomorrow. "
     "uncertainty says it is tentative (for example 'Tentative: user said might'). Never invent a scheduled step or a date. "
-    "Not items: a statement that nothing was agreed or that a step is declined or unnecessary ('they are not hiring, so skip it'), "
-    "a feeling, opinion or hope about an outcome, and past regrets. Return nothing for these, and never file them as completed_context, "
-    "which is only for things already done. Use an empty uncertainty only when nothing is uncertain. "
+    "A statement that nothing was agreed does not stop a specific step named beside it from being an item; a note that names no step returns nothing. "
+    "Not items: a step that is declined or unnecessary ('they are not hiring, so skip it'), "
+    "a feeling, opinion or hope about an outcome, a prediction about what someone else may do, and past regrets. Return nothing for these, "
+    "and never file them as completed_context, which is only for things already done. Use an empty uncertainty only when nothing is uncertain. "
 )
 # Wording that signals a future, tentative or conditional promise (used only to warn, never to decide).
 # It also decides which "completed" items survive the new-extraction filter, so it errs towards keeping:

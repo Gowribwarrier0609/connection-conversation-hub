@@ -19,7 +19,7 @@ OLD_SENTENCE = "return no item for it"
 
 def note_texts():
     texts = []
-    for name in ("extraction_eval_set.json", "tentative_guard_cases.json"):
+    for name in ("extraction_eval_set.json", "tentative_guard_cases.json", "idle_remark_cases.json"):
         texts += [c["text"].lower() for c in json.loads((ROOT / "data" / name).read_text(encoding="utf-8"))["cases"]]
     return texts
 
@@ -48,7 +48,9 @@ class TentativeRuleTests(unittest.TestCase):
         rule = app.TENTATIVE_RULE
         for needle in ("return an item", "next_action", "time_window holds", "without the timing words", "unless the note gives a specific date or says today or tomorrow",
                        "uncertainty says it is tentative", "Never invent a scheduled step", "Not items:",
-                       "never file them as completed_context", "past regrets"):
+                       "never file them as completed_context", "past regrets",
+                       "offers or suggests a specific step", "does not stop a specific step named beside it", "a note that names no step returns nothing",
+                       "a prediction about what someone else may do"):
             self.assertIn(needle, rule)
 
     def test_rule_does_not_blank_every_due_date(self):

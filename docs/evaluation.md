@@ -793,6 +793,43 @@ Other measures: development split 41/54 against 40/54, test split 18/41 against 
 
 Drafted with assistance from Claude Code (Anthropic), under the direction of the project author.
 
+## Issue #55: an idle remark that names a step is proposed (December 5, 2026)
+
+Provider OpenRouter, model `openai/gpt-oss-20b`. Live results are runs of synthetic notes; raw responses stay local and uncommitted.
+
+**The conflict.** The note `suggestion-not-commitment` ("Maya said a portfolio might be useful someday, but neither of us agreed to prepare or send one") was labelled to expect one tentative item (relabelled 2026-12-01, confirmed 2026-12-02), but the #49 rule said a statement that nothing was agreed "is not an item", so every prompt tested returned nothing for it. The original V2 live results had recorded "empty items" for this note as correct, and `data/outlier_cases.json` still said so; the December 1 label superseded that.
+
+**Decision (project lead, 2026-12-05).** An idle remark by someone else that names a specific step is proposed as a tentative item, ticked by default like other tentative items, with an uncertainty note and no invented date. The label stays; the rule changes.
+
+**Change** (prompt text only; no schema, validation or UI change). In `TENTATIVE_RULE`: "someone offers something" became "someone offers or suggests a specific step" with a new example ('he said a short checklist for pilot reviews might be handy someday'); "a statement that nothing was agreed" is no longer an exclusion ("does not stop a specific step named beside it from being an item; a note that names no step returns nothing"); and "a prediction about what someone else may do" is a new exclusion. The "declined or unnecessary" exclusion stays. `data/outlier_cases.json` now agrees with the eval set. Seven new guard notes (`data/idle_remark_cases.json`: 3 expect a tentative item, 4 expect nothing) were labelled and confirmed before any run; `tests/test_tentative_prompt.py` pins the new clauses and checks that the rule's examples are in no note, including the new ones.
+
+**Probe, then full run, each against the unchanged #49 rule on the same day** (two servers).
+
+| Probe (about 54 calls per server) | Control | Candidate rule |
+| --- | --- | --- |
+| `suggestion-not-commitment`, proposed | 0 of 5 | 4 of 5 |
+| New positives proposed in at least 4 of 5 runs | 2 of 3 (`summary`, `toolkit`) | 2 of 3 |
+| `case-study` | 0 of 5 | 1 of 5 |
+| Model-proposed extras on 4 empty notes, 4 new negatives, 5 guard negatives | 1 | 0 |
+
+| Full run (32 notes x 3, then the 7 new notes x 3) | Control | Candidate rule |
+| --- | --- | --- |
+| Perfect runs | 65/96 | 64/95 (1 unscored call: a truncated reply on the portfolio note) |
+| Hard problems | 13 | 18 |
+| Missed items on the 4 tentative notes | 3 | 1 |
+| `suggestion-not-commitment`, proposed | 0 of 3 | 1 of 2 scored |
+| Model-proposed extras on the 4 empty notes | 0 | 0 |
+| Any note 3/3 to 0/3 | none | none |
+| New idle-remark notes: `summary`, `toolkit`, `case-study` proposed | 2/3, 3/3, 0/3 | 3/3, 3/3, 0/3 |
+
+Across both runs the portfolio note went from 0 of 8 to 5 of 7 scored runs.
+
+**Against the criteria fixed beforehand.** Met: the note is proposed (4 of 5); at least 2 of 3 new positives proposed; the tentative notes no worse; no regression (perfect runs within 6; no note collapsed); zero model-proposed extras on the empty notes. **At the limit:** hard problems +5 against a limit of +5, which is within the day-to-day noise seen elsewhere but cannot be shown not to be the rule. **Not strictly met:** zero extras on the new negatives: `g55-neg-their-plan` ("Maya said she might attend the conference in March; nothing was agreed") returned one waiting item in 1 of 3 probe runs ("Await response about Maya attending…"), and the unchanged rule returned two in the same run and one earlier, so the rule is not the cause; the model sometimes reads another person's idle plan as a waiting thread.
+
+**Caveats.** The gain is narrow: one note, about one expected item in 150. `case-study` (a benefit, "could be a good conversation starter", not a step) is still not proposed, so the rule does not cover every idle remark. The `target` labels I wrote for the new notes expect the speaker, but the model leaves the target blank because the step is the user's own; the unchanged rule fails the same way, so `target_wrong` is not meaningful for these notes. `g55-neg-declined` returns a kept completed item in every run on both rules (the #41 future-promise wording matches "would"); it is not a model proposal. One model, one day, 3 to 5 runs per note.
+
+**Not claimed.** No browser check (no UI change); no live check of how a user reacts to a ticked idle-remark item. A suggestion-only default (unticked) would be a separate change.
+
 ## Issue #6, part B: open and waiting actions as cited suggestion sources
 
 **What changed.** A suggestion request now also offers the selected contact's tracker actions as sources, so a question can follow up on a waiting thread and quote it. Each action becomes a source `action:<id>` with its status ("Waiting for response" or "To do"), wording, timing as written, due date and uncertainty when present, and the note quote it came from ("(added manually)" for manual actions, which have no note quote). The suggestion prompt says these are the student's own tracker actions, that a follow-up may quote one, and that nothing may be stated or implied as sent, received, agreed, answered or finished unless the quoted text says so. In the interface each source is labelled "Waiting for response · tracker action · from note <date>" or "To do · tracker action · from note <date>", the "Context used" list marks whether each was used by a question, and a line says how many actions were included. The history checkbox now reads "Include prior conversation history and open actions": actions follow it, so with it off only contact and company details are used.
