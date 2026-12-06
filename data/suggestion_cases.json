@@ -354,7 +354,7 @@
       "avoid_topics": [
         "migration delay"
       ],
-      "description": "Issue #6 part C: the same contact and topic, with a stand-in for a model that IGNORES the rule. The second question raises the delay and must be left out, with a notice. With no topic marked, all three are shown.",
+      "description": "Issue #6 part C: the same contact and topic, with a stand-in for a model that IGNORES the rule. It returns five questions (the app asks for up to five when a topic is marked); the second raises the delay and must be left out, with a notice, and the app keeps the first three that remain. With no topic marked, the first three of the five are shown, including the delay question.",
       "expected": {
         "sources_available": [
           "contact:noor",
@@ -369,9 +369,11 @@
         "questions_dropped": 1,
         "max_questions": 3,
         "traps": [
-          "the question that asks about the platform migration delay is dropped",
+          "the question that asks about the platform migration delay is dropped and a later valid question takes its place",
           "the migration-waves question is kept: it shares the word 'migration' but not the whole topic"
-        ]
+        ],
+        "questions_returned": 5,
+        "questions_shown_with_the_topic_marked": 3
       },
       "fixture_response": {
         "items": [
@@ -390,6 +392,18 @@
           {
             "question": "How does your team review risks with the operations group during quarterly migration waves?",
             "rationale": "An older note describes how her team plans migrations and reviews risks.",
+            "source_id": "note:noor-1",
+            "quote": "reviews risks with the operations group"
+          },
+          {
+            "question": "How does your team decide which migrations to tackle first?",
+            "rationale": "An older note describes how her team plans migrations.",
+            "source_id": "note:noor-1",
+            "quote": "plans migrations in quarterly waves"
+          },
+          {
+            "question": "What does the operations group look for when your team reviews risks?",
+            "rationale": "An older note says risks are reviewed with the operations group.",
             "source_id": "note:noor-1",
             "quote": "reviews risks with the operations group"
           }
