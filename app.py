@@ -511,14 +511,16 @@ def call_llm(kind, sources, reference_date):
 
 
 # ---------------------------------------------------------------------------
-# Long and multi-conversation notes (issue #21, part 1). Nothing in this block is called from mutate() yet:
-# it is built and tested on its own first. A long note is split into sections by its own structure, each
-# section is extracted with call_llm() unchanged, and the proposals are merged into one list.
+# Long and multi-conversation notes (issue #21). A note over LONG_NOTE_CHARS is split into sections by its own
+# structure, each section is extracted with call_llm() unchanged, and the proposals are merged into one list that
+# mutate() turns into the usual review. A shorter note never comes here.
 # ---------------------------------------------------------------------------
 LONG_NOTE_CHARS = 4000    # a longer note is extracted section by section
 SECTION_CHARS = 3500      # the largest section sent in one request
 MIN_SECTION_CHARS = 600   # a smaller section is joined to its neighbour
 MAX_MERGED_ITEMS = 100    # same as the review and approval limit
+SECTION_TOTAL_SECONDS = 180   # no new section starts once a note has been extracting this long (a running one finishes)
+SECTION_TIMEOUT_STREAK = 2    # stop after this many timeouts in a row
 SIMILAR_PROPOSAL = 0.6    # word overlap above which two proposals are reported as possible duplicates
 _MONTH = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
 _MONTH_NUMBER = {name: number for number, name in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
@@ -539,7 +541,7 @@ def needs_sections(text):
 
 def heading_date(line):
     """The complete date (day, month and year) a heading starts with, or None. 'Nov 3' alone is not complete."""
-    line = re.sub(_HEADING_MARK, "", line, count=1)
+    line = re.sub(_HEADING_MARK, "", line.lstrip(INVISIBLE), count=1)
     for pattern, order in _FULL_DATES:
         found = pattern.match(line)
         if not found:
@@ -563,7 +565,7 @@ def _heading_starts(text):
     """Offsets where a conversation section starts: a dated or labelled heading, or the first line after a divider."""
     starts, position, previous, after_divider = [], 0, None, False
     for raw in text.split("\n"):
-        line = raw.rstrip("\r")
+        line = raw.rstrip("\r").lstrip(INVISIBLE)  # an invisible character at a line start must not hide a heading
         stripped = line.strip()
         if _is_divider(line):
             after_divider = True
@@ -606,7 +608,7 @@ def _split_long(text, start, end, budget):
 
 
 def _heading_label(text, start):
-    line = re.sub(_HEADING_MARK, "", text[start:].split("\n", 1)[0].strip(), count=1).strip()
+    line = re.sub(_HEADING_MARK, "", text[start:].split("\n", 1)[0].strip().lstrip(INVISIBLE), count=1).strip()
     return line if len(line) <= 80 else line[:77].rstrip() + "..."
 
 
@@ -732,11 +734,50 @@ def merge_section_items(tagged):
                     and _similarity(first["text"], second["text"]) >= SIMILAR_PROPOSAL:
                 warnings.append(f"Possible duplicate across sections: \"{first['text']}\" ({first['_labels'][0]}) and "
                                 f"\"{second['text']}\" ({second['_labels'][0]}). Both are kept; untick one if they are the same task.")
+                first.setdefault("possible_duplicate_of", f"{second['text']} ({second['_labels'][0]})")
+                second.setdefault("possible_duplicate_of", f"{first['text']} ({first['_labels'][0]})")
     for item in kept:
         labels = item.pop("_labels")
         item["section"] = labels[0] + (f" (also in: {', '.join(labels[1:])})" if len(labels) > 1 else "")
     capped = len(kept) > MAX_MERGED_ITEMS
     return {"items": kept[:MAX_MERGED_ITEMS], "warnings": warnings, "capped": capped}
+
+
+def drop_completed(items):
+    """Issue #31: a new extraction result keeps no completed_context item, except a flagged possible future promise."""
+    return [item for item in items if item["category"] != "completed_context" or item.get("_future_promise")]
+
+
+def _is_timeout(problem):
+    return "did not respond within" in str(problem)
+
+
+def _compact_diagnostics(found):
+    """Request metadata only (finish reason, call counts, token and cost numbers, retry kinds); never note or model text."""
+    if not isinstance(found, dict):
+        return None
+    return {key: value for key, value in found.items()
+            if key != "started_at" and (isinstance(value, (bool, int, float)) or (isinstance(value, str) and len(value) <= 60))}
+
+
+def aggregate_diagnostics(records):
+    """One summary over every section's diagnostics: summed calls and token numbers, retries counted."""
+    found = [r["diagnostics"] for r in records if r.get("diagnostics")]
+    if not found:
+        return None
+    total = {"sections": len(records), "sections_with_diagnostics": len(found), "calls": 0, "truncation_retries": 0,
+             "network_retries": 0, "fallbacks": 0, "finish_reasons": []}
+    for diag in found:
+        total["calls"] += diag.get("calls", 0)
+        total["truncation_retries"] += bool(diag.get("truncation_retry"))
+        total["network_retries"] += bool(diag.get("network_retry"))
+        total["fallbacks"] += bool(diag.get("fallback_reason"))
+        if diag.get("finish_reason") and diag["finish_reason"] not in total["finish_reasons"]:
+            total["finish_reasons"].append(diag["finish_reason"])
+        for key, value in diag.items():
+            if key not in ("calls", "max_tokens") and isinstance(value, (int, float)) and not isinstance(value, bool):
+                total[key] = total.get(key, 0) + value
+    return total
 
 
 def _label_list(labels, shown=3):
@@ -759,23 +800,30 @@ def _extract_piece(piece, reference, extra_sources, llm):
         return None, exc
 
 
-def extract_in_sections(note, extra_sources=(), llm=None):
+def extract_in_sections(note, extra_sources=(), llm=None, clock=time.monotonic):
     """Extract a long or multi-conversation note section by section and merge the proposals into one result shaped
     like call_llm()'s, plus 'sections' (what happened to each request). `note` is {id, text, date}. A truncated
     section is halved once; a section that still fails is reported and the others are kept. A quota or key error
-    stops the remaining sections. If no section succeeds, the first error is raised. Nothing is saved here."""
+    stops the remaining sections, as do SECTION_TIMEOUT_STREAK timeouts in a row and SECTION_TOTAL_SECONDS in total.
+    Completed items are dropped per section (issue #31). If no section succeeds, the first error is raised.
+    Nothing is saved here."""
     llm = llm or call_llm
     sections = split_note(note["text"])
-    started = time.monotonic()
+    started = clock()
     tagged, records, warnings, successes = [], [], [], []
     complete, stop, first_problem = True, False, None
     undated, after_note = [], []
+    timeouts_in_row = 0
     for section in sections:
         reference, source = section_reference(section, note["date"])
         if source == "note":
             undated.append(section["label"])
         elif source == "after_note":
             after_note.append(section["label"])
+        if not stop and clock() - started >= SECTION_TOTAL_SECONDS:
+            stop = True
+            warnings.append(f"Stopped before {section['label']}: this note had been extracting for {SECTION_TOTAL_SECONDS} seconds. "
+                            "Later sections were not extracted.")
         if stop:
             records.append({"label": section["label"], "chars": len(section["text"]), "reference_date": reference,
                             "date_source": source, "status": "not run", "items": 0})
@@ -793,9 +841,12 @@ def extract_in_sections(note, extra_sources=(), llm=None):
             if len(pieces) == 2:
                 record["note"] = "Split in half after a truncated response."
             if result is not None:
+                timeouts_in_row = 0
+                result = {**result, "items": drop_completed(result["items"])}
                 successes.append(result)
-                tagged.extend((piece["label"], item) for item in result["items"])
+                tagged.extend((piece["label"], {**item, "reference_date": reference}) for item in result["items"])
                 record["items"] = len(result["items"])
+                record["diagnostics"] = _compact_diagnostics(result.get("diagnostics"))
                 warnings.extend(f"{piece['label']}: {w}" for w in result.get("warnings", []))
                 if result.get("complete", True) is False:
                     complete = False
@@ -804,10 +855,15 @@ def extract_in_sections(note, extra_sources=(), llm=None):
                 first_problem = first_problem or problem
                 complete = False
                 record.update(status="failed", message=str(problem))
+                record["diagnostics"] = _compact_diagnostics(getattr(problem, "diagnostics", None))
                 warnings.append(f"{piece['label']}: could not be extracted ({_reason(problem)}). Its proposals are missing; add them manually or try again.")
+                timeouts_in_row = timeouts_in_row + 1 if _is_timeout(problem) else 0
                 if problem.status in (401, 402, 403, 429):
                     stop = True
                     warnings.append(f"Stopped after {piece['label']}: {_reason(problem)}. Later sections were not extracted.")
+                elif timeouts_in_row >= SECTION_TIMEOUT_STREAK:
+                    stop = True
+                    warnings.append(f"Stopped after {piece['label']}: {SECTION_TIMEOUT_STREAK} timeouts in a row. Later sections were not extracted.")
             records.append(record)
     if not successes:
         raise first_problem or Problem("The note produced no sections to extract.", 400)
@@ -820,10 +876,14 @@ def extract_in_sections(note, extra_sources=(), llm=None):
     if merged["capped"]:
         complete = False
         warnings.append(f"More than {MAX_MERGED_ITEMS} proposals were found; only the first {MAX_MERGED_ITEMS} are shown. Check for missed items.")
-    return {"items": merged["items"], "complete": complete, "warnings": warnings,
-            "model": successes[0].get("model", MODEL), "mode": successes[0].get("mode", "live"),
-            "seconds": round(time.monotonic() - started, 2), "attempts": sum(r.get("attempts", 1) for r in successes),
-            "response_mode": "sectioned", "sections": records}
+    combined = {"items": merged["items"], "complete": complete, "warnings": warnings,
+                "model": successes[0].get("model", MODEL), "mode": successes[0].get("mode", "live"),
+                "seconds": round(clock() - started, 2), "attempts": sum(r.get("attempts", 1) for r in successes),
+                "response_mode": "sectioned", "sections": records}
+    diagnostics = aggregate_diagnostics(records)
+    if diagnostics:
+        combined["diagnostics"] = diagnostics
+    return combined
 
 
 def date_supported(value, quote, reference_date):
@@ -946,8 +1006,20 @@ def source_contact(db, contact_id):
     return dict(c)
 
 
+# Characters that show nothing but are not whitespace to Python: a byte-order mark (a file saved by PowerShell or Notepad can start
+# with one), zero-width spaces and joiners, and the left-to-right and right-to-left marks. At the start of a note or of a heading
+# line they would hide the heading from split_note(), so they are removed from the ends of a note and ignored at a line start.
+INVISIBLE = "".join(map(chr, (0xFEFF, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x2060)))
+_NOTE_ENDS = re.compile("^[\\s" + INVISIBLE + "]+|[\\s" + INVISIBLE + "]+$")
+
+
+def clean_note_text(text):
+    """The note without whitespace or invisible characters at either end. Anything that is not text is returned unchanged."""
+    return _NOTE_ENDS.sub("", text) if isinstance(text, str) else text
+
+
 def input_note(body):
-    text = text_value(body.get("text"))
+    text = text_value(clean_note_text(body.get("text")))
     date = date_value(body.get("date"), False)
     if date > dt.date.today().isoformat():
         raise Problem("A completed conversation cannot have a future date.")
@@ -956,7 +1028,7 @@ def input_note(body):
 
 def save_note(db, contact_id, note, is_conversation=True):
     for old in db.execute("SELECT * FROM notes WHERE contact_id=? AND date=?", (contact_id, note["date"])):
-        if normalized(old["text"]) == normalized(note["text"]):
+        if normalized(clean_note_text(old["text"])) == normalized(clean_note_text(note["text"])):
             return old["id"], True
     note_id = "saved-" + hashlib.sha256((contact_id + note["date"] + normalized(note["text"])).encode()).hexdigest()[:24]
     db.execute("INSERT INTO notes VALUES(?,?,?,?)", (note_id, contact_id, note["date"], note["text"]))
@@ -966,8 +1038,12 @@ def save_note(db, contact_id, note, is_conversation=True):
 
 def review_extras(item):
     """Issue #3 fields on a review row. Defaults keep older drafts and responses working."""
-    return {"actor": item.get("actor", "unclear"), "time_window": item.get("time_window", ""),
-            "uncertainty": item.get("uncertainty", "")}
+    extras = {"actor": item.get("actor", "unclear"), "time_window": item.get("time_window", ""),
+              "uncertainty": item.get("uncertainty", "")}
+    for key in ("section", "reference_date", "possible_duplicate_of"):  # issue #21: only a sectioned note has them
+        if item.get(key):
+            extras[key] = item[key]
+    return extras
 
 
 def default_review(db, contact_id, items):
@@ -1000,7 +1076,8 @@ def draft_view(db, draft):
             for key, value in review_extras(payload["result"]["items"][index]).items():
                 row.setdefault(key, value)
         # Issue #20: a proposal only. Recomputed from the timing text and note date, never stored or saved as a due date.
-        row["suggestion"] = suggest_due_date(row.get("time_window", ""), payload["input"].get("date"))
+        # A sectioned note reads each proposal against its own section's date (issue #21).
+        row["suggestion"] = suggest_due_date(row.get("time_window", ""), row.get("reference_date") or payload["input"].get("date"))
     return {"id": draft["id"], "contact_id": draft["contact_id"], "input": payload["input"],
             "result": payload["result"], "review": review}
 
@@ -1075,11 +1152,13 @@ def mutate(path, body):
                 return {"note_id": note_id, "reused": reused}
         if path == "/api/extract":
             sources = [note, {"id": "source_contact", "text": f"Source contact: {contact['name']}; company id {contact['company_id']}. This is not necessarily the action target."}]
-            result = call_llm("extract", sources, note["date"])
+            if needs_sections(note["text"]) and len(split_note(note["text"])) >= 2:
+                result = extract_in_sections(note, sources[1:])  # issue #21: a long note, section by section
+            else:
+                result = call_llm("extract", sources, note["date"])
             # Filter only new, validated extraction results. Stored drafts retain
             # their original item indexes and remain editable/approvable.
-            result = {**result, "items": [item for item in result["items"]
-                                         if item["category"] != "completed_context" or item.get("_future_promise")]}
+            result = {**result, "items": drop_completed(result["items"])}
         else:
             result = {"items": [], "complete": True, "warnings": [], "mode": "manual", "model": "No AI used"}
         draft_id = secrets.token_urlsafe(16)

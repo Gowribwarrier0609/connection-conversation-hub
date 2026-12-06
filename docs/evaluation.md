@@ -900,3 +900,84 @@ Why some calls never answer or which provider they ran on; whether retrying a fa
 - Changing a contact's company, deleting, importing and multi-user accounts remain out of scope (#47 and later).
 
 Drafted with assistance from Claude Code (Anthropic), under the direction of the project author.
+
+## Issue #21: long and multi-conversation notes
+
+**Problem.** A long note (several conversations, up to the 12,000-character limit) goes to the model as one request. The extraction reply must fit in one response, so a long note risks a truncated reply, missed items, or the 40-item limit, and one failure loses every proposal. The 2026-12-02 baseline never tested a long note live (see "Not tested live" under #8); its one truncation was on a short note.
+
+**Decision (approach A, recorded here and in the PR).** Detect a long note, split it by its own structure, extract each section with the unchanged `call_llm`, and merge the proposals into one review. Alternatives rejected: (B) one request with a larger token limit, which raises cost and truncation exposure for every note and still loses everything on a failure; (C) summarising the note first, which is out of scope and would hide detail the user wrote.
+- **When the splitter is used.** Only length decides: a note of more than **4,000 characters** is split; a note of 4,000 or fewer takes the same single call as before, with the same request, result and screen (no `sections`, no section fields). A short note that holds several dated conversations stays a single call. If the splitter finds fewer than two sections the note also takes the single call.
+- **Why 4,000.** It is a provisional guard, not a measured threshold. Every note in the evaluation set, the held-out set and the guard set is at most 309 characters, so none changes behavior, and 4,000 characters (about 700 words) is already more than twelve times the longest of them. The only truncation seen so far (#30) came from reasoning on a short note, not from input length, and no long note had been run live, so there is no evidence yet for where a real note starts to fail. The live checks below are what would confirm or move the number.
+- **How a note is split.** By dated or labelled headings and dividers, else by blank-line paragraphs packed up to 3,500 characters; a section under 600 characters is joined to a neighbour. Each section is sent as the `input` source, so every quote is an exact quote of the note. A truncated section is halved once.
+- **Reference date.** A section with its own complete date (day, month and year) is read against that date; a section without one, or dated after the note, is read against the note date and the review says so.
+- **Merging.** An exact repeat (same text, target, category, due date and timing) is kept once and credited to every section ("also in"). Similar proposals from different sections are both kept, with a warning and a badge on both cards; the user unticks one. The merged list holds at most 100 proposals, the same as the review and approval limit.
+- **Completed items (#31).** The completed-item filter runs on each section's result before the merge, so completed items cannot use up the 100 slots, and again on the merged result.
+- **Limits that stop the loop.** No new section starts once the note has been extracting for **180 seconds** (a running section finishes), and the loop stops after **two timeouts in a row**. A quota or key error stops it at once. Other failed sections are reported and the rest continue.
+- **Partial results.** The review opens with the proposals of the sections that worked, `complete` is false, and the user sees a warning for each failed section ("could not be extracted ... Its proposals are missing; add them manually or try again") plus a "Stopped after ..." line when the loop stopped. A "Sections of this note" list shows each section as ok, failed or not run. If every section fails, the user gets the first error, as for a single call. Trying again re-runs the whole note.
+- **Nothing is saved before approval.** Extraction only creates a pending draft, as before. Approval is unchanged; the section fields are read-only.
+- **Diagnostics.** Each section keeps compact request metadata (finish reason, call counts, token and cost numbers, retry kinds), and the result adds them up so `evaluate_extraction.py` and the error response keep working. They never hold note or model text.
+
+**What the review shows.** Each proposal shows "From: <section label>" (with "also in" when merged) and the date its timing was read against; the date suggestion on the card (#20, #54) uses that section date, and the note date for a row the user adds by hand. The server computes the first suggestion the same way.
+
+**Cost note.** Every section is at least one provider call, so a long note costs about as many calls as it has sections (six for the fixture note). A truncated reply is now retried once inside `call_llm` (#30: effort low, twice the token limit) before our fallback halves the section, so one truncated section can cost two calls, and up to six calls once halved. A fast network failure is retried once inside `call_llm` (#45); a timeout is not retried. The loop is sequential, so a long note takes about the sum of its sections' times, bounded by the 180-second rule and the two-timeouts rule.
+
+**Timing is checked per section (#42).** The check that a timing phrase appears in the user's own words now looks at the section that was sent, not the whole note. A phrase that appears only in another section is removed with the usual note, which is right because it would belong to another proposal. A phrase in a section's own text is kept even when it sits in a different sentence than the quote.
+
+### Fixture results (hand-written stand-in replies, not a live model)
+
+Fixture: `data/long_note_cases.json`, case `long-six-conversations` (11,768 characters, six sections, 24 expected proposals), with a stand-in reply per section. `tests/test_long_wiring.py` (45 tests) and `tests/test_long_notes.py` (part 1) check the following on it.
+
+| Check | Result |
+| --- | --- |
+| 4,000 characters is one ordinary call; 4,001 is split; a short multi-conversation note and an unsplittable long note stay one call | Pass |
+| Short notes: result and review rows have no section fields | Pass |
+| Six sections, 25 proposals returned, 24 shown (the Eli checklist repeat merged with "also in"); the two Dana deadline proposals kept with a duplicate warning and badge | Pass |
+| Undated section "November 17" read against the note date, with a warning | Pass |
+| Date suggestion: "this week" in the 2026-11-24 section gives 2026-11-27; "by Friday" in the undated section gives 2026-12-04 (note date 2026-12-01) | Pass |
+| Completed items dropped per section and again after the merge; the 100-item cap is not used up by them | Pass |
+| 180 seconds stops new sections; two timeouts in a row stop the rest; a success between timeouts resets the count; other failures do not count; a quota error stops at once | Pass |
+| One failed section (4) keeps 21 proposals, `complete` false, a warning and a failed entry; sections 3 and 4 failing stop 5 and 6; all failing raises the first error and saves no draft | Pass |
+| Diagnostics per section and added up; none holds note or model text | Pass |
+| Nothing saved before approval; selected sectioned proposals approve normally | Pass |
+| UI contract tests: section tag, reading date, duplicate badge, sections panel, partial-result warnings, per-section date suggestion, no tags on a short note | Pass (mocked DOM, not a browser) |
+
+### Live results: Not run
+
+No provider key has been used for #21. The checks below are for the project lead's key, on a disposable seed-only database:
+- **A. Reproduce the problem (criterion 1), old code:** run `long-six-conversations` 3 times on a checkout without this change (3 calls) with `evaluate_extraction.py --cases data/long_note_cases.json --runs 3 --port <old server>`. Record per run: finish reason, whether the truncation retry recovered, items returned against the 24 expected, missed items, time, and which limit was hit (6,000 tokens, the 40-item cap, the timeout) with the exact error text.
+- **B. The new code (criterion 4):** the same case, 3 runs (about 18 to 36 calls). Record per run: each section ok, failed or retried, calls per section, total time, `complete`, merged items against the labels (matched, missed, extras), duplicates merged or warned, correct section labels, the undated-section warning, and tokens and cost from the aggregated diagnostics.
+- **C. Short-note control:** three existing short notes, 3 runs each (9 calls): no `sections`, behavior unchanged.
+- About 40 calls in all. Results go in a separate table from the fixture results above.
+
+### Browser check: Pass
+
+Checked by hand by the project lead on 2026-12-06 (Windows 11, Python 3.12.10, Chrome) with the fixture server `py -3.12 tests/fixture_server.py --with-long-notes` (recorded stand-in replies, not a live model), contact Maya Chen, note date 2026-12-01, pasting the note printed by `--print-long-note`. This is a fixture check; the live checks above are still Not run.
+- **Long note:** the "Sections of this note" list showed 6 sections with 6, 4, 5, 3, 3 and 4 proposals and their reading dates. The review had 24 proposal cards, each with "From: <section> · timing read against <date>". The Eli checklist card showed "(also in: 2026-11-30 Recap of open items)". The two Dana deadline proposals were both kept, with the "Possible duplicate across sections" warning. The undated "November 17" section was read against the note date, with a warning.
+- **Date suggestions:** "Send Maya the summary I promised" ("this week") suggested 2026-11-27, from its section date 2026-11-24. "Email Dana my resume" ("by Friday") suggested 2026-12-04, from the note date.
+- **Nothing saved before approval:** the tracker was empty before approval, and showed 24 actions after approving all.
+- **`--fail-section 4`:** the 2026-11-24 section failed with the timeout message, the other sections' proposals were kept, and the warning was shown.
+- **`--fail-section 3,4`:** "Stopped after 2026-11-24 ...: 2 timeouts in a row. Later sections were not extracted."; sections 3 and 4 failed, sections 5 and 6 showed "not run", and Eli's section kept its 4 proposals.
+- **Short note ("Try an example"):** a single call, with no section labels and no sections list.
+- **Found and fixed during the check:** the Suggest button missing after re-saving an identical note (see below), and a note that starts with an invisible character (see below).
+
+### Found during the browser check
+
+- **A pre-existing bug (from #24, the capture-flow refactor), fixed here.** The page decided whether a note was already saved by comparing its text exactly, while the server treats two notes as the same when they match after lower-casing and collapsing whitespace. So when the server answered "This note is already saved", a paste with different spacing (a trailing space, an extra blank line, Windows line endings) still showed no "Suggest follow-ups with AI" button. `savedCapture()` in `static/app.js` now uses the server's rule. `tests/test_ui.cjs` checks spacing, line-ending, tab, non-breaking-space and capital variants, and that a different note, date or contact is still not treated as saved; `tests/test_app.py` checks the server side and the shared normalization table. The comparison for "Resume saved review" (`matchingReviews`) is still exact and was not changed here.
+- **A leading byte-order mark (BOM) or zero-width character hid the first heading, fixed here.** A note copied from a file written by PowerShell (`Out-File -Encoding utf8`) and opened in Notepad can start with U+FEFF; other editors can add zero-width spaces or joiners. Python does not treat these as whitespace, so the first line no longer looked like a dated heading: the first section became "Start of note" with no date of its own, and in the fixture it failed because no stand-in reply matched. A BOM at the start of a later heading line (two files pasted together) merged that conversation into the previous section. Now `input_note` removes whitespace and invisible characters (BOM, zero-width space, non-joiner, joiner, word joiner, left-to-right and right-to-left marks) from both ends of a note, so extraction and saving see the clean text; `save_note` also ignores them in notes saved earlier; `split_note` ignores them at the start of any line while keeping each section's text exactly as pasted; and the browser's saved-note comparison ignores them too, so the Suggest button still shows. Tests: `tests/test_long_wiring.py` (leading marks, a mark at a later heading, exact quotes, extraction and saving of a BOM-led note), `tests/test_app.py` and `tests/test_ui.cjs` (the shared comparison table). Marks inside a line, or at the start of a line that is not a heading, are left alone.
+- **Test setup, not a bug in #21:** two fixture servers started on port 8767 at the same time. On Windows both bind, the older one keeps answering, and the newer one's flags (for example `--fail-section`) never apply. It also explains the stale "already saved" state seen with an older server's notes.
+
+### Limits and possible follow-ups
+
+- **Headingless notes are not checked live.** The fixture note has dated headings. A long note with no headings falls back to paragraph packing; that path is covered offline only and is a candidate for a later live check.
+- **Every approved item's source is the contact the note was saved under.** In a multi-conversation note saved under one contact, an item about another person still gets that contact as its source (for example Dana's items show Northstar Labs and "Source: Maya Chen"). Changing that is outside the scope of #21.
+- A waiting thread that a later section answers is not resolved (a "waiting" proposal and a later "done" mention both appear).
+- Trying again re-runs every section, including those that worked.
+- Duplicate detection is word overlap, so a duplicate worded very differently is not flagged, and a pair that is not a duplicate can be.
+- The 4,000-character threshold, the 3,500-character section size and the 180-second limit are untested guesses until the live checks run. The 12,000-character note limit is unchanged.
+- Possible merge overlap with #43 (the review and suggestion cards) and #22 (the same fixture server).
+
+### Follow-up (separate issue, not done here)
+
+- **Windows lets two servers share port 8767.** `ThreadingHTTPServer` sets `allow_reuse_address`, which on Windows allows a second process to bind a port that is already in use, so the older server keeps answering and the newer one is silently ignored (checked with two small test servers on a spare port, not with the app). Suggested fix: on Windows use `SO_EXCLUSIVEADDRUSE` (or turn `allow_reuse_address` off there) in `app.py` and `tests/fixture_server.py`, so a second start fails with "address already in use". Until then, stop the old server before starting a new one and check with `netstat -ano | findstr :8767`.
+
+Drafted with assistance from Claude (Anthropic), under the direction of the project author. The fixture results are the drafter's reading of hand-written stand-ins and automated checks, not an independent review.
