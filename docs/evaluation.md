@@ -554,6 +554,8 @@ unrated topics created no rows, tracker actions stayed at zero, and reload clear
 the controls while votes remained stored. This is her reported evidence for that
 revision, not browser validation of the latest merge.
 
+**Browser check of the latest head `d512931` by the project lead (2026-12-06; fixture server, synthetic data, no AI; browser and operating system not recorded): Pass.** Maya Chen, the held-out note `three-statuses` dated 2026-11-02, saved and then given **Suggest follow-ups with AI**: 3 proposals and the line saying review choices are recorded locally. One proposal was edited and another unticked, then approved: only the selected actions entered the tracker. In **Suggest conversation topics**, **Useful** and then **Not useful** on the same question showed "Saved locally: Not useful. You can change your rating."; after a reload the suggestions and button states were gone, as documented, and the tracker was unchanged. This replaces "not browser validation of the latest merge" above for `d512931` only; Harshita's check at `ebb2610` stays her own record. The database-level checks (every disposition, one row per rated question, no row for an unrated question, an edit stored beside its original, the synthetic export containing none of the original words and refusing to overwrite or write outside `data/`) were run offline on synthetic data by the reviewer's assistant (Claude Code), not in the browser.
+
 Refresh and verification performed with assistance from Codex (OpenAI).
 
 ## Issue #29: timing phrase checked against the whole note
