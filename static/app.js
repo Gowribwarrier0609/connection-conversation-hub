@@ -821,9 +821,12 @@ $("save-note").addEventListener(
     })
 );
 
-// Readable name for a retrieved source (contact:<id>, company:<id>, note:<id>).
+// Readable name for a retrieved source (contact:<id>, company:<id>, note:<id>, action:<id>).
 const SOURCE_KINDS = {contact: "Contact details", company: "Company details", note: "Conversation note"};
+const ACTION_STATUS_LABELS = {waiting: "Waiting for response", open: "To do"};
 function sourceLabel(source) {
+    if (source.id.startsWith("action:"))
+        return `${ACTION_STATUS_LABELS[source.status] || "Action"} · tracker action` + (source.date ? ` · from note ${source.date}` : "");
     return (SOURCE_KINDS[source.id.split(":")[0]] || source.id) + (source.date ? ` · ${source.date}` : "");
 }
 
@@ -846,7 +849,8 @@ $("suggest").addEventListener(
             }
             const container = $("suggestions"),
                 cited = new Set(result.items.map(item => item.source_id)),
-                hasNotes = result.sources.some(s => s.id.startsWith("note:"));
+                hasNotes = result.sources.some(s => s.id.startsWith("note:")),
+                actionCount = result.sources.filter(s => s.id.startsWith("action:")).length;
             container.replaceChildren(node(
                 "p",
                 `${result.model} · ${result.seconds}s · ${history ? "With history" : "Without history"} · ${result.attempts || 1} attempt(s)`,
@@ -854,8 +858,12 @@ $("suggest").addEventListener(
             ));
             if (!hasNotes)
                 container.append(node("p", history
-                    ? "No conversation history is recorded for this contact. Using contact and company details only."
+                    ? (actionCount
+                        ? "No conversation notes are recorded for this contact. Using contact and company details and your tracker actions."
+                        : "No conversation history is recorded for this contact. Using contact and company details only.")
                     : "History is off. Using contact and company details only.", "notice"));
+            if (actionCount)
+                container.append(node("p", `Including ${actionCount} open or waiting action${actionCount === 1 ? "" : "s"} from your tracker.`, "small muted"));
             for (const w of result.warnings || [])
                 container.append(node("p", w, "uncertainty"));
             for (const item of result.items) {

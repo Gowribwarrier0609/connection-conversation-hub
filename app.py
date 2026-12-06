@@ -55,6 +55,8 @@ OPTIONAL_EXTRACT_FIELDS = {"actor", "time_window"}
 FUTURE_PROMISE = re.compile(r"\b(will|won't|shall|going to|promised|plans? to|would|might|may|if|once|unless)\b|'ll\b", re.I)
 # Wording that claims a past hire or hiring result (used only to flag a suggestion whose source does not say it).
 PAST_HIRE_CLAIM = re.compile(r"\b(hired|successful(?:ly)? hir\w+|past hires?|previous hires?|new hires?|hiring success)\b", re.I)
+# Wording that claims something was sent, shared or received (used only to flag a suggestion whose source does not say it; issue #6 part B review).
+SENT_CLAIM = re.compile(r"\b(?:i|you|we)(?:['\u2019]ve|\s+have)?(?:\s+(?:already|just|previously|recently))?\s+(?:sent|shared|received)\b", re.I)
 # Suggestions shown per request, and the most a reply may contain before it is rejected as runaway output.
 MAX_SUGGESTIONS = 3
 MAX_SUGGESTION_REPLY = 5
@@ -166,6 +168,45 @@ def optional_text(value, limit, label):
     return value.strip()
 
 
+ACTION_SOURCE_LIMIT = 5  # at most this many tracker actions are offered to one suggestion request
+
+
+def action_source(row):
+    """A tracker action as a citable source: its status, wording, timing, uncertainty and the note quote it came from."""
+    label = "Waiting for response" if row["status"] == "waiting" else "To do"
+    text = f"{label}: {row['text']}"
+    if row["time_window"]:
+        text += f"; timing as written: {row['time_window']}"
+    if row["due_date"]:
+        text += f"; due {row['due_date']}"
+    if row["uncertainty"]:
+        text += f"; uncertainty: {row['uncertainty']}"
+    if row["provenance"] == "manual":
+        text += " (added manually)"
+    elif row["evidence"]:
+        when = f" of {row['note_date']}" if row["note_date"] else ""
+        text += f'{" " if text.endswith((".", "!", "?")) else ". "}From the note{when}: "{row["evidence"]}"'  # no doubled full stop
+    source = dict(id=f"action:{row['id']}", status=row["status"], text=text)
+    if row["note_date"]:
+        source["date"] = row["note_date"]
+    return source
+
+
+def contact_actions(db, contact):
+    """Open and waiting tracker actions about this contact, as cited sources (issue #6, part B). Included: actions whose
+    target is this contact, and actions with no linked target whose source note is with this contact, unless their typed
+    target name is someone else. Done actions and other contacts' actions are left out. Waiting threads come first."""
+    rows = db.execute("""SELECT a.*, n.date AS note_date FROM actions a JOIN drafts d ON a.draft_id=d.id
+        LEFT JOIN notes n ON a.source_note_id=n.id
+        WHERE a.status IN ('open','waiting')
+          AND (a.target_contact_id=? OR (a.target_contact_id IS NULL AND coalesce(n.contact_id, d.contact_id)=?))
+        ORDER BY (a.status='waiting') DESC, a.id DESC""", (contact["id"], contact["id"])).fetchall()
+    full = normalized(contact["name"])
+    chosen = [r for r in rows if r["target_contact_id"] or not (r["target_name"] or "").strip()
+              or normalized(r["target_name"]) in (full, full.split()[0])]
+    return [action_source(r) for r in chosen[:ACTION_SOURCE_LIMIT]]
+
+
 def contact_context(db, contact_id, history=True):
     c = db.execute("SELECT * FROM contacts WHERE id=?", (contact_id,)).fetchone()
     if not c:
@@ -176,6 +217,7 @@ def contact_context(db, contact_id, history=True):
     if history:
         for n in db.execute("SELECT n.* FROM notes n LEFT JOIN note_metadata m ON m.note_id=n.id WHERE n.contact_id=? AND coalesce(m.is_conversation,1)=1 ORDER BY n.date DESC, n.rowid DESC LIMIT 6", (contact_id,)):
             sources.append(dict(id="note:" + n["id"], date=n["date"], text=n["text"]))
+        sources.extend(contact_actions(db, c))
     return sources
 
 
@@ -299,6 +341,9 @@ def call_llm(kind, sources, reference_date):
             "Return at most three questions. Only this contact's own details, their company's details and their own notes are available. "
             "A source saying someone is interested in, prefers or hopes to hire a kind of person is a preference: never present it as a past hire, "
             "a successful hire or a result. The rationale must follow from the quoted source and add no new facts. "
+            "Sources with ids starting 'action:' are the student's own tracker actions with this contact (To do or Waiting for response). "
+            "A follow-up question may refer to one and quote it. Never state or imply that anything was sent, received, agreed, answered "
+            "or finished unless the quoted text says so, and never refer to an action that was not supplied. "
         )
     instruction += "Return only JSON matching this schema: " + json.dumps(schema_for(kind))
     messages = [{"role": "system", "content": instruction},
@@ -448,6 +493,8 @@ def item_warnings(items):
             warnings.append("An unsupported AI date was cleared; review timing before approving.")
         if item.pop("_past_hire_claim", False):
             warnings.append("Check this question: it mentions a past hire or hiring result that its source does not state. " + item["question"])
+        if item.pop("_sent_claim", False):
+            warnings.append("Check this question: it says something was sent, shared or received that its source does not state. " + item["question"])
     return warnings
 
 
@@ -497,6 +544,8 @@ def validate_output(kind, result, sources, reference_date=None):
             claim = PAST_HIRE_CLAIM.search(question + " " + item["rationale"])
             if claim and not PAST_HIRE_CLAIM.search(source_map[source_id]):
                 item["_past_hire_claim"] = True  # flag for review; the question itself is not rejected
+            if SENT_CLAIM.search(question + " " + item["rationale"]) and not SENT_CLAIM.search(source_map[source_id]):
+                item["_sent_claim"] = True  # same: flagged for review, never dropped or retried
     return items
 
 

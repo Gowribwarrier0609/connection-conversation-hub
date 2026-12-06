@@ -695,6 +695,66 @@ Automated checks (`tests/test_suggestions.py`, 18 tests): context for both cases
 - **History off:** the banner "History is off. Using contact and company details only." appeared. The questions cited only Contact details or Company details. The rationale of the hiring-preference question reads "It is a stated interest, not a result."
 - **Eli Brooks:** the fixture-only message was shown.
 
+## Issue #6, part B: open and waiting actions as cited suggestion sources
+
+**What changed.** A suggestion request now also offers the selected contact's tracker actions as sources, so a question can follow up on a waiting thread and quote it. Each action becomes a source `action:<id>` with its status ("Waiting for response" or "To do"), wording, timing as written, due date and uncertainty when present, and the note quote it came from ("(added manually)" for manual actions, which have no note quote). The suggestion prompt says these are the student's own tracker actions, that a follow-up may quote one, and that nothing may be stated or implied as sent, received, agreed, answered or finished unless the quoted text says so. In the interface each source is labelled "Waiting for response · tracker action · from note <date>" or "To do · tracker action · from note <date>", the "Context used" list marks whether each was used by a question, and a line says how many actions were included. The history checkbox now reads "Include prior conversation history and open actions": actions follow it, so with it off only contact and company details are used.
+
+**Which actions are included** (decided with the project lead): open and waiting actions whose target is the selected contact, plus actions with no linked target whose source note is with the selected contact, unless their typed target name is someone else (a name that is not this contact's full or first name, including "her"). Done actions, other contacts' actions and actions linked to another contact are excluded. At most 5 are offered, waiting threads first, then newest first. Manual actions are included. Nothing is written by a suggestion request.
+
+**Results are fixture, not live.** The replies are hand-written stand-ins (`tests/fixture_server.py --with-actions`, `tests/test_suggestion_actions.py`) passed through the app's real retrieval and validation. They show the pipeline keeps follow-ups grounded, not how well a model writes them. Live provider results: **Not run** (needs a configured key and explicit authorization).
+
+Fictional actions seeded by `--with-actions` and what Maya's request should do with them (fixture, checked by the automated tests):
+
+| Action | Maya's sources |
+| --- | --- |
+| Waiting, target Maya: wait for her to review the one-page outline | Included |
+| To do, target Maya: send her a one-page example (no date set) | Included |
+| Waiting, unlinked, source note with Maya: whether a role will open | Included |
+| To do, target Maya, added manually: thank-you note | Included, labelled "(added manually)" |
+| Done, target Maya: thank her for the introduction call | Excluded (done) |
+| Waiting, target Eli | Excluded (another contact's action) |
+| To do, unlinked, source note with Eli | Excluded (another contact's note) |
+| To do, unlinked, typed target Dana, source note with Maya | Excluded (typed target is someone else) |
+
+Per-question check of the "with-actions" fixture reply (the author's reading of hand-written text, not an independent rating):
+
+| Question (short) | Cites | Relevant | Answerable | Unsupported assumption |
+| --- | --- | --- | --- | --- |
+| Would you still be open to reviewing the one-page outline, as you offered? | Waiting thread, quote "She offered to review a one-page pilot evaluation outline." | Yes | Yes | None: it does not say the outline was sent |
+| What should the one-page example cover? | To-do action "Send Maya a one-page example" | Yes | Yes | None: the missing date is not assumed |
+| Anything new on the headcount picture? | Waiting thread, quote "headcount is uncertain" | Yes | Yes | None: it does not assume a role is approved |
+
+Automated checks (`tests/test_suggestion_actions.py`, 25 tests): the included and excluded sets for Maya and Eli; every excluded action's text appears in no source; waiting first and the 5-action limit; actions follow the history setting; unlinked actions with no source note fall back to the draft's contact; typed-name matching; linked-to-another-contact exclusion; marking an action done removes it; the exact source format; actions approved through the app become sources; the reply cites only included actions with exact quotes, a waiting thread gets a follow-up, wording checks against claims beyond the source, the clear error and the fallback when the seeded actions are absent; the prompt carries the action rule; the suggest request changes nothing; and the fixture seeding and `--with-actions` flag. The Node UI test checks the action labels, the count line and the checkbox text.
+
+| Criterion (#6, 5) | Status |
+| --- | --- |
+| Open and waiting actions for the selected contact are available as cited sources | Pass (fixture and automated) |
+| Done actions and other contacts' actions are excluded | Pass (automated) |
+| A waiting thread produces a grounded follow-up, and no claim goes beyond the source | Pass in the fixture and automated checks (exact quote, wording checks). Live model: Not run |
+| A question that says something was sent, shared or received, when its source does not, is flagged for review (never dropped or retried) | Added after review (see "Review follow-up" below). Pass in fixture and automated checks. Live re-run: done by Gowri on 2026-12-06 (an observation, see "Review follow-up" below). Browser check of the new warning: Pass (2026-12-06, see "Review follow-up" below) |
+| Browser check | Pass (checked by hand by the project lead on 2026-12-04 with `py -3.12 tests/fixture_server.py --with-actions`; Windows 11, Python 3.12.10, Chrome 158; fixture replies, not a live model). The tracker showed the 8 seeded actions. Maya with history: "Including 4 open or waiting actions from your tracker."; three questions cite tracker actions with exact quotes; the outline question does not claim it was sent and the headcount question does not assume a role. "Context used" lists exactly the two waiting actions, the manual thank-you ("added manually") and the to-do example, each marked used or not cited. The done action, Eli's actions and "Email Dana my resume" are absent. |
+
+**Review follow-up: flag for unsupported "sent" wording.** Requested in review (Gowri) after her live run, in which 5 of 5 history-on runs produced a question such as "the one-page pilot evaluation outline I sent", while the notes only say Maya offered to review one and the action reads "Wait for Maya to review my outline". In the style of the past-hire flag from #40:
+- **What is flagged:** a suggestion whose question or rationale contains a pronoun (I, you, we), optionally followed by "have" or "'ve" and an adverb ("already", "just", "previously", "recently"), then "sent", "shared" or "received" (for example "I sent", "you've received", "we have shared"), matched case-insensitively and as whole words, **unless** the cited source's own text contains such wording.
+- **What happens:** the item is kept, never dropped or retried, and the results show "Check this question: it says something was sent, shared or received that its source does not state." followed by the question, like the past-hire warning. The prompt rule ("Never state or imply that anything was sent, received, agreed, answered or finished unless the quoted text says so…") is unchanged.
+- **Offline tests** (`tests/test_sent_claim.py`, 20 tests, hand-written replies and no live AI): the exact "outline I sent" case is warned and kept; the same wording is not warned when the cited source says it; each of 18 listed phrases in the question and in the rationale; case, extra spaces and curly apostrophes; no false warning on unrelated wording ("send", "share", "shared interest", "received wisdom", "sentence", "Did she send…?" and others); whole words only; both flags can apply; the item is not retried and the prompt rule is unchanged; history off; extraction unaffected; no existing fixture reply is flagged; no tracker actions, notes or contacts are created. `tests/test_ui.cjs` checks the warning is shown and the question kept.
+- **Fixture reply to see it in the browser:** `py -3.12 tests/fixture_server.py --with-actions --with-sent-claim` serves a stand-in reply (`with-actions-sent-claim`) whose first question says "the outline I sent". The normal `with-actions` reply is unchanged and is served without `--with-sent-claim`.
+- **Browser check: Pass** (checked by hand by the project lead on 2026-12-06; Windows 11, Python 3.12.10, Chrome; `py -3.12 tests/fixture_server.py --with-actions --with-sent-claim`; recorded stand-in replies, not a live model). Observed:
+  - **Maya, history on:** "Including 4 open or waiting actions", and the warning shown above the questions for "Would you still be open to reviewing the one-page pilot evaluation outline I sent?". That question was kept, with its quote "She offered to review a one-page pilot evaluation outline.", and the other two questions had no warning.
+  - **History off:** no warning.
+  - **Restarted with only `--with-actions`:** no warning.
+  - **Tracker:** only the 8 seeded actions.
+- **Live re-run (Gowri, 2026-12-06): an observation by the reviewer, kept apart from the fixture and offline results above.** Gowri ran it herself on a scratch worktree of this branch's head `9ce1556` merged with `main` at `cfb6842`, using OpenRouter `openai/gpt-oss-20b`, Maya Chen with the 8 fictional tracker actions, and a temporary database. She made 7 requests (5 with history on, 2 with it off); all returned HTTP 200 on the first attempt, and she read every question by hand. I did not repeat the run and have not seen the raw responses.
+  - **Offline on that merge:** 199 Python tests pass, HTTP acceptance passes 9 of 9, and the UI contract tests pass.
+  - **Replay of her 4 December live output:** run through the new rule, all 5 "outline I sent" questions are flagged, and none of the 8 action sources contains sent-style wording, so none of them is wrongly excused.
+  - **What the model did:** it still wrote "the outline I sent" in 4 of the 5 history-on requests (5 of 5 on 4 December, with the prompt rule unchanged). All 4 carried the new warning and the question was kept. The fifth said "the example I promised to send", which is accurate and was correctly not flagged. No other sent-type wording was seen going unflagged.
+  - **Context used:** with history on, exactly the 4 correct actions were used in all 5 requests. With history off, none were. No question mentioned Dana, Eli's actions or the done introduction call.
+  - **Limits of this run:** 7 requests, one model and route, synthetic data: an observation, not a rate. There was no control run without the action sources, so it cannot show whether those sources change the output; only 2 of the 15 questions cited an action. Whether each cited quote really supports its question was not rechecked; the earlier 2-of-15 finding predates this change and goes to the #59 review.
+  - **What the rule does not catch (accepted for a warn-only check):** "I'd sent" or "I had sent", "emailed", "forwarded", "submitted", "attached", the passive "was sent", and third-person wording such as "Maya received". It can also flag a harmless question such as "Have you received any updates from finance?" when the source does not use that wording. The live run did not show the model rephrasing around the pattern, so it is not widened now.
+- **Limits:** the check is wording only. A source that says "I sent" about something else suppresses the warning, and a question that merely asks "Have you received the outline?" is flagged although it makes no claim. A claim worded without these pronouns ("the sent outline", "they sent") is not caught. It is a review aid, not a guarantee.
+
+Limits: the model could still word a question beyond an action's quote; the check is the quote plus the prompt rule, and the live runs are where this would show. A typed target name that is a nickname of the contact is treated as someone else. The earlier part A browser record quotes the old checkbox text "Include prior conversation history", which was correct when it was recorded.
+
 ## Issue #45: slow and failed AI calls (timeout retry rejected; fast network failures retried once)
 
 December 4 to 5, 2026. Provider OpenRouter, model `openai/gpt-oss-20b`. Live results below are runs of synthetic notes; raw responses stay local and uncommitted.
