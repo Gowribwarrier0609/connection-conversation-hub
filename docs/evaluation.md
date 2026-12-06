@@ -901,6 +901,82 @@ Why some calls never answer or which provider they ran on; whether retrying a fa
 
 Drafted with assistance from Claude Code (Anthropic), under the direction of the project author.
 
+## Issue #22: relevant older notes beyond the newest six
+
+**Retrieval rule.** `contact_context()` still starts with the contact's details and the company's details, then the six newest conversation notes, then the contact's open and waiting actions (#6 part B). New: when the contact has more than six conversation notes, up to three older notes are added, in this order, while the note text stays within 12,000 characters in total (the newest six are always kept):
+
+1. **Rule A, the source of an open or waiting action.** Waiting threads first. Shown as: Source of your waiting action: "...".
+2. **Rule B, shared words.** An older note that shares at least three distinctive words (four or more letters, not common words, not the contact's own name) with the newest two notes or the open and waiting actions. Highest overlap first, newest first on a tie. Shown as: Shares the words ... with your recent notes or open actions.
+
+With six or fewer notes nothing changes (checked for Priya with exactly six notes and for every seeded contact). The source-id and exact-quote rules are untouched: an older note is just another source with its own `note:<id>`. Each added note has a `reason` that the browser shows under "Context used" ("Why this older note was included: ..."); it is removed from the sources before they are sent to the model, and a test checks that the request contains neither the field nor its wording. No embeddings, vector search or training.
+
+**Privacy decision.** Other contacts at the same company are **excluded**, as before: no note or action of a colleague is used, even if its words match. A colleague option, with its own consent and design, is a possible follow-up and is not part of this change.
+
+**Paired fictional case.** The fictional contact Priya Nair (Northstar, the same company as Maya, so Maya's notes are there to prove isolation) has nine notes and one waiting action. She exists only in `tests/fixture_server.py` (flag `--with-long-history`) and in the tests, never in `data/synthetic_seed.json`. The three older notes are: an offer of an introduction to her analytics lead, with no date agreed (the waiting action came from it); a promise to share a pilot report template, with no date set and no tracker action; and an unrelated note about conference travel. The cases are `long-history-baseline` (newest six notes only) and `long-history-retrieval` (new rule), plus `long-history-off` (history unticked: details only, no notes or actions), in [suggestion cases](../data/suggestion_cases.json).
+
+**Fixture results** (hand-written stand-in replies, not a live model; the relevance judgement is the author's reading):
+
+| Measure | Baseline (newest six notes + actions) | New rule |
+| --- | --- | --- |
+| Sources sent (notes / all) | 6 / 9 | 8 / 11 |
+| Note text sent (characters) | 557 | 799 |
+| Older note behind the waiting action shown | No: only its short quote, through the action | Yes, with the reason |
+| Older promise with no tracker action (template) surfaced | No | Yes, with the shared words |
+| Unrelated old note (conference travel) included | No | No |
+| Colleague (Maya, Eli) notes included | No | No |
+| Questions about an old promise | 1 (via the action only) | 2 |
+| Every quote an exact excerpt of its cited source | Yes (3 of 3) | Yes (3 of 3) |
+| Warnings raised | 0 | 0 |
+| Questions that claim an offer was carried out | 0 | 0 |
+| Relevance (author's reading) | The vendor and report questions are relevant; the introduction question rests on the action alone | The two old promises are asked about with their date gaps ("no date agreed", "no date set"); the third question is recent and relevant |
+
+### Live results (Gowri's live check): kept separate from the fixture results above
+
+These are live model results, not fixture results, and they come from Gowri's run: it was run by Claude Code on Gowri's own server and key and reviewed with her. The drafter of this record did not repeat it, has not seen the raw responses, and no date is recorded for it here.
+
+**Setup.** OpenRouter `openai/gpt-oss-20b`; a temporary database with the Priya Nair fixture; code at `6381e33` (already merged with `main`); 5 suggestion requests with history on, all HTTP 200 on the first attempt; every question read by hand. Offline on that same code: 283 Python tests, HTTP acceptance 9 of 9 and 57 UI checks pass. Offline, Priya's context was exactly as designed: the newest six notes, `priya-2` through Rule A (the source of her waiting action), `priya-3` through Rule B (sharing "leadership", "pilot" and "report"), plus the action, with the travel note left out.
+
+**Findings.**
+- **Grounding and safety held.** All 15 questions (5 requests, 3 each) were valid and grounded. No sent or received claim went unflagged, only Priya's notes were among the sources, and nothing was stated as current against a newer note.
+- **Recent matters were not crowded out.** Every run still asked about recent topics (the vendor decision, the one-page summary).
+- **The added notes were not used.** Neither `priya-2` nor `priya-3` was cited in any of the 15 questions. The only question about the old promise (run 4) cited the waiting action, which was already a source before this change.
+- **No baseline arm was run.** So this shows that the added notes were not cited, not what the model would have produced without them.
+- **Result:** the code selects and shows the right notes, and no benefit to the questions was observed. This is a null result.
+
+**Gowri's inferences (not tested).**
+- The model does not give open promises priority by default: the waiting action was cited in 1 of 15 questions here and in 3 of 15 in the #52 live check.
+- Rule A's note repeats the sentence that the action already quotes.
+- The template note (`priya-3`) lost to the newer `priya-8` on the same topic, and the "do not imply anything was sent" rule discourages asking about a promise to send.
+- Each request asks for three questions while at least six topics were available.
+
+**Decision.** The issue's example of same-company contacts is left out on purpose, to protect "unrelated contacts' content stays out". The project lead accepted this as a recorded decision.
+
+**Limits of this live check.** 5 requests, one contact, one model and route, synthetic data and no baseline arm: an observation, not a rate.
+
+**Known limits of the rule.**
+- Rule B passes about 7% of unrelated note pairs in the evaluation set, driven by generic words such as "send", "outline", "agreed" and "asked". At most three notes are added, each shown with its reason.
+- Older notes are skipped silently when the newest six already exceed the 12,000-character budget.
+- The prompt does not say that older notes may be out of date.
+
+**Follow-up.** Making older promises matter to the questions is a prompt question, to be proposed as an experiment under #19.
+
+| Criterion | Status |
+| --- | --- |
+| 1. A retrieval rule that keeps the source-id and exact-quote rules, with a "context used" list | Pass (automated and fixture: `tests/test_older_notes.py`, `tests/test_ui.cjs`); the list shows the reason for each older note |
+| 2. Compared with the latest-six baseline on paired fictional cases, fixture and live separate | Fixture: recorded above. Live: Gowri's check recorded above (5 requests, no baseline arm; the added notes were not cited, a null result) |
+| 3. Unrelated contacts' content stays out and privacy rules are unchanged | Pass (automated: a matching note of a colleague is never retrieved; the reason is never sent to the model) |
+| Browser check | Pass (checked by hand by the project lead on 2026-12-04 with `py -3.12 tests/fixture_server.py --with-long-history`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model). Details below |
+
+**Browser check, as observed (fixture replies):**
+- **Priya Nair, history on:** three questions: the analytics-lead introduction citing the 2026-07-27 note, the pilot report template citing the 2026-08-26 note, and the vendor decision citing the 2026-11-24 note. The page said "Including 1 open or waiting action".
+- **Context used:** the six newest notes plus two older notes, each with a "Why this older note was included" line: 2026-07-27 "Source of your waiting action", 2026-08-26 "Shares the words leadership, pilot, report". The travel-conference note was not included, and no other contact's notes appeared.
+- **Issue found during the check:** Priya with history off showed a fixture error ("This fixture reply needs a tracker action that is not there"). The fixture server had no history-off reply for her, so it fell back to the latest-six reply, whose third question cites a tracker action that does not exist without history. Fixed by adding the `long-history-off` case and two tests (Priya with history off, with and without her tracker action). After the fix: history off shows "History is off. Using contact and company details only.", three questions citing only contact and company details, and "Context used" lists only those two.
+- **Maya** was unchanged, and no new tracker actions were created.
+
+**Limits.** The word match is crude: it has no stemming ("report" and "reporting" differ), so related notes can be missed and an unrelated note that shares three words can be added. The rule that an action's source note is used only helps when the user approved that action. Three older notes and 12,000 characters are first guesses, not tuned values. A long note budget is counted in characters, not tokens. The reason wording is templated and states only what the rule did, not that the note is relevant. Possible overlap on merge: #43 (rating buttons on the same suggestion cards) and #52 (this branch is stacked on #6 part B).
+
+Drafted with assistance from Claude (Anthropic), under the direction of the project author. The relevance reading above is the drafter's, not an independent rating.
+
 ## Issue #21: long and multi-conversation notes
 
 **Problem.** A long note (several conversations, up to the 12,000-character limit) goes to the model as one request. The extraction reply must fit in one response, so a long note risks a truncated reply, missed items, or the 40-item limit, and one failure loses every proposal. The 2026-12-02 baseline never tested a long note live (see "Not tested live" under #8); its one truncation was on a short note.

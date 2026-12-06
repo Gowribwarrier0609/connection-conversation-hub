@@ -949,7 +949,11 @@ $("suggest").addEventListener(
             for (const s of result.sources) {
                 const entry = node("div", undefined, "history-note");
                 entry.id = "evidence-" + s.id;
-                entry.append(node("strong", `${sourceLabel(s)} · ${cited.has(s.id) ? "used by a question" : "not cited"}`), node("div", s.text));
+                entry.append(node("strong", `${sourceLabel(s)} · ${cited.has(s.id) ? "used by a question" : "not cited"}`));
+                // Older notes added beyond the newest six say why (display only; the model is never sent this).
+                if (s.reason)
+                    entry.append(node("div", `Why this older note was included: ${s.reason}`, "small muted"));
+                entry.append(node("div", s.text));
                 evidence.append(entry);
             }
             container.append(evidence);
