@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -90,7 +91,10 @@ class VersionSettingTests(unittest.TestCase):
 
     def test_the_app_default_is_the_current_prompt_and_the_state_says_which_is_running(self):
         self.assertEqual(app.PROMPT_VERSION, prompts.prompt_version(os.environ.get("EXTRACTION_PROMPT_VERSION")))
-        self.assertEqual(app.state()["prompt_version"], app.PROMPT_VERSION)
+        # app.state() reads the database, so use a temporary one (never data/local.sqlite3, which does not exist on a fresh checkout or in CI).
+        with tempfile.TemporaryDirectory() as temp, patch.object(app, "DB", Path(temp) / "test.sqlite3"):
+            app.initialize()
+            self.assertEqual(app.state()["prompt_version"], app.PROMPT_VERSION)
 
 
 class CurrentPromptUnchangedTests(unittest.TestCase):
