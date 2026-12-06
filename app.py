@@ -73,9 +73,11 @@ TENTATIVE_RULE = (
     "a feeling, opinion or hope about an outcome, a prediction about what someone else may do, and past regrets. Return nothing for these, "
     "and never file them as completed_context, which is only for things already done. Use an empty uncertainty only when nothing is uncertain. "
 )
-# Wording that signals a future, tentative or conditional promise (used only to warn, never to decide).
-# It also decides which "completed" items survive the new-extraction filter, so it errs towards keeping:
-# a kept item is shown unselected for the user to reject, while a dropped one is lost without a trace (#50).
+# Wording that signals a future, tentative or conditional promise. It is checked only on items the model returned as
+# completed_context, and a match does two things: it flags the item (_future_promise), which adds an uncertainty note,
+# makes the review default it to Waiting instead of Done; and it decides whether the item
+# survives the new-extraction filter (drop_completed keeps a completed item only if it is flagged). So it errs
+# towards keeping: a kept item is shown unselected for the user to reject, while a dropped one is lost without a trace (#50).
 # Straight, curly (U+2019) and modifier-letter (U+02BC) apostrophes: notes pasted from email or documents use the
 # curly ones, and the filter must treat "he'd" and "he\u2019d" alike (#50).
 APOSTROPHES = "['\u2019\u02bc]"
