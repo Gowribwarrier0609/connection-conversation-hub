@@ -763,10 +763,10 @@ Automated checks (`tests/test_suggestions.py`, 18 tests): context for both cases
 | --- | --- |
 | 1. Paired cases for one contact | Pass (fixture). Browser: Pass (see below) |
 | 2. Rationale and quote support each topic; unrelated notes excluded; preference not a past hire | Pass in fixture and automated checks (exact quotes, no cross-contact notes, flag for unsupported past-hire claims). Live model: Not run |
-| 3. Optional conversation purpose | Built in part D (fixture and automated checks); browser and live: Not run (see the part D section) |
-| 4. Variety of question kinds | Built in part E (fixture and automated checks); browser and live: Not run (see the part E section) |
+| 3. Optional conversation purpose | Built in part D (fixture and automated checks); browser: see the part D section; live: see [the live check of December 6, 2026](#live-check-of-extraction-and-issue-6-parts-c-to-e-december-6-2026) |
+| 4. Variety of question kinds | Built in part E (fixture and automated checks); browser: see the part E section; live: see [the live check of December 6, 2026](#live-check-of-extraction-and-issue-6-parts-c-to-e-december-6-2026) |
 | 5. Open and waiting actions as cited sources | Not started (part B) |
-| 6. Record relevance, answerability, unsupported assumptions, fixture versus live | Fixture recorded above (author's reading). Live: Not run |
+| 6. Record relevance, answerability, unsupported assumptions, fixture versus live | Fixture recorded above (author's reading). Live: see [the live check of December 6, 2026](#live-check-of-extraction-and-issue-6-parts-c-to-e-december-6-2026) |
 | Lead's comment: a topic marked "do not raise" is never suggested and not turned into a task | Partly done: suggestions (part C); extraction warning planned as C2 after #42 |
 
 **Browser check without a key: Pass** (checked by hand by the project lead on 2026-12-02 with `py -3.12 tests/fixture_server.py` at http://127.0.0.1:8767; Windows 11, Python 3.12.10, Chrome 158; fixture replies, not a live model). Steps: select Maya Chen, tick "Include prior conversation history" and click "Suggest conversation topics"; untick the box and generate again; select Eli Brooks. Observed:
@@ -1311,11 +1311,11 @@ Drafted with assistance from Claude (Anthropic), under the direction of the proj
 
 The kept question "How does your team review risks … during quarterly migration waves?" shares the word "migration" with the topic but not the whole topic, so it stays (a test checks it). Every quote in these replies is an exact excerpt of its cited source.
 
-**Fixture results:** pass (`tests/test_avoid_topics.py`, 53 tests; `tests/test_ui.cjs`; `http_acceptance.py`). Live results: **Not run.** Nothing here says whether a real model follows the prompt rule or how often the safety net would fire.
+**Fixture results:** pass (`tests/test_avoid_topics.py`, 53 tests; `tests/test_ui.cjs`; `http_acceptance.py`). Live results: see [the live check of December 6, 2026](#live-check-of-extraction-and-issue-6-parts-c-to-e-december-6-2026). Nothing here says whether a real model follows the prompt rule or how often the safety net would fire.
 
 | Criterion | Status |
 | --- | --- |
-| A topic the user marks is never suggested for that contact | Pass in fixture and automated checks (prompt rule plus dropping any question that mentions it). Live: Not run |
+| A topic the user marks is never suggested for that contact | Pass in fixture and automated checks (prompt rule plus dropping any question that mentions it). Live: see [the live check of December 6, 2026](#live-check-of-extraction-and-issue-6-parts-c-to-e-december-6-2026) |
 | Marked topics are typed by the user only, stored locally, sent to the AI provider as data (not a source) with each suggestion request, and the box says so | Pass (automated; the wording is checked by tests) |
 | Suggestions create no tracker actions; an existing database is untouched | Pass (automated) |
 | Not turned into a task (extraction) | Not started: C2, after #42 |
@@ -1384,13 +1384,13 @@ Drafted with assistance from Claude (Anthropic), under the direction of the proj
 
 **How fit is checked without a live model.** Automated checks (`tests/test_purpose.py`, 30 tests) confirm: the fixed list and rejection of other values; the label is in the request data, not in the sources or the prompt; each prompt differs and keeps the quote and three-question rules; nothing is sent without a purpose; every quote in every reply is an exact excerpt; the three replies differ; follow-up questions all cite a note or action; role questions use role-related words and do not say a role is approved; get-to-know questions do not use role or application words; the history-off replies cite only contact and company details, with exact quotes, and assume no role is open or approved; the do-not-raise list still drops a question; no tracker actions, notes or contacts are created. The word checks are smoke checks of the hand-written stand-ins, not a quality score, and the fit judgements in the table are the author's reading.
 
-**Fixture results:** pass (`tests/test_purpose.py`, `tests/test_ui.cjs`, `http_acceptance.py`). These show the pipeline, **not that a real model follows the purpose**. Live results: **Not run.**
+**Fixture results:** pass (`tests/test_purpose.py`, `tests/test_ui.cjs`, `http_acceptance.py`). These show the pipeline, **not that a real model follows the purpose**. Live results: see [the live check of December 6, 2026](#live-check-of-extraction-and-issue-6-parts-c-to-e-december-6-2026).
 
 | Criterion | Status |
 | --- | --- |
 | The user can optionally choose a purpose from a fixed list; none is the default and changes nothing | Pass in fixture and automated checks |
 | The purpose reaches the model as data and never as a source; unknown values are rejected | Pass (automated) |
-| Questions fit the purpose | Fixture stand-ins only (author's reading). Live model: Not run |
+| Questions fit the purpose | Fixture stand-ins only (author's reading). Live model: see [the live check of December 6, 2026](#live-check-of-extraction-and-issue-6-parts-c-to-e-december-6-2026) |
 | History off with the follow-up purpose says so and invents nothing | Pass in fixture and automated checks |
 | Source, quote, do-not-raise and tracker rules still apply | Pass (automated) |
 | Browser check | Pass (as recorded in the PR description by its author, checked on 2026-12-05 with `py -3.12 tests/fixture_server.py`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model; contact Maya Chen). Details below |
@@ -1446,9 +1446,9 @@ History-off contexts hold only two sources (contact and company details), so at 
 
 | Criterion | Status |
 | --- | --- |
-| Questions are labelled with a small fixed set of kinds; the model is asked for a mix without inventing context | Pass in fixture and automated checks. Live: Not run |
+| Questions are labelled with a small fixed set of kinds; the model is asked for a mix without inventing context | Pass in fixture and automated checks. Live: see [the live check of December 6, 2026](#live-check-of-extraction-and-issue-6-parts-c-to-e-december-6-2026) |
 | A reply with all one kind gets a soft note; nothing is dropped or retried; no note with a purpose, fewer than three questions or missing kinds | Pass (automated) |
-| Sources that support only one kind give fewer or same-kind questions with nothing invented | Pass in the fixture (`variety-sparse`). Live: Not run |
+| Sources that support only one kind give fewer or same-kind questions with nothing invented | Pass in the fixture (`variety-sparse`). Live: see [the live check of December 6, 2026](#live-check-of-extraction-and-issue-6-parts-c-to-e-december-6-2026) |
 | Existing rules and existing replies unchanged | Pass (automated) |
 | Browser check | Pass (as recorded in the PR description by its author, checked on 2026-12-06 with `py -3.12 tests/fixture_server.py --with-variety`; Windows 11, Python 3.12.10, Chrome; recorded stand-in replies, not a live model; "No specific purpose" throughout). Details below |
 
@@ -1463,3 +1463,30 @@ History-off contexts hold only two sources (contact and company details), so at 
 **Limits.** The kind is the model's own claim: the app cannot check that a question matches its label, and it does not guess. A model can label questions as different kinds while asking near-identical things. The soft note only catches three identical labels. Variety within a chosen purpose is not measured. Known fixture limit: purpose replies exist only for Maya, so choosing a purpose for Jordan or Sam gives a fixture-only message; that is the fixture server, not app behavior. Possible merge overlap with #43 (rating buttons on the same cards), #22/#52 and parts C and D (the same suggest request, prompt and cards).
 
 Drafted with assistance from Claude (Anthropic), under the direction of the project author. The observations above are the drafter's reading of hand-written stand-ins, not an independent rating.
+
+## Live check of extraction and issue #6 parts C to E (December 6, 2026)
+
+**What was run.** 37 live requests on `main` at b3b6966 (after #47, #62 and #64 to #66 had merged), model `openai/gpt-oss-20b` through OpenRouter, on a temporary database with fictional data only (Maya Chen, Noor Haddad, Jordan Lee, Sam Ortiz). Run by Claude Code on the project lead's server and key, and reviewed with the project lead. The pass criteria were written down before any request (v2; v1 was replaced before it ran because it had no control arm, no live extraction and no latency record). Requests ran in priority order: extraction, topics, do-not-raise topics with a control, purpose, question kinds. Small counts: this shows whether the live model behaves badly, not how often. The readings marked "reading" are the AI developer's, not an independent rating.
+
+**Result: no critical failure.** No tracker action was created (0 before and after). Every question and item cited a source and an exact quote. The marked topic never appeared in a returned question. Every question carried a valid kind (76 of 76). Mean latency 3.4 seconds, longest 11.7, no timeouts.
+
+| Part | Criterion | Result |
+| --- | --- | --- |
+| Extraction (6 requests) | All return; quotes exact; no tracker action | Pass |
+| | Categories and actors match the case in at least 2 of 3 runs per note | **Fail for three-statuses (1 of 3).** next-month-window 3 of 3. One waiting item came back with actor "unclear" instead of "other", and one run returned 2 of 3 items |
+| Topics, no purpose (6) | Valid sources and quotes; history off cites only contact and company details | Pass |
+| Do-not-raise, with a control (10) | No returned question mentions the topic | Pass (by construction: the safety net drops a match) |
+| | The control raises the topic by itself in at least 2 of 4 runs | **Uninformative:** 1 of 4, so raw model compliance cannot be judged |
+| | Questions left after the net | In all 3 successful marked runs the net dropped questions (2, 2, 1) and 1 or 2 remained; the up-to-five prompt did not refill to three. One marked run failed (502) |
+| Purpose (11) | Label echoed back; source and quote on every question; notice with no history | Pass (11 of 11) |
+| | Every follow-up question cites a note or action | **Fail:** 1 of 3 runs |
+| Question kinds (8) | Valid kind on every question; two or more distinct kinds in at least half of the runs | Pass (Jordan 4 of 4, Sam 3 of 3); the same-kind note never fired |
+| Failures | Under 20% of requests fail | Pass: 2 of 37 returned 502 "AI result failed structural validation" (5.4%), nothing saved |
+
+**Readings.** Do-not-raise: no clear leak; two of three marked runs kept the broad question "What are the biggest challenges your team faces when planning migrations?", which does not name the topic but invites it. Purpose behaved as a weak hint: the get-to-know and role runs each kept a workshop-date question, and with history off one of two follow-up runs returned a question although the prompt says to return none. Kinds were the same trio (follow up, clarify, perspective) in nearly every run.
+
+**Open question.** 5 of 31 suggestion requests failed validation on the first attempt; 3 passed on the retry in the JSON fallback mode and 2 failed again (the two 502s). Three of the five were Sam Ortiz runs; none were extraction or Jordan runs without a purpose. The cause is not established: the app records no reply content, and no earlier-version comparison was run. Findings that did not block closing the issues are in [review-backlog.md](review-backlog.md).
+
+Raw results and the pre-registered criteria are kept with the project's local records (`live_cde_results_2026-12-06.json`, `live_cde_prereg_2026-12-06.md`).
+
+Drafted with assistance from Claude (Anthropic), under the direction of the project author. The readings above are the drafter's, not an independent rating.
