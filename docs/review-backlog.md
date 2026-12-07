@@ -4,7 +4,7 @@ Original snapshot: `edc45ee`; status refreshed against `870392a` on December 6, 
 no new issues were created. See [review-findings.md](review-findings.md) for evidence,
 coverage, verification limits and the separate S1 triage candidates.
 
-- **R09 — originally S2; selected for #60, 5 min:** Still present at `870392a`. Correct `FUTURE_PROMISE`'s warning-only comment; the flag also controls completed-item retention. Coordinate with #51.
+- **R09 — originally S2; done in #68 (closed #60):** The `FUTURE_PROMISE` comment now says the flag both warns (uncertainty note, review defaults the item to Waiting) and decides which completed items survive the new-extraction filter. Comment-only; the parsed code is unchanged. Kept for traceability.
 - **R10 — originally S2; handover portion upgraded to S1 in triage:** Handover updates merged in #63. Remaining backlog: correct product’s save-first workflow sentence (5–10 min); preserve dated historical results.
 - **R11 — S2, 20–30 min for inventory/check design:** Define ownership/canonical semantics for the four extraction datasets and a shared-label consistency audit. The 22 duplicate note groups are not themselves errors; reconcile unintended differences. #58 fixes only one label. Defer larger consolidation.
 - **R12 — S2, 10–15 min for documentation:** Make Python-only CI coverage explicit; distinguish fixture/scorer checks from browser/live evaluation. Consider UI/HTTP CI separately.
