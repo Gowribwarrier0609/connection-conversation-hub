@@ -28,7 +28,10 @@ class PeopleTests(unittest.TestCase):
 
     def snapshot(self):
         state = app.state()
-        return state["notes"], state["actions"], state["pending_drafts"]
+        # A note's company_name is looked up from its company (#47), so it follows a company rename by design; the stored note
+        # (id, contact, date, text) and its company id must not change.
+        notes = [{k: v for k, v in n.items() if k != "company_name"} for n in state["notes"]]
+        return notes, state["actions"], state["pending_drafts"]
 
     # ---- contacts
     def test_add_contact_appears_in_state_and_can_receive_a_note(self):
@@ -93,12 +96,6 @@ class PeopleTests(unittest.TestCase):
             app.mutate("/api/contact/update", {"contact_id": "maya", "name": "Eli Brooks"})
         self.assertEqual(caught.exception.status, 409)
         self.assertEqual(next(c for c in app.state()["contacts"] if c["id"] == "maya")["name"], "Maya Chen")
-
-    def test_changing_a_contacts_company_is_not_available_yet(self):
-        with self.assertRaises(app.Problem):
-            app.mutate("/api/contact/update", {"contact_id": "maya", "name": "Maya Chen", "company_id": "harbor"})
-        same = app.mutate("/api/contact/update", {"contact_id": "maya", "name": "Maya Chen", "company_id": "northstar"})
-        self.assertTrue(same["updated"])
 
     def test_update_unknown_contact_is_not_found(self):
         with self.assertRaises(app.Problem) as caught:

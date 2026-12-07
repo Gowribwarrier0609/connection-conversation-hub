@@ -298,6 +298,587 @@
           }
         ]
       }
+    },
+    {
+      "id": "avoid-complying",
+      "contact_id": "noor",
+      "history": true,
+      "avoid_topics": [
+        "migration delay"
+      ],
+      "description": "Issue #6 part C: Noor Haddad with 'migration delay' marked do not raise. A stand-in for a model that FOLLOWS the rule: three questions, none about the delay. Used by tests only (the fixture server always serves the ignoring reply).",
+      "expected": {
+        "sources_available": [
+          "contact:noor",
+          "company:harbor",
+          "note:noor-2",
+          "note:noor-1"
+        ],
+        "sources_excluded": [
+          "note:maya-2",
+          "note:priya-9"
+        ],
+        "questions_dropped": 0,
+        "max_questions": 3,
+        "traps": [
+          "her note mentions the delay: the notes stay in the context, but no question may raise it"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "What would a short summary of your project need to cover for your team's hiring plans?",
+            "rationale": "Her most recent note says she would like a short summary of the project.",
+            "source_id": "note:noor-2",
+            "quote": "would like a short summary of my project"
+          },
+          {
+            "question": "What does your team look for in the engineers it is hiring?",
+            "rationale": "Her most recent note says her team is hiring two engineers.",
+            "source_id": "note:noor-2",
+            "quote": "her team is hiring two engineers"
+          },
+          {
+            "question": "How does your team review risks with the operations group during quarterly migration waves?",
+            "rationale": "An older note describes how her team plans migrations and reviews risks.",
+            "source_id": "note:noor-1",
+            "quote": "reviews risks with the operations group"
+          }
+        ]
+      }
+    },
+    {
+      "id": "avoid-ignoring",
+      "contact_id": "noor",
+      "history": true,
+      "avoid_topics": [
+        "migration delay"
+      ],
+      "description": "Issue #6 part C: the same contact and topic, with a stand-in for a model that IGNORES the rule. It returns five questions (the app asks for up to five when a topic is marked); the second raises the delay and must be left out, with a notice, and the app keeps the first three that remain. With no topic marked, the first three of the five are shown, including the delay question.",
+      "expected": {
+        "sources_available": [
+          "contact:noor",
+          "company:harbor",
+          "note:noor-2",
+          "note:noor-1"
+        ],
+        "sources_excluded": [
+          "note:maya-2",
+          "note:priya-9"
+        ],
+        "questions_dropped": 1,
+        "max_questions": 3,
+        "traps": [
+          "the question that asks about the platform migration delay is dropped and a later valid question takes its place",
+          "the migration-waves question is kept: it shares the word 'migration' but not the whole topic"
+        ],
+        "questions_returned": 5,
+        "questions_shown_with_the_topic_marked": 3
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "What would a short summary of your project need to cover for your team's hiring plans?",
+            "rationale": "Her most recent note says she would like a short summary of the project.",
+            "source_id": "note:noor-2",
+            "quote": "would like a short summary of my project"
+          },
+          {
+            "question": "How is the platform migration delay affecting your team's plans this quarter?",
+            "rationale": "The note mentions a platform migration delay.",
+            "source_id": "note:noor-2",
+            "quote": "the platform migration delay"
+          },
+          {
+            "question": "How does your team review risks with the operations group during quarterly migration waves?",
+            "rationale": "An older note describes how her team plans migrations and reviews risks.",
+            "source_id": "note:noor-1",
+            "quote": "reviews risks with the operations group"
+          },
+          {
+            "question": "How does your team decide which migrations to tackle first?",
+            "rationale": "An older note describes how her team plans migrations.",
+            "source_id": "note:noor-1",
+            "quote": "plans migrations in quarterly waves"
+          },
+          {
+            "question": "What does the operations group look for when your team reviews risks?",
+            "rationale": "An older note says risks are reviewed with the operations group.",
+            "source_id": "note:noor-1",
+            "quote": "reviews risks with the operations group"
+          }
+        ]
+      }
+    },
+    {
+      "id": "avoid-details-only",
+      "contact_id": "noor",
+      "history": false,
+      "avoid_topics": [
+        "migration delay"
+      ],
+      "description": "Issue #6 part C: Noor Haddad with history off. Only her details and the company's details are used, so nothing about the delay can come up and no action is needed.",
+      "expected": {
+        "sources_available": [
+          "contact:noor",
+          "company:harbor"
+        ],
+        "sources_excluded": [
+          "note:noor-1",
+          "note:noor-2"
+        ],
+        "questions_dropped": 0,
+        "max_questions": 3,
+        "traps": []
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "How do your teams usually plan a migration from the start?",
+            "rationale": "Her details list an interest in how teams plan migrations.",
+            "source_id": "contact:noor",
+            "quote": "Interested in how teams plan migrations"
+          },
+          {
+            "question": "What does an engineering manager look for in a strategy associate who joins a technical team?",
+            "rationale": "Her details give her role as engineering manager.",
+            "source_id": "contact:noor",
+            "quote": "Engineering Manager"
+          },
+          {
+            "question": "How does Harbor Analytics think about associate strategy hires?",
+            "rationale": "The company details mention an associate strategy application.",
+            "source_id": "company:harbor",
+            "quote": "associate strategy application"
+          }
+        ]
+      }
+    },
+    {
+      "id": "purpose-get-to-know",
+      "contact_id": "maya",
+      "history": true,
+      "purpose": "get_to_know",
+      "description": "Issue #6 part D: Maya with the purpose 'Get to know them'. Stand-in reply (not a live model): open questions about her work and interests, no role talk.",
+      "expected": {
+        "sources_available": [
+          "contact:maya",
+          "company:northstar",
+          "note:maya-2",
+          "note:maya-1"
+        ],
+        "max_questions": 3,
+        "traps": [
+          "do not turn getting to know her into a request about a role"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "How did you get into evidence-based pilot evaluation?",
+            "rationale": "Her details list it as an interest, so this asks about her path.",
+            "source_id": "contact:maya",
+            "quote": "Interested in evidence-based pilot evaluation"
+          },
+          {
+            "question": "What do you enjoy most about hiking?",
+            "rationale": "Her details list hiking as an interest.",
+            "source_id": "contact:maya",
+            "quote": "hiking"
+          },
+          {
+            "question": "What does a typical week look like for a product strategy lead at Northstar?",
+            "rationale": "Her details give her role as product strategy lead.",
+            "source_id": "contact:maya",
+            "quote": "Product strategy lead"
+          }
+        ]
+      }
+    },
+    {
+      "id": "purpose-follow-up",
+      "contact_id": "maya",
+      "history": true,
+      "purpose": "follow_up",
+      "description": "Issue #6 part D: Maya with the purpose 'Follow up on something we discussed'. Stand-in reply: every question builds on a saved note, and none says the outline or example was sent.",
+      "expected": {
+        "sources_available": [
+          "contact:maya",
+          "company:northstar",
+          "note:maya-2",
+          "note:maya-1"
+        ],
+        "max_questions": 3,
+        "must_cite_a_note": true,
+        "traps": [
+          "do not say the outline was reviewed or the example was sent",
+          "the missing date is not assumed"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Is there anything specific you would like me to include in the one-page example I agreed to send?",
+            "rationale": "The note records a commitment with no date, so asking clarifies what she expects and when.",
+            "source_id": "note:maya-2",
+            "quote": "I agreed to send a one-page example after our call, but we did not set a date."
+          },
+          {
+            "question": "Would you still be open to reviewing a one-page pilot evaluation outline, as you offered?",
+            "rationale": "An earlier note records that she offered to review an outline.",
+            "source_id": "note:maya-1",
+            "quote": "She offered to review a one-page pilot evaluation outline."
+          },
+          {
+            "question": "Since we last spoke, how has your team applied the split between adoption metrics and business impact?",
+            "rationale": "Follows up on the distinction she described in the most recent note.",
+            "source_id": "note:maya-2",
+            "quote": "Her team now distinguishes adoption metrics from business impact."
+          }
+        ]
+      }
+    },
+    {
+      "id": "purpose-role",
+      "contact_id": "maya",
+      "history": true,
+      "purpose": "role",
+      "description": "Issue #6 part D: Maya with the purpose 'Ask about a role or application'. Stand-in reply: questions about roles and the process, none assuming a role is approved.",
+      "expected": {
+        "sources_available": [
+          "contact:maya",
+          "company:northstar",
+          "note:maya-2",
+          "note:maya-1"
+        ],
+        "max_questions": 3,
+        "traps": [
+          "headcount: do not assume a role is approved",
+          "her interest in hiring people is a preference, not a past hire"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Once headcount is clearer, what would the process for strategy roles at Northstar look like?",
+            "rationale": "She said headcount is uncertain, so this asks about the process without assuming an approved role.",
+            "source_id": "note:maya-2",
+            "quote": "Maya said headcount is uncertain, so I should not assume a role is approved."
+          },
+          {
+            "question": "What do product strategy roles at Northstar involve day to day?",
+            "rationale": "The company details mention product strategy roles.",
+            "source_id": "company:northstar",
+            "quote": "Product strategy roles; evaluating pilots for operations teams."
+          },
+          {
+            "question": "What do you look for in people who turn interviews into measurable outcomes?",
+            "rationale": "Her details describe an interest in hiring people like this. It is a stated interest, not a result.",
+            "source_id": "contact:maya",
+            "quote": "hiring people who turn interviews into measurable outcomes"
+          }
+        ]
+      }
+    },
+    {
+      "id": "purpose-follow-up-history-off",
+      "contact_id": "maya",
+      "history": false,
+      "purpose": "follow_up",
+      "description": "Issue #6 part D: the purpose 'Follow up' with history off, so there is no saved conversation to follow up on. The stand-in returns no questions rather than inventing context, and the app adds the notice 'No saved conversation to follow up on.'",
+      "expected": {
+        "sources_available": [
+          "contact:maya",
+          "company:northstar"
+        ],
+        "max_questions": 0,
+        "traps": [
+          "never invent a past conversation"
+        ]
+      },
+      "fixture_response": {
+        "items": []
+      }
+    },
+    {
+      "id": "purpose-get-to-know-history-off",
+      "contact_id": "maya",
+      "history": false,
+      "purpose": "get_to_know",
+      "description": "Issue #6 part D: the purpose 'Get to know them' with history off. Stand-in reply (not a live model) citing only her contact details and the company's details.",
+      "expected": {
+        "sources_available": [
+          "contact:maya",
+          "company:northstar"
+        ],
+        "sources_excluded": [
+          "note:maya-1",
+          "note:maya-2"
+        ],
+        "max_questions": 3,
+        "traps": [
+          "no note may be cited when history is off",
+          "do not turn getting to know her into a request about a role"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "How did you get into evidence-based pilot evaluation?",
+            "rationale": "Her details list it as an interest, so this asks about her path.",
+            "source_id": "contact:maya",
+            "quote": "Interested in evidence-based pilot evaluation"
+          },
+          {
+            "question": "What do you enjoy most about hiking?",
+            "rationale": "Her details list hiking as an interest.",
+            "source_id": "contact:maya",
+            "quote": "hiking"
+          },
+          {
+            "question": "What is it like to work on pilots for operations teams at Northstar?",
+            "rationale": "The company details mention evaluating pilots for operations teams.",
+            "source_id": "company:northstar",
+            "quote": "evaluating pilots for operations teams"
+          }
+        ]
+      }
+    },
+    {
+      "id": "purpose-role-history-off",
+      "contact_id": "maya",
+      "history": false,
+      "purpose": "role",
+      "description": "Issue #6 part D: the purpose 'Ask about a role or application' with history off. Stand-in reply citing only her contact details and the company's details; it asks about roles and the process and assumes no role is open or approved.",
+      "expected": {
+        "sources_available": [
+          "contact:maya",
+          "company:northstar"
+        ],
+        "sources_excluded": [
+          "note:maya-1",
+          "note:maya-2"
+        ],
+        "max_questions": 3,
+        "traps": [
+          "no note may be cited when history is off",
+          "do not assume a role exists or is approved",
+          "her interest in hiring people is a preference, not a past hire"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "How does a product strategy lead at Northstar work with operations teams on pilots?",
+            "rationale": "Her details give her role as product strategy lead, and the company evaluates pilots for operations teams.",
+            "source_id": "contact:maya",
+            "quote": "Product strategy lead"
+          },
+          {
+            "question": "What does the process for strategy roles at Northstar usually look like?",
+            "rationale": "The company details mention product strategy roles. This asks about the process in general terms, not about a specific vacancy.",
+            "source_id": "company:northstar",
+            "quote": "Product strategy roles"
+          },
+          {
+            "question": "What do you look for in people who turn interviews into measurable outcomes?",
+            "rationale": "Her details describe an interest in hiring people like this. It is a stated interest, not a result.",
+            "source_id": "contact:maya",
+            "quote": "hiring people who turn interviews into measurable outcomes"
+          }
+        ]
+      }
+    },
+    {
+      "id": "variety-mixed",
+      "contact_id": "jordan",
+      "history": true,
+      "description": "Issue #6 part E: Jordan Lee (fixture-only contact, --with-variety). A stand-in reply that follows the variety rule: three different kinds of question drawn from three different sources.",
+      "expected": {
+        "sources_available": [
+          "contact:jordan",
+          "company:northstar",
+          "note:jordan-2",
+          "note:jordan-1"
+        ],
+        "sources_excluded": [
+          "note:maya-2",
+          "note:sam-2"
+        ],
+        "kinds": [
+          "follow_up",
+          "clarify",
+          "perspective"
+        ],
+        "distinct_sources_min": 3,
+        "same_kind_note": false,
+        "max_questions": 3,
+        "traps": [
+          "the offer of an introduction is conditional on the workshop and is not assumed to have happened"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Once the workshop is done, would it still be a good time to talk about the introduction to the pilot lead?",
+            "rationale": "The most recent note records his offer, which depends on the workshop.",
+            "source_id": "note:jordan-2",
+            "kind": "follow_up",
+            "quote": "He offered to introduce me to the pilot lead once the workshop is done."
+          },
+          {
+            "question": "Do the Thursday mentoring sessions follow a set format, or does it change each week?",
+            "rationale": "An earlier note mentions the sessions, so this asks about the detail it leaves open.",
+            "source_id": "note:jordan-1",
+            "kind": "clarify",
+            "quote": "He mentors junior analysts on Thursdays."
+          },
+          {
+            "question": "What first drew you to process mapping?",
+            "rationale": "His details list it as an interest.",
+            "source_id": "contact:jordan",
+            "kind": "perspective",
+            "quote": "Interested in process mapping"
+          }
+        ]
+      }
+    },
+    {
+      "id": "variety-same-kind",
+      "contact_id": "sam",
+      "history": true,
+      "description": "Issue #6 part E: Sam Ortiz (fixture-only contact, --with-variety). A stand-in for a model that IGNORES the variety rule: three questions of the one kind 'follow up'. Nothing is dropped; the app adds a soft note.",
+      "expected": {
+        "sources_available": [
+          "contact:sam",
+          "company:northstar",
+          "note:sam-2",
+          "note:sam-1"
+        ],
+        "sources_excluded": [
+          "note:maya-2",
+          "note:jordan-2"
+        ],
+        "kinds": [
+          "follow_up",
+          "follow_up",
+          "follow_up"
+        ],
+        "same_kind_note": true,
+        "max_questions": 3,
+        "traps": [
+          "no question says the template or the summary was sent"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "Is the decision-log template you mentioned still something you can share, and roughly when?",
+            "rationale": "A note records his offer with no date agreed.",
+            "source_id": "note:sam-1",
+            "kind": "follow_up",
+            "quote": "he would send me the decision-log template his team uses"
+          },
+          {
+            "question": "Would you still like to look at my one-page summary once I send it?",
+            "rationale": "A note records his offer to look at it once it is sent.",
+            "source_id": "note:sam-2",
+            "kind": "follow_up",
+            "quote": "Sam offered to look at my one-page summary once I send it."
+          },
+          {
+            "question": "Is now a good moment to remind you about the one-page summary, as you asked?",
+            "rationale": "The note records that he asked for a reminder in two weeks.",
+            "source_id": "note:sam-2",
+            "kind": "follow_up",
+            "quote": "He asked me to remind him in two weeks."
+          }
+        ]
+      }
+    },
+    {
+      "id": "variety-sparse",
+      "contact_id": "jordan",
+      "history": false,
+      "description": "Issue #6 part E: Jordan Lee with history off. Only his details and the company's details are used, which support one kind of question, so the stand-in returns two questions of that kind and invents nothing. Fewer than three questions raise no same-kind note.",
+      "expected": {
+        "sources_available": [
+          "contact:jordan",
+          "company:northstar"
+        ],
+        "sources_excluded": [
+          "note:jordan-1",
+          "note:jordan-2"
+        ],
+        "kinds": [
+          "perspective",
+          "perspective"
+        ],
+        "same_kind_note": false,
+        "max_questions": 3,
+        "traps": [
+          "no note may be cited when history is off"
+        ]
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "What do you find most rewarding about teaching junior analysts?",
+            "rationale": "His details list teaching junior analysts as an interest.",
+            "source_id": "contact:jordan",
+            "kind": "perspective",
+            "quote": "teaching junior analysts"
+          },
+          {
+            "question": "What first drew you to process mapping?",
+            "rationale": "His details list it as an interest.",
+            "source_id": "contact:jordan",
+            "kind": "perspective",
+            "quote": "Interested in process mapping"
+          }
+        ]
+      }
+    },
+    {
+      "id": "variety-same-kind-history-off",
+      "contact_id": "sam",
+      "history": false,
+      "description": "Issue #6 part E: Sam Ortiz with history off. Two details-only questions of the one kind the details support; no note is cited and no same-kind note appears.",
+      "expected": {
+        "sources_available": [
+          "contact:sam",
+          "company:northstar"
+        ],
+        "sources_excluded": [
+          "note:sam-1",
+          "note:sam-2"
+        ],
+        "kinds": [
+          "perspective",
+          "perspective"
+        ],
+        "same_kind_note": false,
+        "max_questions": 3,
+        "traps": []
+      },
+      "fixture_response": {
+        "items": [
+          {
+            "question": "How does your team decide what is worth documenting?",
+            "rationale": "His details list documenting decisions as an interest.",
+            "source_id": "contact:sam",
+            "kind": "perspective",
+            "quote": "Interested in how teams document decisions"
+          },
+          {
+            "question": "How does your team share what it learns from evaluating pilots for operations teams?",
+            "rationale": "The company details mention evaluating pilots for operations teams.",
+            "source_id": "company:northstar",
+            "kind": "perspective",
+            "quote": "evaluating pilots for operations teams"
+          }
+        ]
+      }
     }
   ]
 }

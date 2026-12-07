@@ -14,11 +14,19 @@ notes**, or **Resume** under **Saved reviews**. A saved note with a matching pen
 review also offers **Resume saved review**. Save review progress before leaving; only
 selected items are saved to the tracker when you approve.
 
-**Your own people and companies.** Use **Add contact** and **Edit this contact** next to the contact picker, and **Add company** and each company's **Edit** button under Company reminders. Nothing is created or changed until you click Save. If a name already exists exactly, the app asks whether it is the same person or company, and for a different one it asks you to add a detail to the name. AI features send a contact's details and notes to the AI provider, so use fictional data unless you are comfortable with that. Changing a contact's company is not available yet.
+**Your own people and companies.** Use **Add contact** and **Edit this contact** next to the contact picker, and **Add company** and each company's **Edit** button under Company reminders. Nothing is created or changed until you click Save. If a name already exists exactly, the app asks whether it is the same person or company, and for a different one it asks you to add a detail to the name. AI features send a contact's details and notes to the AI provider, so use fictional data unless you are comfortable with that. To move a contact to another company (for example a person who changes jobs), choose the new company in **Edit this contact** and confirm. The contact's saved notes stay credited to the old company, so its reminders still count those conversations; new notes count for the new company, and existing actions keep their company tag. If you add a person who already exists under another company, the prompt can move them instead of adding them twice.
 
 **Company reminders** explains why a company is highlighted. Set **Show upcoming deadlines within (days)** for application deadlines at companies with no saved conversation, and **Show companies with no conversation for more than (days)** for gaps since the latest saved conversation. Choose 1–365 days and click **Apply reminder settings**. Defaults are 14 and 30 days; these page settings are not saved to the database. Priority 1 companies with no saved conversation are also highlighted. These are reminders about recorded activity, not relationship ratings or notifications. Click a company name to filter its approved actions.
 
-AI proposes and you decide: nothing becomes a tracker record until you approve it. AI features send relevant request context to the configured AI provider. The app does not send messages.
+AI proposes and you decide: nothing becomes a tracker record until you approve it. AI features send relevant request context to the configured AI provider. Topics you mark as "do not raise" for a contact are stored in your local database and are also sent to the AI provider with every suggestion request for that contact; the model is told not to raise them, and any question that still uses a topic's words is left out. The app does not send messages.
+
+## Local feedback
+
+When you approve a review, the app records the original proposals, your edits,
+exclusions and manual additions locally. Topic questions offer optional **Useful**
+and **Not useful** ratings. Feedback does not change generation or approval.
+See [local feedback](docs/local-feedback.md) for storage details and the
+synthetic-only structural export command; original wording is never exported.
 
 ## Run locally
 

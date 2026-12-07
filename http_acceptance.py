@@ -87,6 +87,51 @@ def main():
             assert code==200 and empty['draft']['review']==[]
             assert len(call('/api/state')[1]['actions'])==2
             checks.append('empty extraction leaves saved note and approved tracker intact')
+            # Issue #6 part C: a marked topic is stored, sent to suggestions as data, listed in state and removable.
+            code,added=call('/api/avoid-topic',{'contact_id':'maya','topic':'the reorg'})
+            assert code==200 and added['added']
+            assert [x['topic'] for x in call('/api/state')[1]['avoid_topics']]==['the reorg']
+            assert call('/api/avoid-topic',{'contact_id':'nobody','topic':'x'})[0]==404
+            with patch.object(app,'call_llm',return_value={'items':[],'warnings':[],'mode':'test fixture'}) as provider:
+                code,suggested=call('/api/suggest',{'contact_id':'maya','history':False})
+            assert code==200 and suggested['avoided_topics']==['the reorg']
+            assert provider.call_args.kwargs=={'avoid_topics':['the reorg']}
+            assert len(call('/api/state')[1]['actions'])==2
+            assert call('/api/avoid-topic/remove',{'id':added['id']})[0]==200 and call('/api/state')[1]['avoid_topics']==[]
+            checks.append('do-not-raise topic stored, passed to suggestions as data, listed in state and removed over HTTP')
+            # Issue #6 part D: an optional purpose from a fixed list, passed as data; anything else is rejected.
+            with patch.object(app,'call_llm') as provider:
+                assert call('/api/suggest',{'contact_id':'maya','purpose':'sales'})[0]==400
+                provider.assert_not_called()
+            with patch.object(app,'call_llm',return_value={'items':[],'warnings':[],'mode':'test fixture'}) as provider:
+                code,purposeful=call('/api/suggest',{'contact_id':'maya','history':False,'purpose':'follow_up'})
+            assert code==200 and provider.call_args.kwargs=={'purpose':'follow_up'}
+            assert purposeful['purpose_label']=='Follow up on something we discussed'
+            assert purposeful['warnings']==['No saved conversation to follow up on.']
+            assert len(call('/api/state')[1]['actions'])==2
+            checks.append('optional conversation purpose accepted from a fixed list, rejected otherwise, and follow-up without history says so')
+            # Issue #18: feedback is committed with approval, not exposed in state.
+            with app.connect() as db:
+                feedback_rows = db.execute('SELECT disposition FROM review_feedback ORDER BY id').fetchall()
+            assert [r['disposition'] for r in feedback_rows] == ['manual_approved', 'approved', 'unselected']
+            assert 'review_feedback' not in call('/api/state')[1]
+            checks.append('approval feedback recorded locally without exposing records in state')
+            with patch.object(app, 'call_llm', return_value={'items': [
+                {'question':'How do pilots work?', 'source_id':'contact:maya', 'quote':'Synthetic',
+                 'rationale':'Synthetic'}], 'model':'synthetic-fixture'}) as provider:
+                code, topics = call('/api/suggest', {'contact_id':'maya'})
+                assert code == 200
+                key = topics['items'][0]['feedback_id']
+                for rating in ('useful', 'not_useful'):
+                    code, response = call('/api/topic-feedback', {'feedback_id':key, 'rating':rating})
+                    assert code == 200 and response['saved']
+                provider.assert_called_once()
+            assert call('/api/topic-feedback', {'feedback_id':key, 'rating':'invalid'})[0] == 400
+            with app.connect() as db:
+                ratings = db.execute('SELECT * FROM topic_feedback').fetchall()
+            assert len(ratings) == 1 and ratings[0]['rating'] == 'not_useful'
+            assert len(call('/api/state')[1]['actions']) == 2
+            checks.append('optional topic rating persists and updates through HTTP without generation or approval')
 
         finally:
             server.shutdown();server.server_close();thread.join()

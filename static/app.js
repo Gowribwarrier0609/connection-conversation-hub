@@ -191,6 +191,80 @@ function openNote(note) {
         : "Saved note opened. No actions were created. Saving unchanged text reuses this note.");
 }
 
+// Topics the user never wants raised with this contact (typed by the user only; kept in the local database).
+// The result of the last add or remove is shown beside the box (the page-top status line is out of sight down here).
+let avoidMessage = null;
+
+function showAvoidMessage(contactId, text, error = false) {
+    avoidMessage = {contactId, text, error};
+    paintAvoidMessage(contactId);
+}
+
+function paintAvoidMessage(contactId) {
+    const m = avoidMessage && avoidMessage.contactId === contactId ? avoidMessage : null;
+    $("avoid-status").textContent = m ? m.text : "";
+    $("avoid-status").className = m && m.error ? "small error-text" : "small";
+}
+
+function renderAvoidTopics(c) {
+    paintAvoidMessage(c.id);
+    const topics = (state.avoid_topics || []).filter(t => t.contact_id === c.id);
+    $("avoid-list").replaceChildren();
+    if (!topics.length)
+        $("avoid-list").append(node("span", `No topics marked for ${c.name}.`, "small muted"));
+    for (const t of topics) {
+        const chip = node("span", undefined, "avoid-topic"),
+            remove = node("button", "Remove", "secondary");
+        remove.type = "button";
+        remove.setAttribute("aria-label", `Remove the topic ${t.topic}`);
+        remove.addEventListener(
+            "click",
+            () => busy(remove, async () => {
+                try {
+                    await api("/api/avoid-topic/remove", {id: t.id});
+                    await refresh();
+                }
+                catch (e) {
+                    showAvoidMessage(c.id, e.message, true);
+                    throw e;
+                }
+                showAvoidMessage(c.id, `Removed "${t.topic}". Suggestions may raise it again.`);
+                status("Topic removed. Suggestions may raise it again.");
+            })
+        );
+        chip.append(node("span", t.topic), remove);
+        $("avoid-list").append(chip);
+    }
+}
+
+$("avoid-add").addEventListener(
+    "click",
+    () => busy($("avoid-add"), async () => {
+        const topic = $("avoid-input").value.trim(),
+            contactId = $("contact").value;
+        if (!topic) {
+            showAvoidMessage(contactId, "Type a topic first.", true);
+            status("Type a topic first.", true);
+            return;
+        }
+        let result;
+        try {
+            result = await api("/api/avoid-topic", {contact_id: contactId, topic});
+            $("avoid-input").value = "";
+            await refresh();
+        }
+        catch (e) {
+            showAvoidMessage(contactId, e.message, true);
+            throw e;
+        }
+        const text = result.added
+            ? `Added "${topic}". The AI provider will be told not to raise it, and any question that still uses its words is left out.`
+            : `"${result.topic}" is already on the list.`;
+        showAvoidMessage(contactId, text);
+        status(text);
+    })
+);
+
 // Refresh contact context and invalidate outstanding topic suggestions.
 
 function context() {
@@ -204,10 +278,15 @@ function context() {
         node("div", c.role, "small"),
         node("div", c.context, "small muted")
     );
+    renderAvoidTopics(c);
     $("history").replaceChildren();
     for (const n of state.notes.filter(x => x.contact_id === c.id)) {
         const item = node("div", undefined, "history-note");
-        item.append(node("strong", `${n.date} · ${c.name}`), node("div", n.text));
+        item.append(node("strong", `${n.date} · ${c.name}`));
+        // Issue #47: the company the note is credited to, which stays the old one after the contact moves.
+        if (n.company_name)
+            item.append(node("div", `Credited to ${n.company_name}`, "small muted"));
+        item.append(node("div", n.text));
         const open = node("button", "Open note", "secondary");
         open.addEventListener("click", () => openNote(n));
         item.append(open);
@@ -738,6 +817,7 @@ function renderReview() {
                     {
                         draft_id: draft.id,
                         items,
+                        review_items: reviewRows,
                         allow_duplicate: $("allow-duplicate").checked
                     }
                 );
@@ -885,6 +965,9 @@ $("save-note").addEventListener(
     })
 );
 
+// Question kinds (issue #6, part E): the label is the model's own claim, shown as a small tag; replies without one show no tag.
+const KIND_LABELS = {follow_up: "Follow up", clarify: "Clarify", perspective: "Their view", next_step: "Next step"};
+
 // Readable name for a retrieved source (contact:<id>, company:<id>, note:<id>, action:<id>).
 const SOURCE_KINDS = {contact: "Contact details", company: "Company details", note: "Conversation note"};
 const ACTION_STATUS_LABELS = {waiting: "Waiting for response", open: "To do"};
@@ -903,9 +986,11 @@ $("suggest").addEventListener(
             const contactId = $("contact").value,
                 history = $("use-history").checked,
                 generation = ++requestGeneration;
+            const purpose = $("purpose").value;
             const result = await api("/api/suggest", {
                 contact_id: contactId,
-                history
+                history,
+                ...(purpose ? {purpose} : {})
             });
             if (generation !== requestGeneration || contactId !== $("contact").value) {
                 status("Contact/context changed while generating. Previous results were not displayed.");
@@ -920,6 +1005,10 @@ $("suggest").addEventListener(
                 `${result.model} · ${result.seconds}s · ${history ? "With history" : "Without history"} · ${result.attempts || 1} attempt(s)`,
                 "small muted"
             ));
+            if (result.purpose_label)
+                container.append(node("p", `Purpose: ${result.purpose_label}.`, "small muted"));
+            if ((result.avoided_topics || []).length)
+                container.append(node("p", `Avoiding ${result.avoided_topics.length} topic${result.avoided_topics.length === 1 ? "" : "s"} you marked do not raise: ${result.avoided_topics.join(", ")}.`, "small muted"));
             if (!hasNotes)
                 container.append(node("p", history
                     ? (actionCount
@@ -935,12 +1024,41 @@ $("suggest").addEventListener(
                     source = result.sources.find(s => s.id === item.source_id) || {id: item.source_id},
                     sourceLink = node("a", sourceLabel(source), "source");
                 sourceLink.href = "#evidence-" + item.source_id;
+                if (KIND_LABELS[item.kind])
+                    card.append(node("span", KIND_LABELS[item.kind], "kind-tag"));
                 card.append(
                     node("h4", item.question),
                     node("p", item.rationale, "small muted"),
                     sourceLink,
                     node("blockquote", item.quote)
                 );
+                // Ratings are optional, local feedback, independent of generation and actions.
+                if (item.feedback_id) {
+                    const ratingRow = node("div", undefined, "button-row");
+                    const ratingStatus = node("span", "Optional: was this question useful?", "small muted");
+                    ratingStatus.setAttribute("role", "status");
+                    const useful = node("button", "Useful", "secondary");
+                    const notUseful = node("button", "Not useful", "secondary");
+                    for (const [button, rating] of [[useful, "useful"], [notUseful, "not_useful"]]) {
+                        button.type = "button";
+                        button.setAttribute("aria-pressed", "false");
+                        button.addEventListener("click", async () => {
+                            useful.disabled = notUseful.disabled = true;
+                            try {
+                                await api("/api/topic-feedback", {feedback_id: item.feedback_id, rating});
+                                useful.setAttribute("aria-pressed", String(rating === "useful"));
+                                notUseful.setAttribute("aria-pressed", String(rating === "not_useful"));
+                                ratingStatus.textContent = `Saved locally: ${rating === "useful" ? "Useful" : "Not useful"}. You can change your rating.`;
+                            } catch (error) {
+                                ratingStatus.textContent = `Rating was not saved. ${error.message}`;
+                            } finally {
+                                useful.disabled = notUseful.disabled = false;
+                            }
+                        });
+                    }
+                    ratingRow.append(useful, notUseful, ratingStatus);
+                    card.append(ratingRow);
+                }
                 container.append(card);
             }
             const evidence = node("details");
@@ -1124,7 +1242,7 @@ async function afterPeopleChange() {
         renderReview();
 }
 
-function duplicatePanel(ui, result, onSame, onDifferent) {
+function duplicatePanel(ui, result, onSame, onDifferent, move) {
     const label = result.kind === "company" ? "company" : "person";
     ui.decision.replaceChildren(node(
         "p",
@@ -1136,6 +1254,12 @@ function duplicatePanel(ui, result, onSame, onDifferent) {
             same = node("button", `Yes, use ${found.name}${where ? " (" + where + ")" : ""}`, "secondary");
         same.addEventListener("click", () => onSame(found));
         ui.decision.append(same);
+        // Issue #47: the same person added under another company can be moved there instead of duplicated.
+        if (move && found.company_id && found.company_id !== move.company.id) {
+            const moveButton = node("button", `Move ${found.name} to ${move.company.name}`, "secondary");
+            moveButton.addEventListener("click", () => move.run(found));
+            ui.decision.append(moveButton);
+        }
     }
     const different = node("button", `No, add a different ${label}`, "secondary");
     different.addEventListener("click", () => {
@@ -1147,6 +1271,50 @@ function duplicatePanel(ui, result, onSame, onDifferent) {
         onDifferent();
     });
     ui.decision.append(different);
+}
+
+// Issue #47: moving a contact to another company needs a confirmation that says what stays and what changes.
+function confirmMove(ui, request, result) {
+    const count = result.notes,
+        stays = count ? `${count} saved ${count === 1 ? "note stays" : "notes stay"} credited to ${result.from.name}. ` : "";
+    ui.say("");
+    ui.decision.replaceChildren(node(
+        "p",
+        `Move ${result.contact.name} from ${result.from.name} to ${result.to.name}? ${stays}New notes count for ${result.to.name}, and existing actions keep their company tag.`,
+        "uncertainty"
+    ));
+    const confirm = node("button", `Confirm move to ${result.to.name}`, "secondary");
+    confirm.addEventListener("click", async () => {
+        confirm.disabled = true;
+        try {
+            const done = await api("/api/contact/update", {...request, confirm_move: true});
+            ui.close();
+            await afterPeopleChange();
+            status(`${done.contact.name} now belongs to ${result.to.name}. ${count ? `Their ${count} saved ${count === 1 ? "note stays" : "notes stay"} credited to ${result.from.name}.` : ""}`.trim());
+        }
+        catch (e) {
+            ui.say(e.message, true);
+            confirm.disabled = false;
+        }
+    });
+    ui.decision.append(confirm);
+}
+
+async function moveExistingContact(ui, found, company) {
+    const current = state.contacts.find(x => x.id === found.id) || found,
+        request = {contact_id: found.id, name: current.name, role: current.role || "", context: current.context || "", company_id: company.id};
+    try {
+        const result = await api("/api/contact/update", request);
+        if (result.needs_decision === "move_company")
+            confirmMove(ui, request, result);
+        else {
+            ui.close();
+            await afterPeopleChange();
+        }
+    }
+    catch (e) {
+        ui.say(e.message, true);
+    }
 }
 
 function openNewContactForm() {
@@ -1165,16 +1333,21 @@ function openNewContactForm() {
             const result = await api("/api/contact/create", {...body, confirm_new: confirmNew});
             if (result.needs_decision) {
                 ui.say("");
+                const chosen = state.companies.find(x => x.id === body.company_id);
                 duplicatePanel(
                     ui,
                     result,
                     found => {
                         ui.close();
-                        selectContactIfSafe(found.id, found.name);
+                        if (found.id === currentContact()?.id)
+                            status(`Using the existing contact ${found.name}.`);
+                        else
+                            selectContactIfSafe(found.id, found.name);
                     },
                     () => {
                         confirmNew = true;
-                    }
+                    },
+                    chosen ? {company: chosen, run: found => moveExistingContact(ui, found, chosen)} : undefined
                 );
                 return;
             }
@@ -1199,17 +1372,23 @@ function openEditContactForm() {
         `Edit ${c.name}`,
         [
             {key: "name", label: "Name"},
+            {key: "company_id", label: "Company", type: "select", options: state.companies},
             {key: "role", label: "Role (optional)"},
             {key: "context", label: "Context (optional)", type: "textarea"}
         ],
         c,
         async (body, ui) => {
-            const result = await api("/api/contact/update", {...body, contact_id: c.id});
+            const request = {...body, contact_id: c.id},
+                result = await api("/api/contact/update", request);
+            if (result.needs_decision === "move_company") {
+                confirmMove(ui, request, result);
+                return;
+            }
             ui.close();
             await afterPeopleChange();
             status(`Saved changes to ${result.contact.name}. Saved notes and actions are unchanged.`);
         },
-        `Company: ${company.name}. Changing a contact's company is not available yet.`
+        `Currently at ${company.name}. Choosing another company asks you to confirm first; saved notes stay with the company they were saved under.`
     );
 }
 
