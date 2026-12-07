@@ -1,0 +1,42 @@
+{
+  "snapshot_date": "2026-11-02",
+  "status": "Frozen reference copies; parent originals preserved.",
+  "files": [
+    {
+      "source_relative_to_parent_workspace": "homework6_instructions.md",
+      "snapshot": "reference_materials/q3_snapshot/homework6_instructions.md",
+      "sha256": "43b7ff7484507496373f30dab4d4bdf4b6dd88f17b61abc09a6583f28ca44e5b",
+      "provenance": "Original assignment, mixed-provenance notes, or original conversation export; see internal labels."
+    },
+    {
+      "source_relative_to_parent_workspace": "human_notes.md",
+      "snapshot": "reference_materials/q3_snapshot/human_notes.md",
+      "sha256": "27a039f71ece5cbfb9ebd31bb3d3028c6122794cfa2d25964cb780bb85fc86ac",
+      "provenance": "Original assignment, mixed-provenance notes, or original conversation export; see internal labels."
+    },
+    {
+      "source_relative_to_parent_workspace": "brainstorming_log.md",
+      "snapshot": "reference_materials/q3_snapshot/brainstorming_log.md",
+      "sha256": "480646cec55960166b1e360d02833c8e8f1c57c5f2eb31cfa426827293b7c1b2",
+      "provenance": "Original assignment, mixed-provenance notes, or original conversation export; see internal labels."
+    },
+    {
+      "source_relative_to_parent_workspace": "project_brainstorming.md",
+      "snapshot": "reference_materials/q3_snapshot/project_brainstorming.md",
+      "sha256": "ea3eaf857e3dd2cc7d7127c5897b8bf8575ef08da861c756d23e42da02f83a9b",
+      "provenance": "Original assignment, mixed-provenance notes, or original conversation export; see internal labels."
+    },
+    {
+      "source_relative_to_parent_workspace": "chat_history/copilot_brainstorming_history.json",
+      "snapshot": "reference_materials/q3_snapshot/chat_history/copilot_brainstorming_history.json",
+      "sha256": "83f0a005cecf4686d3afac73fe93a5161f0e3bd883907e78b54a5dc172acb04a",
+      "provenance": "Original assignment, mixed-provenance notes, or original conversation export; see internal labels."
+    },
+    {
+      "source_relative_to_parent_workspace": "chat_history/project_brainstorming_before_q3_review_2026-11-02.md",
+      "snapshot": "reference_materials/q3_snapshot/chat_history/project_brainstorming_before_q3_review_2026-11-02.md",
+      "sha256": "e30cbeefd58ec18b3ade6a42947f797438bc3afb9281a9346118ae6227ca9c7d",
+      "provenance": "Original assignment, mixed-provenance notes, or original conversation export; see internal labels."
+    }
+  ]
+}

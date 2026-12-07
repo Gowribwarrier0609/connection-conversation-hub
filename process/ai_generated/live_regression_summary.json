@@ -1,0 +1,28 @@
+{
+  "provenance": "AI-authored empirical summary; semantic assessments are agent judgments, not student ratings.",
+  "model": "openai/gpt-oss-20b",
+  "baseline_extraction_cases_completed": 8,
+  "additional_outlier_extraction_cases_completed": 10,
+  "suggestion_calls_completed": 3,
+  "successful_live_checks": 21,
+  "initial_quota_blocked_calls": 4,
+  "paced_continuation_successes": 15,
+  "paced_continuation_failures": 0,
+  "provider_latency_seconds": {
+    "median": 1.32,
+    "max": 1.99
+  },
+  "no_suggestion_http400_reproduced": true,
+  "test_drafts_discarded": true,
+  "approved_records_unchanged": true,
+  "semantic_outliers": [
+    "Future third-party promise categorized as completed_context, not a waiting thread.",
+    "Vague next-month time window omitted from action wording with blank uncertainty.",
+    "One ambiguous reconnection commitment reformulated as scheduling a date.",
+    "One profile-based question presupposed a beneficial prior hire without that event established in the source."
+  ],
+  "raw_artifacts": [
+    "prototype/data/server_acceptance_20261103T020846.json",
+    "prototype/data/paced_regression_20261103T021015.json"
+  ]
+}

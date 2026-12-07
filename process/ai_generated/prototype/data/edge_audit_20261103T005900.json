@@ -1,0 +1,200 @@
+{
+  "provenance": "AI-authored supplemental synthetic audit; no test actions approved in shared workspace.",
+  "live": [
+    {
+      "case": "repeat_suggestions",
+      "history": true,
+      "status": 200,
+      "result": {
+        "items": [
+          {
+            "text": "Maya Chen is interested in evidence-based pilot evaluation.",
+            "source_id": "contact:maya",
+            "quote": "Interested in evidence-based pilot evaluation"
+          },
+          {
+            "text": "Maya Chen has an interest in hiking.",
+            "source_id": "contact:maya",
+            "quote": "hiking"
+          },
+          {
+            "text": "Maya Chen holds the role of Product strategy lead.",
+            "source_id": "contact:maya",
+            "quote": "Product strategy lead"
+          },
+          {
+            "text": "Maya suggested asking Eli about exception handling.",
+            "source_id": "note:approved-2zaM9K4KIGAut3DqekcV_w",
+            "quote": "She suggested I ask Eli about how they handle exceptions."
+          }
+        ],
+        "model": "openai/gpt-oss-20b",
+        "mode": "live",
+        "seconds": 2.23,
+        "sources": [
+          {
+            "id": "contact:maya",
+            "text": "Maya Chen; Product strategy lead; Fictional university alum. Interested in evidence-based pilot evaluation, hiking, and hiring people who turn interviews into measurable outcomes."
+          },
+          {
+            "id": "company:northstar",
+            "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+          },
+          {
+            "id": "note:approved-2zaM9K4KIGAut3DqekcV_w",
+            "date": "2026-11-02",
+            "text": "Maya and I discussed the team's pilot evaluation work. I agreed to send Maya my one-page evaluation outline by 2026-11-02. She suggested I ask Eli about how they handle exceptions. We did not agree on a date for contacting Eli."
+          },
+          {
+            "id": "note:maya-2",
+            "date": "2026-10-30",
+            "text": "Maya said the hiking trip went well. Her team now distinguishes adoption metrics from business impact. We discussed how my consulting background could help scope pilot evaluations. I agreed to send a one-page example after our call, but we did not set a date. Maya said headcount is uncertain, so I should not assume a role is approved."
+          },
+          {
+            "id": "note:maya-1",
+            "date": "2026-10-15",
+            "text": "Maya described Northstar's challenge: pilots look impressive, but teams lack a shared definition of success. I discussed my experience in AI-enabled business transformation. Maya mentioned a hiking trip planned for the following weekend. She offered to review a one-page pilot evaluation outline."
+          }
+        ]
+      }
+    },
+    {
+      "case": "repeat_suggestions",
+      "history": true,
+      "status": 200,
+      "result": {
+        "items": [
+          {
+            "text": "Maya highlighted Northstar's challenge with pilot evaluation.",
+            "source_id": "note:maya-1",
+            "quote": "Maya described Northstar's challenge: pilots look impressive, but teams lack a shared definition of success."
+          },
+          {
+            "text": "Maya reported hiking trip success and clarified metrics.",
+            "source_id": "note:maya-2",
+            "quote": "Maya said the hiking trip went well. Her team now distinguishes adoption metrics from business impact."
+          },
+          {
+            "text": "Maya suggested contacting Eli about exception handling.",
+            "source_id": "note:approved-2zaM9K4KIGAut3DqekcV_w",
+            "quote": "Maya and I discussed the team's pilot evaluation work. I agreed to send Maya my one-page evaluation outline by 2026-11-02. She suggested I ask Eli about how they handle exceptions."
+          }
+        ],
+        "model": "openai/gpt-oss-20b",
+        "mode": "live",
+        "seconds": 1.89,
+        "sources": [
+          {
+            "id": "contact:maya",
+            "text": "Maya Chen; Product strategy lead; Fictional university alum. Interested in evidence-based pilot evaluation, hiking, and hiring people who turn interviews into measurable outcomes."
+          },
+          {
+            "id": "company:northstar",
+            "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+          },
+          {
+            "id": "note:approved-2zaM9K4KIGAut3DqekcV_w",
+            "date": "2026-11-02",
+            "text": "Maya and I discussed the team's pilot evaluation work. I agreed to send Maya my one-page evaluation outline by 2026-11-02. She suggested I ask Eli about how they handle exceptions. We did not agree on a date for contacting Eli."
+          },
+          {
+            "id": "note:maya-2",
+            "date": "2026-10-30",
+            "text": "Maya said the hiking trip went well. Her team now distinguishes adoption metrics from business impact. We discussed how my consulting background could help scope pilot evaluations. I agreed to send a one-page example after our call, but we did not set a date. Maya said headcount is uncertain, so I should not assume a role is approved."
+          },
+          {
+            "id": "note:maya-1",
+            "date": "2026-10-15",
+            "text": "Maya described Northstar's challenge: pilots look impressive, but teams lack a shared definition of success. I discussed my experience in AI-enabled business transformation. Maya mentioned a hiking trip planned for the following weekend. She offered to review a one-page pilot evaluation outline."
+          }
+        ]
+      }
+    },
+    {
+      "case": "repeat_suggestions",
+      "history": false,
+      "status": 502,
+      "result": {
+        "error": "AI provider rejected the request (HTTP 400). Check the server-side key/model configuration; nothing was saved."
+      }
+    },
+    {
+      "case": "seven_explicit_actions",
+      "input": "During the call, I explicitly committed to seven separate follow-up actions: I will send Maya my resume. I will send Eli my portfolio. I will ask Jordan about product operations. I will review the role description. I will update my recruiting tracker. I will write a pilot evaluation outline. I will schedule a mock interview. No deadlines were set.",
+      "expected_actions": [
+        "send Maya my resume",
+        "send Eli my portfolio",
+        "ask Jordan about product operations",
+        "review the role description",
+        "update my recruiting tracker",
+        "write a pilot evaluation outline",
+        "schedule a mock interview"
+      ],
+      "status": 200,
+      "result": {
+        "items": [
+          {
+            "text": "Send Maya my resume",
+            "source_id": "input",
+            "quote": "I will send Maya my resume.",
+            "due_date": null,
+            "uncertainty": "No deadline specified."
+          },
+          {
+            "text": "Send Eli my portfolio",
+            "source_id": "input",
+            "quote": "I will send Eli my portfolio.",
+            "due_date": null,
+            "uncertainty": "No deadline specified."
+          },
+          {
+            "text": "Ask Jordan about product operations",
+            "source_id": "input",
+            "quote": "I will ask Jordan about product operations.",
+            "due_date": null,
+            "uncertainty": "No deadline specified."
+          },
+          {
+            "text": "Review the role description",
+            "source_id": "input",
+            "quote": "I will review the role description.",
+            "due_date": null,
+            "uncertainty": "No deadline specified."
+          },
+          {
+            "text": "Update my recruiting tracker",
+            "source_id": "input",
+            "quote": "I will update my recruiting tracker.",
+            "due_date": null,
+            "uncertainty": "No deadline specified."
+          }
+        ],
+        "model": "openai/gpt-oss-20b",
+        "mode": "live",
+        "seconds": 1.05,
+        "draft_id": "MG10Oe1bbtMNRm-78noENA"
+      },
+      "cleanup": {
+        "status": 200,
+        "result": {
+          "discarded": true
+        }
+      }
+    }
+  ],
+  "isolated": {
+    "same_note_twice": {
+      "actions_saved": 2,
+      "note_count": 6,
+      "expected_unique_actions": 1,
+      "provider": "fixture"
+    },
+    "unsupported_but_well_formed_date": {
+      "accepted": true,
+      "date": "2099-01-01",
+      "input": "I agreed to send Maya an outline. No date was set.",
+      "provider": "validator only, no inference"
+    }
+  },
+  "tracker_unchanged": true
+}

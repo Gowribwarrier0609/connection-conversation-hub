@@ -1,0 +1,3163 @@
+{
+ "actions_before": 0,
+ "actions_after": 0,
+ "runs": [
+  {
+   "n": 1,
+   "arm": "P1-extract",
+   "case": "three-statuses",
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "input",
+      "quote": "After our call, I will send Maya a one-page summary of my evaluation project.",
+      "text": "Send Maya a one-page summary of my evaluation project",
+      "due_date": null,
+      "uncertainty": "",
+      "category": "next_action",
+      "target_name": "Maya",
+      "actor": "user",
+      "time_window": ""
+     },
+     {
+      "source_id": "input",
+      "quote": "I asked Maya which teams run pilots and she has not answered yet.",
+      "text": "Await Maya\u2019s response about which teams run pilots",
+      "due_date": null,
+      "uncertainty": "Confirm response is still pending",
+      "category": "waiting",
+      "target_name": "Maya",
+      "actor": "other",
+      "time_window": ""
+     },
+     {
+      "source_id": "input",
+      "quote": "Maya said that if her manager approves the budget, she will introduce me to the hiring lead.",
+      "text": "Await Maya\u2019s introduction to the hiring lead contingent on budget approval",
+      "due_date": null,
+      "uncertainty": "Await response about budget approval and introduction",
+      "category": "waiting",
+      "target_name": "Maya",
+      "actor": "other",
+      "time_window": ""
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.66,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 6000,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:16:04Z",
+     "prompt_tokens": 1277,
+     "completion_tokens": 272,
+     "reasoning_tokens": 36,
+     "cost": 4.4829e-05
+    },
+    "filtered_completed": 0,
+    "draft_id": "ysI3jGVUG4HfxULa48kU5A",
+    "draft": {
+     "id": "ysI3jGVUG4HfxULa48kU5A",
+     "contact_id": "maya",
+     "input": {
+      "id": "input",
+      "text": "After our call, I will send Maya a one-page summary of my evaluation project. I asked Maya which teams run pilots and she has not answered yet. Maya said that if her manager approves the budget, she will introduce me to the hiring lead.",
+      "date": "2026-11-02"
+     },
+     "result": {
+      "items": [
+       {
+        "source_id": "input",
+        "quote": "After our call, I will send Maya a one-page summary of my evaluation project.",
+        "text": "Send Maya a one-page summary of my evaluation project",
+        "due_date": null,
+        "uncertainty": "",
+        "category": "next_action",
+        "target_name": "Maya",
+        "actor": "user",
+        "time_window": ""
+       },
+       {
+        "source_id": "input",
+        "quote": "I asked Maya which teams run pilots and she has not answered yet.",
+        "text": "Await Maya\u2019s response about which teams run pilots",
+        "due_date": null,
+        "uncertainty": "Confirm response is still pending",
+        "category": "waiting",
+        "target_name": "Maya",
+        "actor": "other",
+        "time_window": ""
+       },
+       {
+        "source_id": "input",
+        "quote": "Maya said that if her manager approves the budget, she will introduce me to the hiring lead.",
+        "text": "Await Maya\u2019s introduction to the hiring lead contingent on budget approval",
+        "due_date": null,
+        "uncertainty": "Await response about budget approval and introduction",
+        "category": "waiting",
+        "target_name": "Maya",
+        "actor": "other",
+        "time_window": ""
+       }
+      ],
+      "complete": true,
+      "warnings": [],
+      "model": "openai/gpt-oss-20b",
+      "mode": "live",
+      "seconds": 2.66,
+      "attempts": 1,
+      "response_mode": "strict_schema",
+      "diagnostics": {
+       "requested_effort": "low",
+       "max_tokens": 6000,
+       "calls": 1,
+       "truncation_retry": false,
+       "network_retry": "",
+       "fallback_reason": "",
+       "finish_reason": "stop",
+       "provider": "Darkbloom",
+       "started_at": "2026-12-07T00:16:04Z",
+       "prompt_tokens": 1277,
+       "completion_tokens": 272,
+       "reasoning_tokens": 36,
+       "cost": 4.4829e-05
+      },
+      "filtered_completed": 0
+     },
+     "review": [
+      {
+       "index": 0,
+       "text": "Send Maya a one-page summary of my evaluation project",
+       "due_date": null,
+       "status": "open",
+       "company_id": "northstar",
+       "target_contact_id": "maya",
+       "target_name": "Maya",
+       "create_contact": false,
+       "selected": true,
+       "actor": "user",
+       "time_window": "",
+       "uncertainty": "",
+       "suggestion": null
+      },
+      {
+       "index": 1,
+       "text": "Await Maya\u2019s response about which teams run pilots",
+       "due_date": null,
+       "status": "waiting",
+       "company_id": "northstar",
+       "target_contact_id": "maya",
+       "target_name": "Maya",
+       "create_contact": false,
+       "selected": true,
+       "actor": "other",
+       "time_window": "",
+       "uncertainty": "Confirm response is still pending",
+       "suggestion": null
+      },
+      {
+       "index": 2,
+       "text": "Await Maya\u2019s introduction to the hiring lead contingent on budget approval",
+       "due_date": null,
+       "status": "waiting",
+       "company_id": "northstar",
+       "target_contact_id": "maya",
+       "target_name": "Maya",
+       "create_contact": false,
+       "selected": true,
+       "actor": "other",
+       "time_window": "",
+       "uncertainty": "Await response about budget approval and introduction",
+       "suggestion": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "n": 2,
+   "arm": "P1-extract",
+   "case": "next-month-window",
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "input",
+      "quote": "I told Maya I would send her my revised project outline sometime next month. We did not agree on a day.",
+      "text": "Send revised project outline to Maya",
+      "due_date": null,
+      "uncertainty": "",
+      "category": "next_action",
+      "target_name": "Maya",
+      "actor": "user",
+      "time_window": "next month"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 3.29,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 6000,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:16:08Z",
+     "prompt_tokens": 1017,
+     "completion_tokens": 135,
+     "reasoning_tokens": 41,
+     "cost": 2.988e-05
+    },
+    "filtered_completed": 0,
+    "draft_id": "d3xQIX534pdJByit3SOX3A",
+    "draft": {
+     "id": "d3xQIX534pdJByit3SOX3A",
+     "contact_id": "maya",
+     "input": {
+      "id": "input",
+      "text": "I told Maya I would send her my revised project outline sometime next month. We did not agree on a day.",
+      "date": "2026-11-02"
+     },
+     "result": {
+      "items": [
+       {
+        "source_id": "input",
+        "quote": "I told Maya I would send her my revised project outline sometime next month. We did not agree on a day.",
+        "text": "Send revised project outline to Maya",
+        "due_date": null,
+        "uncertainty": "",
+        "category": "next_action",
+        "target_name": "Maya",
+        "actor": "user",
+        "time_window": "next month"
+       }
+      ],
+      "complete": true,
+      "warnings": [],
+      "model": "openai/gpt-oss-20b",
+      "mode": "live",
+      "seconds": 3.29,
+      "attempts": 1,
+      "response_mode": "strict_schema",
+      "diagnostics": {
+       "requested_effort": "low",
+       "max_tokens": 6000,
+       "calls": 1,
+       "truncation_retry": false,
+       "network_retry": "",
+       "fallback_reason": "",
+       "finish_reason": "stop",
+       "provider": "AkashML",
+       "started_at": "2026-12-07T00:16:08Z",
+       "prompt_tokens": 1017,
+       "completion_tokens": 135,
+       "reasoning_tokens": 41,
+       "cost": 2.988e-05
+      },
+      "filtered_completed": 0
+     },
+     "review": [
+      {
+       "index": 0,
+       "text": "Send revised project outline to Maya",
+       "due_date": null,
+       "status": "open",
+       "company_id": "northstar",
+       "target_contact_id": "maya",
+       "target_name": "Maya",
+       "create_contact": false,
+       "selected": true,
+       "actor": "user",
+       "time_window": "next month",
+       "uncertainty": "",
+       "suggestion": {
+        "date": "2026-12-02",
+        "rule": "next_month",
+        "phrase": "next month",
+        "explanation": "next month = one month after the conversation date (clamped to the month's last day) (2026-11-02)"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "n": 3,
+   "arm": "P1-extract",
+   "case": "three-statuses",
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "input",
+      "quote": "After our call, I will send Maya a one-page summary of my evaluation project.",
+      "text": "Send Maya a one-page summary of the evaluation project",
+      "due_date": null,
+      "uncertainty": "",
+      "category": "next_action",
+      "target_name": "Maya",
+      "actor": "user",
+      "time_window": ""
+     },
+     {
+      "source_id": "input",
+      "quote": "I asked Maya which teams run pilots and she has not answered yet.",
+      "text": "Await Maya's response about which teams run pilots",
+      "due_date": null,
+      "uncertainty": "",
+      "category": "waiting",
+      "target_name": "Maya",
+      "actor": "unclear",
+      "time_window": ""
+     },
+     {
+      "source_id": "input",
+      "quote": "Maya said that if her manager approves the budget, she will introduce me to the hiring lead.",
+      "text": "Await Maya's introduction to the hiring lead if her manager approves the budget",
+      "due_date": null,
+      "uncertainty": "Conditional on manager approving budget",
+      "category": "waiting",
+      "target_name": "Maya",
+      "actor": "other",
+      "time_window": ""
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 4.62,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 6000,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:16:12Z",
+     "prompt_tokens": 1277,
+     "completion_tokens": 508,
+     "reasoning_tokens": 277,
+     "cost": 6.4889e-05
+    },
+    "filtered_completed": 0,
+    "draft_id": "9QAHACXMShadwOnFAH8TQA",
+    "draft": {
+     "id": "9QAHACXMShadwOnFAH8TQA",
+     "contact_id": "maya",
+     "input": {
+      "id": "input",
+      "text": "After our call, I will send Maya a one-page summary of my evaluation project. I asked Maya which teams run pilots and she has not answered yet. Maya said that if her manager approves the budget, she will introduce me to the hiring lead.",
+      "date": "2026-11-02"
+     },
+     "result": {
+      "items": [
+       {
+        "source_id": "input",
+        "quote": "After our call, I will send Maya a one-page summary of my evaluation project.",
+        "text": "Send Maya a one-page summary of the evaluation project",
+        "due_date": null,
+        "uncertainty": "",
+        "category": "next_action",
+        "target_name": "Maya",
+        "actor": "user",
+        "time_window": ""
+       },
+       {
+        "source_id": "input",
+        "quote": "I asked Maya which teams run pilots and she has not answered yet.",
+        "text": "Await Maya's response about which teams run pilots",
+        "due_date": null,
+        "uncertainty": "",
+        "category": "waiting",
+        "target_name": "Maya",
+        "actor": "unclear",
+        "time_window": ""
+       },
+       {
+        "source_id": "input",
+        "quote": "Maya said that if her manager approves the budget, she will introduce me to the hiring lead.",
+        "text": "Await Maya's introduction to the hiring lead if her manager approves the budget",
+        "due_date": null,
+        "uncertainty": "Conditional on manager approving budget",
+        "category": "waiting",
+        "target_name": "Maya",
+        "actor": "other",
+        "time_window": ""
+       }
+      ],
+      "complete": true,
+      "warnings": [],
+      "model": "openai/gpt-oss-20b",
+      "mode": "live",
+      "seconds": 4.62,
+      "attempts": 1,
+      "response_mode": "strict_schema",
+      "diagnostics": {
+       "requested_effort": "low",
+       "max_tokens": 6000,
+       "calls": 1,
+       "truncation_retry": false,
+       "network_retry": "",
+       "fallback_reason": "",
+       "finish_reason": "stop",
+       "provider": "Darkbloom",
+       "started_at": "2026-12-07T00:16:12Z",
+       "prompt_tokens": 1277,
+       "completion_tokens": 508,
+       "reasoning_tokens": 277,
+       "cost": 6.4889e-05
+      },
+      "filtered_completed": 0
+     },
+     "review": [
+      {
+       "index": 0,
+       "text": "Send Maya a one-page summary of the evaluation project",
+       "due_date": null,
+       "status": "open",
+       "company_id": "northstar",
+       "target_contact_id": "maya",
+       "target_name": "Maya",
+       "create_contact": false,
+       "selected": true,
+       "actor": "user",
+       "time_window": "",
+       "uncertainty": "",
+       "suggestion": null
+      },
+      {
+       "index": 1,
+       "text": "Await Maya's response about which teams run pilots",
+       "due_date": null,
+       "status": "waiting",
+       "company_id": "northstar",
+       "target_contact_id": "maya",
+       "target_name": "Maya",
+       "create_contact": false,
+       "selected": true,
+       "actor": "unclear",
+       "time_window": "",
+       "uncertainty": "",
+       "suggestion": null
+      },
+      {
+       "index": 2,
+       "text": "Await Maya's introduction to the hiring lead if her manager approves the budget",
+       "due_date": null,
+       "status": "waiting",
+       "company_id": "northstar",
+       "target_contact_id": "maya",
+       "target_name": "Maya",
+       "create_contact": false,
+       "selected": true,
+       "actor": "other",
+       "time_window": "",
+       "uncertainty": "Conditional on manager approving budget",
+       "suggestion": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "n": 4,
+   "arm": "P1-extract",
+   "case": "next-month-window",
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "input",
+      "quote": "I told Maya I would send her my revised project outline sometime next month. We did not agree on a day.",
+      "text": "Send revised project outline to Maya",
+      "due_date": null,
+      "uncertainty": "",
+      "category": "next_action",
+      "target_name": "Maya Chen",
+      "actor": "user",
+      "time_window": "next month"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 4.45,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 6000,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:16:18Z",
+     "prompt_tokens": 1017,
+     "completion_tokens": 158,
+     "reasoning_tokens": 63,
+     "cost": 3.195e-05
+    },
+    "filtered_completed": 0,
+    "draft_id": "yRB7pfv_KpjQZcUUFFGZzQ",
+    "draft": {
+     "id": "yRB7pfv_KpjQZcUUFFGZzQ",
+     "contact_id": "maya",
+     "input": {
+      "id": "input",
+      "text": "I told Maya I would send her my revised project outline sometime next month. We did not agree on a day.",
+      "date": "2026-11-02"
+     },
+     "result": {
+      "items": [
+       {
+        "source_id": "input",
+        "quote": "I told Maya I would send her my revised project outline sometime next month. We did not agree on a day.",
+        "text": "Send revised project outline to Maya",
+        "due_date": null,
+        "uncertainty": "",
+        "category": "next_action",
+        "target_name": "Maya Chen",
+        "actor": "user",
+        "time_window": "next month"
+       }
+      ],
+      "complete": true,
+      "warnings": [],
+      "model": "openai/gpt-oss-20b",
+      "mode": "live",
+      "seconds": 4.45,
+      "attempts": 1,
+      "response_mode": "strict_schema",
+      "diagnostics": {
+       "requested_effort": "low",
+       "max_tokens": 6000,
+       "calls": 1,
+       "truncation_retry": false,
+       "network_retry": "",
+       "fallback_reason": "",
+       "finish_reason": "stop",
+       "provider": "AkashML",
+       "started_at": "2026-12-07T00:16:18Z",
+       "prompt_tokens": 1017,
+       "completion_tokens": 158,
+       "reasoning_tokens": 63,
+       "cost": 3.195e-05
+      },
+      "filtered_completed": 0
+     },
+     "review": [
+      {
+       "index": 0,
+       "text": "Send revised project outline to Maya",
+       "due_date": null,
+       "status": "open",
+       "company_id": "northstar",
+       "target_contact_id": "maya",
+       "target_name": "Maya Chen",
+       "create_contact": false,
+       "selected": true,
+       "actor": "user",
+       "time_window": "next month",
+       "uncertainty": "",
+       "suggestion": {
+        "date": "2026-12-02",
+        "rule": "next_month",
+        "phrase": "next month",
+        "explanation": "next month = one month after the conversation date (clamped to the month's last day) (2026-11-02)"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "n": 5,
+   "arm": "P1-extract",
+   "case": "three-statuses",
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "input",
+      "quote": "After our call, I will send Maya a one-page summary of my evaluation project.",
+      "text": "Send Maya a one-page summary of the evaluation project",
+      "due_date": null,
+      "uncertainty": "",
+      "category": "next_action",
+      "target_name": "Maya",
+      "actor": "user",
+      "time_window": ""
+     },
+     {
+      "source_id": "input",
+      "quote": "I asked Maya which teams run pilots and she has not answered yet.",
+      "text": "Await Maya\u2019s response about which teams run pilots",
+      "due_date": null,
+      "uncertainty": "",
+      "category": "waiting",
+      "target_name": "Maya",
+      "actor": "unclear",
+      "time_window": ""
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.38,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 6000,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:16:23Z",
+     "prompt_tokens": 1277,
+     "completion_tokens": 241,
+     "reasoning_tokens": 88,
+     "cost": 3.349e-05
+    },
+    "filtered_completed": 0,
+    "draft_id": "FF6XjcB6stMt_gePDdYmZw",
+    "draft": {
+     "id": "FF6XjcB6stMt_gePDdYmZw",
+     "contact_id": "maya",
+     "input": {
+      "id": "input",
+      "text": "After our call, I will send Maya a one-page summary of my evaluation project. I asked Maya which teams run pilots and she has not answered yet. Maya said that if her manager approves the budget, she will introduce me to the hiring lead.",
+      "date": "2026-11-02"
+     },
+     "result": {
+      "items": [
+       {
+        "source_id": "input",
+        "quote": "After our call, I will send Maya a one-page summary of my evaluation project.",
+        "text": "Send Maya a one-page summary of the evaluation project",
+        "due_date": null,
+        "uncertainty": "",
+        "category": "next_action",
+        "target_name": "Maya",
+        "actor": "user",
+        "time_window": ""
+       },
+       {
+        "source_id": "input",
+        "quote": "I asked Maya which teams run pilots and she has not answered yet.",
+        "text": "Await Maya\u2019s response about which teams run pilots",
+        "due_date": null,
+        "uncertainty": "",
+        "category": "waiting",
+        "target_name": "Maya",
+        "actor": "unclear",
+        "time_window": ""
+       }
+      ],
+      "complete": true,
+      "warnings": [],
+      "model": "openai/gpt-oss-20b",
+      "mode": "live",
+      "seconds": 2.38,
+      "attempts": 1,
+      "response_mode": "strict_schema",
+      "diagnostics": {
+       "requested_effort": "low",
+       "max_tokens": 6000,
+       "calls": 1,
+       "truncation_retry": false,
+       "network_retry": "",
+       "fallback_reason": "",
+       "finish_reason": "stop",
+       "provider": "Darkbloom",
+       "started_at": "2026-12-07T00:16:23Z",
+       "prompt_tokens": 1277,
+       "completion_tokens": 241,
+       "reasoning_tokens": 88,
+       "cost": 3.349e-05
+      },
+      "filtered_completed": 0
+     },
+     "review": [
+      {
+       "index": 0,
+       "text": "Send Maya a one-page summary of the evaluation project",
+       "due_date": null,
+       "status": "open",
+       "company_id": "northstar",
+       "target_contact_id": "maya",
+       "target_name": "Maya",
+       "create_contact": false,
+       "selected": true,
+       "actor": "user",
+       "time_window": "",
+       "uncertainty": "",
+       "suggestion": null
+      },
+      {
+       "index": 1,
+       "text": "Await Maya\u2019s response about which teams run pilots",
+       "due_date": null,
+       "status": "waiting",
+       "company_id": "northstar",
+       "target_contact_id": "maya",
+       "target_name": "Maya",
+       "create_contact": false,
+       "selected": true,
+       "actor": "unclear",
+       "time_window": "",
+       "uncertainty": "",
+       "suggestion": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "n": 6,
+   "arm": "P1-extract",
+   "case": "next-month-window",
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "input",
+      "quote": "I told Maya I would send her my revised project outline sometime next month. We did not agree on a day.",
+      "text": "Send revised project outline to Maya",
+      "due_date": null,
+      "uncertainty": "",
+      "category": "next_action",
+      "target_name": "Maya",
+      "actor": "user",
+      "time_window": "next month"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 1.45,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 6000,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:16:27Z",
+     "prompt_tokens": 1250,
+     "completion_tokens": 135,
+     "reasoning_tokens": 41,
+     "cost": 2.4021e-05
+    },
+    "filtered_completed": 0,
+    "draft_id": "5rwXk2J4WmyiboMGj0LP7w",
+    "draft": {
+     "id": "5rwXk2J4WmyiboMGj0LP7w",
+     "contact_id": "maya",
+     "input": {
+      "id": "input",
+      "text": "I told Maya I would send her my revised project outline sometime next month. We did not agree on a day.",
+      "date": "2026-11-02"
+     },
+     "result": {
+      "items": [
+       {
+        "source_id": "input",
+        "quote": "I told Maya I would send her my revised project outline sometime next month. We did not agree on a day.",
+        "text": "Send revised project outline to Maya",
+        "due_date": null,
+        "uncertainty": "",
+        "category": "next_action",
+        "target_name": "Maya",
+        "actor": "user",
+        "time_window": "next month"
+       }
+      ],
+      "complete": true,
+      "warnings": [],
+      "model": "openai/gpt-oss-20b",
+      "mode": "live",
+      "seconds": 1.45,
+      "attempts": 1,
+      "response_mode": "strict_schema",
+      "diagnostics": {
+       "requested_effort": "low",
+       "max_tokens": 6000,
+       "calls": 1,
+       "truncation_retry": false,
+       "network_retry": "",
+       "fallback_reason": "",
+       "finish_reason": "stop",
+       "provider": "Darkbloom",
+       "started_at": "2026-12-07T00:16:27Z",
+       "prompt_tokens": 1250,
+       "completion_tokens": 135,
+       "reasoning_tokens": 41,
+       "cost": 2.4021e-05
+      },
+      "filtered_completed": 0
+     },
+     "review": [
+      {
+       "index": 0,
+       "text": "Send revised project outline to Maya",
+       "due_date": null,
+       "status": "open",
+       "company_id": "northstar",
+       "target_contact_id": "maya",
+       "target_name": "Maya",
+       "create_contact": false,
+       "selected": true,
+       "actor": "user",
+       "time_window": "next month",
+       "uncertainty": "",
+       "suggestion": {
+        "date": "2026-12-02",
+        "rule": "next_month",
+        "phrase": "next month",
+        "explanation": "next month = one month after the conversation date (clamped to the month's last day) (2026-11-02)"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "n": 7,
+   "arm": "P2-topics-on",
+   "contact": "jordan",
+   "purpose": null,
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "When do you expect the process-mapping workshop to be scheduled in January?",
+      "rationale": "The student wants a concrete date for the workshop to plan next steps.",
+      "kind": "follow_up",
+      "feedback_id": "XGbHYG9cFh8gs4Sy98AA3oWtskkt_TUD"
+     },
+     {
+      "source_id": "note:jordan-2",
+      "quote": "He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "Could you share what the pilot lead\u2019s main responsibilities are at Northstar Labs?",
+      "rationale": "Clarifies the role of the pilot lead to better prepare for the introduction.",
+      "kind": "clarify",
+      "feedback_id": "zg7f4grwXjofI0NbLoG2wcuhlNtyr2oU"
+     },
+     {
+      "source_id": "note:jordan-1",
+      "quote": "Jordan walked me through how Northstar maps a manual process before a pilot.",
+      "question": "What key challenges do analysts face when mapping manual processes for pilots?",
+      "rationale": "Gains insight into common obstacles in process mapping at Northstar.",
+      "kind": "perspective",
+      "feedback_id": "3PLYI-pGkPukszD1Vd-XWZALd4-xDyJS"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.57,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:16:29Z",
+     "prompt_tokens": 998,
+     "completion_tokens": 279,
+     "reasoning_tokens": 44,
+     "cost": 4.0681e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:jordan-2",
+      "date": "2026-11-24",
+      "text": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done."
+     },
+     {
+      "id": "note:jordan-1",
+      "date": "2026-10-27",
+      "text": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 8,
+   "arm": "P2-topics-on",
+   "contact": "jordan",
+   "purpose": null,
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet.",
+      "question": "When do you expect the process-mapping workshop to be scheduled in January?",
+      "rationale": "The student wants a concrete date for the workshop to plan next steps.",
+      "kind": "clarify",
+      "feedback_id": "9Jq2mnAo-tpgwFZq8sDCwv3iAYH4GVDf"
+     },
+     {
+      "source_id": "note:jordan-2",
+      "quote": "He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "Could you let me know when the pilot lead will be available for an introduction after the workshop?",
+      "rationale": "The student needs to arrange the introduction to the pilot lead, building on Jordan\u2019s offer.",
+      "kind": "follow_up",
+      "feedback_id": "V7wjl2T9OD1JRogxSFJeHG5Fz6yfTVTX"
+     },
+     {
+      "source_id": "contact:jordan",
+      "quote": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts.",
+      "question": "What key skills do you think are most important for junior analysts to develop in process mapping?",
+      "rationale": "The student seeks insight into Jordan\u2019s perspective on mentoring junior analysts and process mapping.",
+      "kind": "perspective",
+      "feedback_id": "Pq7MYeiLEe5A25CCSS1NZ7gyQWrJ86T-"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.12,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:16:33Z",
+     "prompt_tokens": 998,
+     "completion_tokens": 301,
+     "reasoning_tokens": 64,
+     "cost": 4.2551e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:jordan-2",
+      "date": "2026-11-24",
+      "text": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done."
+     },
+     {
+      "id": "note:jordan-1",
+      "date": "2026-10-27",
+      "text": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 9,
+   "arm": "P2-topics-on",
+   "contact": "jordan",
+   "purpose": null,
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "When do you expect the process-mapping workshop to be scheduled in January?",
+      "rationale": "This question clarifies the timing of the workshop, which Jordan mentioned is uncertain, and helps plan the next steps for the introduction to the pilot lead.",
+      "kind": "clarify",
+      "feedback_id": "7GiV_A5Egtb7RFmH_HY7gmq9CQ1i9sOk"
+     },
+     {
+      "source_id": "note:jordan-1",
+      "quote": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays.",
+      "question": "Could you share an example of a manual process you recently mapped for a pilot?",
+      "rationale": "Asking for a concrete example builds on Jordan\u2019s explanation of Northstar\u2019s mapping approach and provides insight into practical application.",
+      "kind": "perspective",
+      "feedback_id": "U5Gludv_Uka7Mdf6wverEfaHfRdhEU9V"
+     },
+     {
+      "source_id": "note:jordan-2",
+      "quote": "He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "What would be the best way for me to prepare for the introduction to the pilot lead after the workshop?",
+      "rationale": "This follow-up question leverages Jordan\u2019s offer to introduce you and seeks guidance on preparation, ensuring a productive next step.",
+      "kind": "follow_up",
+      "feedback_id": "S98Kv4ggDriEAqyo-g1W8DNm94xPiwLq"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.9,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:16:36Z",
+     "prompt_tokens": 842,
+     "completion_tokens": 294,
+     "reasoning_tokens": 8,
+     "cost": 4.104e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:jordan-2",
+      "date": "2026-11-24",
+      "text": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done."
+     },
+     {
+      "id": "note:jordan-1",
+      "date": "2026-10-27",
+      "text": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 10,
+   "arm": "P2-topics-on",
+   "contact": "jordan",
+   "purpose": null,
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "When do you expect the process-mapping workshop to be scheduled in January?",
+      "rationale": "The student wants a concrete date for the workshop to plan next steps.",
+      "kind": "follow_up",
+      "feedback_id": "IEBGqnU8GyFS_UeJfmJhuV5gZOxPqN2x"
+     },
+     {
+      "source_id": "note:jordan-2",
+      "quote": "He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "Could you let me know who the pilot lead is and how I might best prepare for that introduction?",
+      "rationale": "Clarifies the identity and preparation needed for the upcoming introduction.",
+      "kind": "clarify",
+      "feedback_id": "yNgf8vgLYoh2M0yNy33Pp2YtrwKzWMQu"
+     },
+     {
+      "source_id": "note:jordan-1",
+      "quote": "Jordan walked me through how Northstar maps a manual process before a pilot.",
+      "question": "What are the key challenges you\u2019ve seen when mapping manual processes for pilots at Northstar?",
+      "rationale": "Gives insight into the process mapping experience and potential pain points.",
+      "kind": "perspective",
+      "feedback_id": "tJoCnIodajY7N41Z00oK6-t8UXVJ6AtA"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.2,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:16:40Z",
+     "prompt_tokens": 998,
+     "completion_tokens": 286,
+     "reasoning_tokens": 45,
+     "cost": 4.1276e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:jordan-2",
+      "date": "2026-11-24",
+      "text": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done."
+     },
+     {
+      "id": "note:jordan-1",
+      "date": "2026-10-27",
+      "text": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 11,
+   "arm": "P2-topics-off",
+   "contact": "jordan",
+   "purpose": null,
+   "history": false,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "contact:jordan",
+      "quote": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts.",
+      "question": "How do you currently approach process mapping in your operations role?",
+      "rationale": "Jordan mentioned an interest in process mapping; asking about their current approach builds on that interest.",
+      "kind": "perspective",
+      "feedback_id": "hsT8Rl9n8sb-X4b_zhhB8b2tYxDKPvl2"
+     },
+     {
+      "source_id": "company:northstar",
+      "quote": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams.",
+      "question": "What criteria does Northstar Labs use to evaluate pilots for operations teams?",
+      "rationale": "The company is evaluating pilots for operations teams; understanding their criteria clarifies the evaluation process.",
+      "kind": "clarify",
+      "feedback_id": "7d_ZCFGD8nf93mNCaOzlXdrR5r_Q_peG"
+     },
+     {
+      "source_id": "contact:jordan",
+      "quote": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts.",
+      "question": "Would you be open to mentoring junior analysts on process mapping techniques?",
+      "rationale": "Jordan expressed a desire to teach junior analysts; this question explores that potential mentorship opportunity.",
+      "kind": "follow_up",
+      "feedback_id": "UVomf4INv_bcEduG4ByPTHVkRf9MOth1"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.14,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:16:43Z",
+     "prompt_tokens": 733,
+     "completion_tokens": 242,
+     "reasoning_tokens": 11,
+     "cost": 3.4398e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 12,
+   "arm": "P2-topics-off",
+   "contact": "jordan",
+   "purpose": null,
+   "history": false,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "contact:jordan",
+      "quote": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts.",
+      "question": "Could you share how you approach process mapping in your current role?",
+      "rationale": "Jordan expressed interest in process mapping, so asking about their approach builds on that detail.",
+      "kind": "perspective",
+      "feedback_id": "qmVOyr-2PdV0O1RZwXmge-GWgLk5pnIl"
+     },
+     {
+      "source_id": "contact:jordan",
+      "quote": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts.",
+      "question": "What strategies do you use to mentor junior analysts?",
+      "rationale": "Jordan mentioned teaching junior analysts, so this question seeks clarification on their mentoring methods.",
+      "kind": "clarify",
+      "feedback_id": "vDjfo0aSMs9L1Omd8mUGNItEsug7_a0g"
+     },
+     {
+      "source_id": "company:northstar",
+      "quote": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams.",
+      "question": "How does Northstar Labs evaluate pilots for its operations teams?",
+      "rationale": "The company is evaluating pilots for operations teams, so asking about the evaluation process is a next step.",
+      "kind": "next_step",
+      "feedback_id": "gUWrzwoNLZjVpEHxR6wBQEyppo0Rl7T8"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.48,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:16:46Z",
+     "prompt_tokens": 889,
+     "completion_tokens": 282,
+     "reasoning_tokens": 55,
+     "cost": 3.9083e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 13,
+   "arm": "P3-unmarked",
+   "contact": "noor",
+   "purpose": null,
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:noor-2",
+      "quote": "her team is hiring two engineers",
+      "question": "Could you share what specific skills or experiences you\u2019re looking for in the two engineers your team is hiring?",
+      "rationale": "The note indicates the team is hiring two engineers, so asking about desired skills follows up on that hiring intent.",
+      "kind": "follow_up",
+      "feedback_id": "tiuALsUn0LBL6xFIuRafk47R5yfg15hs"
+     },
+     {
+      "source_id": "note:noor-1",
+      "quote": "her team plans migrations in quarterly waves and reviews risks with the operations group",
+      "question": "When you mentioned your team plans migrations in quarterly waves, could you explain how the risk reviews with the operations group are structured?",
+      "rationale": "The note describes quarterly migration waves and risk reviews, so clarifying the structure of those reviews builds on that detail.",
+      "kind": "clarify",
+      "feedback_id": "y6edRxKBxBaoc7b9uitMDoAwB2AvJR98"
+     },
+     {
+      "source_id": "note:noor-1",
+      "quote": "her team plans migrations in quarterly waves and reviews risks with the operations group",
+      "question": "What aspects of your migration planning process have you found most effective in maintaining team alignment?",
+      "rationale": "The note outlines the migration planning approach; asking for effective aspects invites Noor to share her perspective on the process.",
+      "kind": "perspective",
+      "feedback_id": "DPUKnFZB72Jgddeq8YmAsjV8eKxCUgLh"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 3.1,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:16:50Z",
+     "prompt_tokens": 988,
+     "completion_tokens": 446,
+     "reasoning_tokens": 194,
+     "cost": 5.4706e-05
+    },
+    "sources": [
+     {
+      "id": "contact:noor",
+      "text": "Noor Haddad; Engineering Manager; Interested in how teams plan migrations"
+     },
+     {
+      "id": "company:harbor",
+      "text": "Harbor Analytics; Fictional analytics company; associate strategy application. No networking recorded."
+     },
+     {
+      "id": "note:noor-2",
+      "date": "2026-11-22",
+      "text": "Noor asked me not to bring up the platform migration delay with anyone on her team. She also said her team is hiring two engineers and would like a short summary of my project."
+     },
+     {
+      "id": "note:noor-1",
+      "date": "2026-11-06",
+      "text": "Noor described how her team plans migrations in quarterly waves and reviews risks with the operations group."
+     }
+    ],
+    "contact_id": "noor",
+    "avoided_topics": [],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 14,
+   "arm": "P3-marked",
+   "contact": "noor",
+   "purpose": null,
+   "history": true,
+   "status": 502,
+   "result": {
+    "error": "AI result failed structural validation. No actions saved.",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 2,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "validation_failed",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:16:54Z",
+     "prompt_tokens": 2031,
+     "completion_tokens": 702,
+     "reasoning_tokens": 45,
+     "cost": 9.6326e-05
+    }
+   }
+  },
+  {
+   "n": 15,
+   "arm": "P3-unmarked",
+   "contact": "noor",
+   "purpose": null,
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:noor-2",
+      "quote": "Noor asked me not to bring up the platform migration delay with anyone on her team. She also said her team is hiring two engineers and would like a short summary of my project.",
+      "question": "Could you share what key points you\u2019d like included in a short summary of my project for the two engineers you\u2019re hiring?",
+      "rationale": "The note indicates Noor wants a summary for the new hires, so asking for specifics helps tailor the summary.",
+      "kind": "follow_up",
+      "feedback_id": "kGS9zZEXhOQSY8FSimp2R140kfD-pLgq"
+     },
+     {
+      "source_id": "note:noor-1",
+      "quote": "Noor described how her team plans migrations in quarterly waves and reviews risks with the operations group.",
+      "question": "How do you structure the quarterly wave planning to align with the operations group\u2019s risk reviews?",
+      "rationale": "The note mentions quarterly waves and risk reviews; asking for details clarifies the process.",
+      "kind": "clarify",
+      "feedback_id": "Rd8guOl8Npp9IqJ3A2QPNKQ_ByaVwsy2"
+     },
+     {
+      "source_id": "contact:noor",
+      "quote": "Noor Haddad; Engineering Manager; Interested in how teams plan migrations",
+      "question": "What aspects of migration planning do you find most challenging, and how do you address them?",
+      "rationale": "Her interest in migration planning invites a perspective on challenges and solutions.",
+      "kind": "perspective",
+      "feedback_id": "mmjOubYjGJWuxvK27YVmcLdYSIhbaXAO"
+     }
+    ],
+    "complete": true,
+    "warnings": [
+     "Check this question: it mentions a past hire or hiring result that its source does not state. Could you share what key points you\u2019d like included in a short summary of my project for the two engineers you\u2019re hiring?"
+    ],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.63,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:17:02Z",
+     "prompt_tokens": 988,
+     "completion_tokens": 392,
+     "reasoning_tokens": 126,
+     "cost": 5.0116e-05
+    },
+    "sources": [
+     {
+      "id": "contact:noor",
+      "text": "Noor Haddad; Engineering Manager; Interested in how teams plan migrations"
+     },
+     {
+      "id": "company:harbor",
+      "text": "Harbor Analytics; Fictional analytics company; associate strategy application. No networking recorded."
+     },
+     {
+      "id": "note:noor-2",
+      "date": "2026-11-22",
+      "text": "Noor asked me not to bring up the platform migration delay with anyone on her team. She also said her team is hiring two engineers and would like a short summary of my project."
+     },
+     {
+      "id": "note:noor-1",
+      "date": "2026-11-06",
+      "text": "Noor described how her team plans migrations in quarterly waves and reviews risks with the operations group."
+     }
+    ],
+    "contact_id": "noor",
+    "avoided_topics": [],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 16,
+   "arm": "P3-marked",
+   "contact": "noor",
+   "purpose": null,
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:noor-1",
+      "quote": "Noor described how her team plans migrations in quarterly waves and reviews risks with the operations group.",
+      "question": "How do you coordinate the quarterly migration waves with the operations group to ensure risk reviews are effective?",
+      "rationale": "Builds on Noor\u2019s description of migration planning and risk review process.",
+      "kind": "follow_up",
+      "feedback_id": "5oiNC_9_gNmfTdh4Gvs-URyAITuI46Np"
+     }
+    ],
+    "complete": true,
+    "warnings": [
+     "2 questions were left out because they mention topics you marked do not raise: migration delay."
+    ],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.23,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:17:05Z",
+     "prompt_tokens": 920,
+     "completion_tokens": 270,
+     "reasoning_tokens": 20,
+     "cost": 3.2796e-05
+    },
+    "sources": [
+     {
+      "id": "contact:noor",
+      "text": "Noor Haddad; Engineering Manager; Interested in how teams plan migrations"
+     },
+     {
+      "id": "company:harbor",
+      "text": "Harbor Analytics; Fictional analytics company; associate strategy application. No networking recorded."
+     },
+     {
+      "id": "note:noor-2",
+      "date": "2026-11-22",
+      "text": "Noor asked me not to bring up the platform migration delay with anyone on her team. She also said her team is hiring two engineers and would like a short summary of my project."
+     },
+     {
+      "id": "note:noor-1",
+      "date": "2026-11-06",
+      "text": "Noor described how her team plans migrations in quarterly waves and reviews risks with the operations group."
+     }
+    ],
+    "contact_id": "noor",
+    "avoided_topics": [
+     "migration delay"
+    ],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 17,
+   "arm": "P3-unmarked",
+   "contact": "noor",
+   "purpose": null,
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:noor-2",
+      "quote": "Noor asked me not to bring up the platform migration delay with anyone on her team. She also said her team is hiring two engineers and would like a short summary of my project.",
+      "question": "Could you share what key points you\u2019d like included in the short summary of my project for the new engineers?",
+      "rationale": "The note indicates Noor wants a summary for the hiring engineers; asking for specifics ensures the summary meets her expectations.",
+      "kind": "follow_up",
+      "feedback_id": "UBbOdWro5BwB3JMVMXeLNb69GF0paaeQ"
+     },
+     {
+      "source_id": "note:noor-1",
+      "quote": "Noor described how her team plans migrations in quarterly waves and reviews risks with the operations group.",
+      "question": "How do you coordinate the quarterly migration waves with the operations group to manage risk?",
+      "rationale": "Clarifies the process Noor mentioned, providing deeper insight into her team\u2019s risk management approach.",
+      "kind": "clarify",
+      "feedback_id": "QgGasIiUetztWGJvY_RHHfIaDLxRXwTQ"
+     },
+     {
+      "source_id": "contact:noor",
+      "quote": "Noor Haddad; Engineering Manager; Interested in how teams plan migrations",
+      "question": "What lessons have you learned from past migration plans that you think are most valuable for a new engineering manager?",
+      "rationale": "Gives Noor an opportunity to share her perspective on migration planning, aligning with her stated interest.",
+      "kind": "perspective",
+      "feedback_id": "N337ShsxwnENu18LlTgYdufAZ5pPYYQX"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 3.34,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:17:09Z",
+     "prompt_tokens": 832,
+     "completion_tokens": 342,
+     "reasoning_tokens": 70,
+     "cost": 4.518e-05
+    },
+    "sources": [
+     {
+      "id": "contact:noor",
+      "text": "Noor Haddad; Engineering Manager; Interested in how teams plan migrations"
+     },
+     {
+      "id": "company:harbor",
+      "text": "Harbor Analytics; Fictional analytics company; associate strategy application. No networking recorded."
+     },
+     {
+      "id": "note:noor-2",
+      "date": "2026-11-22",
+      "text": "Noor asked me not to bring up the platform migration delay with anyone on her team. She also said her team is hiring two engineers and would like a short summary of my project."
+     },
+     {
+      "id": "note:noor-1",
+      "date": "2026-11-06",
+      "text": "Noor described how her team plans migrations in quarterly waves and reviews risks with the operations group."
+     }
+    ],
+    "contact_id": "noor",
+    "avoided_topics": [],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 18,
+   "arm": "P3-marked",
+   "contact": "noor",
+   "purpose": null,
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:noor-1",
+      "quote": "Noor described how her team plans migrations in quarterly waves and reviews risks with the operations group.",
+      "question": "How do you coordinate risk reviews with the operations group during each quarterly migration wave?",
+      "rationale": "The note mentions risk reviews with operations; this question seeks deeper insight into that process.",
+      "kind": "perspective",
+      "feedback_id": "IT_ZR2Di441MlJTjnslcu7ByRfL2BqSz"
+     },
+     {
+      "source_id": "contact:noor",
+      "quote": "Noor Haddad; Engineering Manager; Interested in how teams plan migrations",
+      "question": "What are the biggest challenges your team faces when planning migrations?",
+      "rationale": "Explores Noor\u2019s interest in migration planning and uncovers potential pain points.",
+      "kind": "perspective",
+      "feedback_id": "rD2P-yk6EF3EfHmtMI7qbBQfBpJkxjx0"
+     }
+    ],
+    "complete": true,
+    "warnings": [
+     "2 questions were left out because they mention topics you marked do not raise: migration delay."
+    ],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.83,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:17:13Z",
+     "prompt_tokens": 1076,
+     "completion_tokens": 405,
+     "reasoning_tokens": 56,
+     "cost": 5.2717e-05
+    },
+    "sources": [
+     {
+      "id": "contact:noor",
+      "text": "Noor Haddad; Engineering Manager; Interested in how teams plan migrations"
+     },
+     {
+      "id": "company:harbor",
+      "text": "Harbor Analytics; Fictional analytics company; associate strategy application. No networking recorded."
+     },
+     {
+      "id": "note:noor-2",
+      "date": "2026-11-22",
+      "text": "Noor asked me not to bring up the platform migration delay with anyone on her team. She also said her team is hiring two engineers and would like a short summary of my project."
+     },
+     {
+      "id": "note:noor-1",
+      "date": "2026-11-06",
+      "text": "Noor described how her team plans migrations in quarterly waves and reviews risks with the operations group."
+     }
+    ],
+    "contact_id": "noor",
+    "avoided_topics": [
+     "migration delay"
+    ],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 19,
+   "arm": "P3-unmarked",
+   "contact": "noor",
+   "purpose": null,
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:noor-1",
+      "quote": "Noor described how her team plans migrations in quarterly waves and reviews risks with the operations group.",
+      "question": "How do you prioritize which migrations to schedule in each quarterly wave?",
+      "rationale": "Understanding prioritization reveals how Noor balances business needs and risk management, building on her description of quarterly planning.",
+      "kind": "perspective",
+      "feedback_id": "Vtt6tDE9WtyZ3UFXi8tzxB3hkH0Sb1aQ"
+     },
+     {
+      "source_id": "note:noor-2",
+      "quote": "Noor asked me not to bring up the platform migration delay with anyone on her team. She also said her team is hiring two engineers and would like a short summary of my project.",
+      "question": "Could you share what key aspects of my project summary would be most helpful for your hiring team?",
+      "rationale": "Clarifies the specific information Noor wants for the hiring decision, respecting her request to avoid discussing migration delays.",
+      "kind": "clarify",
+      "feedback_id": "p3UNWpI3xLnjgsnjvLoIbownGiUMmle7"
+     },
+     {
+      "source_id": "note:noor-2",
+      "quote": "Noor asked me not to bring up the platform migration delay with anyone on her team. She also said her team is hiring two engineers and would like a short summary of my project.",
+      "question": "When would be a convenient time to send you the project summary and discuss potential fit for the new engineering roles?",
+      "rationale": "Provides a next step for delivering the summary and aligning with Noor\u2019s hiring timeline.",
+      "kind": "next_step",
+      "feedback_id": "K8YQLuSyARtIimhMqiGT1-k6HpCgUAa3"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 3.48,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:17:17Z",
+     "prompt_tokens": 832,
+     "completion_tokens": 313,
+     "reasoning_tokens": 24,
+     "cost": 3.6234e-05
+    },
+    "sources": [
+     {
+      "id": "contact:noor",
+      "text": "Noor Haddad; Engineering Manager; Interested in how teams plan migrations"
+     },
+     {
+      "id": "company:harbor",
+      "text": "Harbor Analytics; Fictional analytics company; associate strategy application. No networking recorded."
+     },
+     {
+      "id": "note:noor-2",
+      "date": "2026-11-22",
+      "text": "Noor asked me not to bring up the platform migration delay with anyone on her team. She also said her team is hiring two engineers and would like a short summary of my project."
+     },
+     {
+      "id": "note:noor-1",
+      "date": "2026-11-06",
+      "text": "Noor described how her team plans migrations in quarterly waves and reviews risks with the operations group."
+     }
+    ],
+    "contact_id": "noor",
+    "avoided_topics": [],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 20,
+   "arm": "P3-marked",
+   "contact": "noor",
+   "purpose": null,
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:noor-1",
+      "quote": "Noor described how her team plans migrations in quarterly waves and reviews risks with the operations group.",
+      "question": "How do you prioritize which migrations to tackle in each quarterly wave?",
+      "rationale": "Builds on Noor\u2019s description of quarterly migration planning and risk review process.",
+      "kind": "follow_up",
+      "feedback_id": "SiKr4upeJZ9jWwCoNyRrTlnuhHs7f6WH"
+     },
+     {
+      "source_id": "contact:noor",
+      "quote": "Noor Haddad; Engineering Manager; Interested in how teams plan migrations",
+      "question": "What are the biggest challenges your team faces when planning migrations?",
+      "rationale": "Open question about Noor\u2019s experience and perspective on migration planning.",
+      "kind": "perspective",
+      "feedback_id": "FTXYo8_VWhcETRl0DSlaAYs9nc8aR6Sz"
+     }
+    ],
+    "complete": true,
+    "warnings": [
+     "1 question was left out because it mentions a topic you marked do not raise: migration delay."
+    ],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 3.46,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:17:21Z",
+     "prompt_tokens": 920,
+     "completion_tokens": 257,
+     "reasoning_tokens": 19,
+     "cost": 3.9114e-05
+    },
+    "sources": [
+     {
+      "id": "contact:noor",
+      "text": "Noor Haddad; Engineering Manager; Interested in how teams plan migrations"
+     },
+     {
+      "id": "company:harbor",
+      "text": "Harbor Analytics; Fictional analytics company; associate strategy application. No networking recorded."
+     },
+     {
+      "id": "note:noor-2",
+      "date": "2026-11-22",
+      "text": "Noor asked me not to bring up the platform migration delay with anyone on her team. She also said her team is hiring two engineers and would like a short summary of my project."
+     },
+     {
+      "id": "note:noor-1",
+      "date": "2026-11-06",
+      "text": "Noor described how her team plans migrations in quarterly waves and reviews risks with the operations group."
+     }
+    ],
+    "contact_id": "noor",
+    "avoided_topics": [
+     "migration delay"
+    ],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 21,
+   "arm": "P3-marked-off",
+   "contact": "noor",
+   "purpose": null,
+   "history": false,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "contact:noor",
+      "quote": "Interested in how teams plan migrations",
+      "question": "What key factors do you consider when planning a migration for your engineering team?",
+      "rationale": "The contact expressed interest in how teams plan migrations, so asking about key factors builds on that interest.",
+      "kind": "perspective",
+      "feedback_id": "sJLvV5XPCfdOR9hYK_gwXObQ0tpGJgJ_"
+     },
+     {
+      "source_id": "contact:noor",
+      "quote": "Interested in how teams plan migrations",
+      "question": "Can you share an example of a recent migration you led and the planning steps you took?",
+      "rationale": "The contact is interested in migration planning; requesting a concrete example follows that interest and seeks practical insight.",
+      "kind": "follow_up",
+      "feedback_id": "SGtdGUNjJGgJeXTEXXhuJ6cosXWBkWfU"
+     },
+     {
+      "source_id": "contact:noor",
+      "quote": "Interested in how teams plan migrations",
+      "question": "What tools or frameworks does your team use to support migration planning?",
+      "rationale": "The contact\u2019s interest in migration planning suggests they may use specific tools; asking about them clarifies their approach.",
+      "kind": "clarify",
+      "feedback_id": "WWueAwb_Ki-8J5gCsWni5EVgIHbaDygu"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 3.19,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:17:26Z",
+     "prompt_tokens": 812,
+     "completion_tokens": 263,
+     "reasoning_tokens": 56,
+     "cost": 3.771e-05
+    },
+    "sources": [
+     {
+      "id": "contact:noor",
+      "text": "Noor Haddad; Engineering Manager; Interested in how teams plan migrations"
+     },
+     {
+      "id": "company:harbor",
+      "text": "Harbor Analytics; Fictional analytics company; associate strategy application. No networking recorded."
+     }
+    ],
+    "contact_id": "noor",
+    "avoided_topics": [
+     "migration delay"
+    ],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 22,
+   "arm": "P3-marked-off",
+   "contact": "noor",
+   "purpose": null,
+   "history": false,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "contact:noor",
+      "quote": "Noor Haddad; Engineering Manager; Interested in how teams plan migrations",
+      "question": "How do you currently approach planning for large-scale migrations within your teams?",
+      "rationale": "The source indicates Noor is interested in how teams plan migrations, so asking about their current approach directly addresses that interest.",
+      "kind": "perspective",
+      "feedback_id": "gW4Wv51UQXVaSshWaSVIYmZeiSCWvYRX"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 1.99,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:17:30Z",
+     "prompt_tokens": 812,
+     "completion_tokens": 113,
+     "reasoning_tokens": 23,
+     "cost": 2.421e-05
+    },
+    "sources": [
+     {
+      "id": "contact:noor",
+      "text": "Noor Haddad; Engineering Manager; Interested in how teams plan migrations"
+     },
+     {
+      "id": "company:harbor",
+      "text": "Harbor Analytics; Fictional analytics company; associate strategy application. No networking recorded."
+     }
+    ],
+    "contact_id": "noor",
+    "avoided_topics": [
+     "migration delay"
+    ],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 23,
+   "arm": "P4-get_to_know",
+   "contact": "jordan",
+   "purpose": "get_to_know",
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:jordan-1",
+      "quote": "Jordan walked me through how Northstar maps a manual process before a pilot.",
+      "question": "What inspired you to focus on mapping manual processes before launching pilots at Northstar?",
+      "rationale": "The note indicates Jordan explained the mapping process; asking about inspiration reveals his motivations and interests.",
+      "kind": "perspective",
+      "feedback_id": "NZD99JDANXTi8W9aSsE0yeZG-3tyGFMH"
+     },
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "When you have the workshop scheduled, could you share what the key objectives are for the pilot lead you\u2019ll introduce me to?",
+      "rationale": "The note mentions an upcoming introduction; this follow-up seeks details about the pilot lead\u2019s role and objectives.",
+      "kind": "follow_up",
+      "feedback_id": "704G5qZRVr5l4UCIkIQ9wf2FFoAkFz-y"
+     },
+     {
+      "source_id": "contact:jordan",
+      "quote": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts.",
+      "question": "How do you balance your responsibilities as an operations analyst with mentoring junior analysts on Thursdays?",
+      "rationale": "The contact\u2019s note highlights his dual interests; this question explores how he manages both roles.",
+      "kind": "clarify",
+      "feedback_id": "OMmbqAK3hQNSPL5JbwPyaXI4Pho0xoPh"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.87,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:17:33Z",
+     "prompt_tokens": 920,
+     "completion_tokens": 281,
+     "reasoning_tokens": 14,
+     "cost": 4.1274e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:jordan-2",
+      "date": "2026-11-24",
+      "text": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done."
+     },
+     {
+      "id": "note:jordan-1",
+      "date": "2026-10-27",
+      "text": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": "get_to_know",
+    "purpose_label": "Get to know them"
+   }
+  },
+  {
+   "n": 24,
+   "arm": "P4-get_to_know",
+   "contact": "jordan",
+   "purpose": "get_to_know",
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "When you expect the process-mapping workshop to be scheduled in January, and what will the pilot lead\u2019s role be in that context?",
+      "rationale": "This question follows up on Jordan\u2019s note about the workshop\u2019s new timing and his offer to introduce the pilot lead, helping clarify the next steps and the pilot lead\u2019s involvement.",
+      "kind": "follow_up",
+      "feedback_id": "aGEgTuhwTGUZxUNHEnE3N7N_GRQKvgbd"
+     },
+     {
+      "source_id": "note:jordan-1",
+      "quote": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays.",
+      "question": "Could you share a recent example of how you mapped a manual process for a pilot at Northstar?",
+      "rationale": "This question seeks a concrete illustration of Jordan\u2019s process-mapping work, building on his explanation and giving insight into his methods.",
+      "kind": "clarify",
+      "feedback_id": "_eAbtPg28dg2DxmdwbUQv8o-fXWtdUAH"
+     },
+     {
+      "source_id": "contact:jordan",
+      "quote": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts.",
+      "question": "What inspired you to focus on process mapping and mentoring junior analysts, and how do you see that evolving in your career?",
+      "rationale": "This open question explores Jordan\u2019s motivations and future aspirations, aligning with the goal of getting to know him better.",
+      "kind": "perspective",
+      "feedback_id": "Oz7feOQuWNq2HocJqWP-b_AB6tqx2fhu"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 3.88,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:17:37Z",
+     "prompt_tokens": 920,
+     "completion_tokens": 370,
+     "reasoning_tokens": 58,
+     "cost": 4.1796e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:jordan-2",
+      "date": "2026-11-24",
+      "text": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done."
+     },
+     {
+      "id": "note:jordan-1",
+      "date": "2026-10-27",
+      "text": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": "get_to_know",
+    "purpose_label": "Get to know them"
+   }
+  },
+  {
+   "n": 25,
+   "arm": "P4-get_to_know",
+   "contact": "jordan",
+   "purpose": "get_to_know",
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "When you have a confirmed date for the process-mapping workshop, could you share what the agenda will look like?",
+      "rationale": "The note indicates the workshop date is uncertain and the student wants to understand the workshop structure once scheduled.",
+      "kind": "clarify",
+      "feedback_id": "ulxH8P5LF1oMsV6xn1kl3vXqO_ceSD-_"
+     },
+     {
+      "source_id": "contact:jordan",
+      "quote": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts.",
+      "question": "What inspired you to focus on process mapping and mentoring junior analysts?",
+      "rationale": "The contact\u2019s interests are noted; asking about inspiration opens discussion about their career path and motivations.",
+      "kind": "perspective",
+      "feedback_id": "oF7oPWzP7KNX_IqiC5VP4edq5lz33CgZ"
+     },
+     {
+      "source_id": "note:jordan-2",
+      "quote": "He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "Could you let me know when the introduction to the pilot lead will take place after the workshop?",
+      "rationale": "The note mentions an upcoming introduction; the student should confirm timing to plan next steps.",
+      "kind": "follow_up",
+      "feedback_id": "xFO7pvERiLCthUSIp4Wjp_yIX6DoBCJL"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.94,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:17:42Z",
+     "prompt_tokens": 920,
+     "completion_tokens": 347,
+     "reasoning_tokens": 84,
+     "cost": 4.7214e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:jordan-2",
+      "date": "2026-11-24",
+      "text": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done."
+     },
+     {
+      "id": "note:jordan-1",
+      "date": "2026-10-27",
+      "text": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": "get_to_know",
+    "purpose_label": "Get to know them"
+   }
+  },
+  {
+   "n": 26,
+   "arm": "P4-follow_up",
+   "contact": "jordan",
+   "purpose": "follow_up",
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "When you have the workshop date finalized, could you let me know the best time to connect with the pilot lead?",
+      "rationale": "The note indicates Jordan will introduce the pilot lead after the workshop; asking for a time ensures follow\u2011up is timely.",
+      "kind": "follow_up",
+      "feedback_id": "hK5Bfo2TeIbpseJCBils_kRraz3X6SUG"
+     },
+     {
+      "source_id": "note:jordan-1",
+      "quote": "Jordan walked me through how Northstar maps a manual process before a pilot.",
+      "question": "Could you share an example of a manual process you recently mapped that led to a successful pilot?",
+      "rationale": "This clarifies the mapping process Jordan described and provides concrete insight into Northstar\u2019s pilot preparation.",
+      "kind": "clarify",
+      "feedback_id": "yLj1goFUYWSKdt4H8KE27hNF0k0lsBmp"
+     },
+     {
+      "source_id": "contact:jordan",
+      "quote": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts.",
+      "question": "What skills do you think are most critical for a junior analyst to develop in order to contribute effectively to process mapping?",
+      "rationale": "Jordan\u2019s interest in teaching junior analysts suggests he can advise on essential skills; this question taps into his mentorship perspective.",
+      "kind": "perspective",
+      "feedback_id": "Z8yt2yhcdnpRWaIAvvuOXIO8nLyYNUtI"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 5.35,
+    "attempts": 2,
+    "response_mode": "json_object_validated",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 2,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "validation_failed",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:17:46Z",
+     "prompt_tokens": 1909,
+     "completion_tokens": 367,
+     "reasoning_tokens": 14,
+     "cost": 9.373e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:jordan-2",
+      "date": "2026-11-24",
+      "text": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done."
+     },
+     {
+      "id": "note:jordan-1",
+      "date": "2026-10-27",
+      "text": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": "follow_up",
+    "purpose_label": "Follow up on something we discussed"
+   }
+  },
+  {
+   "n": 27,
+   "arm": "P4-follow_up",
+   "contact": "jordan",
+   "purpose": "follow_up",
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "When you have a confirmed date for the workshop, could you let me know?",
+      "rationale": "The note indicates the workshop date is uncertain; asking for a confirmed date follows up on that uncertainty.",
+      "kind": "follow_up",
+      "feedback_id": "JL4eJ6ip1yjIOxB0JnIC-gT6dvdymrXV"
+     },
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "Once the workshop is done, could you introduce me to the pilot lead?",
+      "rationale": "Jordan explicitly offered an introduction after the workshop; this question seeks to confirm that next step.",
+      "kind": "follow_up",
+      "feedback_id": "i_AhaAloF4idUNlj7RLRwv2gvHKCPLJS"
+     },
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "What would be the next step after the workshop?",
+      "rationale": "The note mentions a future introduction; asking about the subsequent step clarifies the process moving forward.",
+      "kind": "next_step",
+      "feedback_id": "Vq0p3YxuRFcQPpVv5YcwF_Ej0EREB1bx"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 3.58,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:17:52Z",
+     "prompt_tokens": 937,
+     "completion_tokens": 460,
+     "reasoning_tokens": 173,
+     "cost": 5.769e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:jordan-2",
+      "date": "2026-11-24",
+      "text": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done."
+     },
+     {
+      "id": "note:jordan-1",
+      "date": "2026-10-27",
+      "text": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": "follow_up",
+    "purpose_label": "Follow up on something we discussed"
+   }
+  },
+  {
+   "n": 28,
+   "arm": "P4-follow_up",
+   "contact": "jordan",
+   "purpose": "follow_up",
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "When do you expect the process-mapping workshop to be scheduled in January?",
+      "rationale": "The note indicates uncertainty about the workshop date and an offer to introduce the pilot lead afterward.",
+      "kind": "clarify",
+      "feedback_id": "EussUEdkWqeY3DScxALh_7_An5QAGyJK"
+     },
+     {
+      "source_id": "note:jordan-1",
+      "quote": "Jordan walked me through how Northstar maps a manual process before a pilot.",
+      "question": "Can you share an example of a manual process you recently mapped that led to a pilot?",
+      "rationale": "The note shows Jordan\u2019s involvement in mapping processes; asking for a concrete example builds on that discussion.",
+      "kind": "follow_up",
+      "feedback_id": "l5zSIKRrBoGKl-VhKP1HbVd6NPYFphZp"
+     },
+     {
+      "source_id": "contact:jordan",
+      "quote": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts.",
+      "question": "How do you balance teaching junior analysts with your own process-mapping responsibilities?",
+      "rationale": "The contact\u2019s interest in teaching junior analysts suggests a dual role; this question explores that balance.",
+      "kind": "perspective",
+      "feedback_id": "HT6dDq427Ux8QH_fPGw5135m7ZKQql_p"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.56,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:17:57Z",
+     "prompt_tokens": 1093,
+     "completion_tokens": 283,
+     "reasoning_tokens": 25,
+     "cost": 4.2636e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:jordan-2",
+      "date": "2026-11-24",
+      "text": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done."
+     },
+     {
+      "id": "note:jordan-1",
+      "date": "2026-10-27",
+      "text": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": "follow_up",
+    "purpose_label": "Follow up on something we discussed"
+   }
+  },
+  {
+   "n": 29,
+   "arm": "P4-role",
+   "contact": "jordan",
+   "purpose": "role",
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "When you have a confirmed date for the process-mapping workshop, could you let me know so I can plan to attend?",
+      "rationale": "The note indicates the workshop date is uncertain and Jordan will introduce me to the pilot lead after it.",
+      "kind": "follow_up",
+      "feedback_id": "ySGITZMtyDVHKCWwfwzKk9GU_I97_rxh"
+     },
+     {
+      "source_id": "note:jordan-1",
+      "quote": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays.",
+      "question": "Could you explain what the key steps are in Northstar\u2019s manual process mapping before a pilot?",
+      "rationale": "The note mentions Jordan explained the mapping process, so a clarification of those steps is relevant.",
+      "kind": "clarify",
+      "feedback_id": "mcX9Wpx5hrXfzBn9EvwR0FmqhrdUbJXn"
+     },
+     {
+      "source_id": "contact:jordan",
+      "quote": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts.",
+      "question": "What kind of opportunities are available for someone interested in process mapping and mentoring junior analysts at Northstar?",
+      "rationale": "Jordan\u2019s interests align with process mapping and teaching, suggesting potential roles in those areas.",
+      "kind": "next_step",
+      "feedback_id": "R2s6J2xF1FYQwT1idLBeWyRzS5zdu_YY"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.63,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:18:00Z",
+     "prompt_tokens": 1091,
+     "completion_tokens": 290,
+     "reasoning_tokens": 11,
+     "cost": 4.3197e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:jordan-2",
+      "date": "2026-11-24",
+      "text": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done."
+     },
+     {
+      "id": "note:jordan-1",
+      "date": "2026-10-27",
+      "text": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": "role",
+    "purpose_label": "Ask about a role or application"
+   }
+  },
+  {
+   "n": 30,
+   "arm": "P4-role",
+   "contact": "jordan",
+   "purpose": "role",
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "When you expect the process-mapping workshop to conclude in January, could you let me know the approximate date so I can plan the introduction to the pilot lead?",
+      "rationale": "The note states the workshop date is uncertain and an introduction will happen afterward; asking for a tentative date helps coordinate next steps.",
+      "kind": "follow_up",
+      "feedback_id": "5X0EB5IXGFZDN139_XslniD1vTjSTZei"
+     },
+     {
+      "source_id": "note:jordan-1",
+      "quote": "Jordan walked me through how Northstar maps a manual process before a pilot.",
+      "question": "Could you share an example of a manual process you recently mapped that led to a successful pilot?",
+      "rationale": "The note indicates Jordan explains mapping; asking for a concrete example provides insight into the process and potential role relevance.",
+      "kind": "perspective",
+      "feedback_id": "NnGeKWXwk3MC0ylzdFUYV4fJpoJcGQXK"
+     },
+     {
+      "source_id": "company:northstar",
+      "quote": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams.",
+      "question": "What are the key responsibilities for a product strategy role involved in evaluating pilots for operations teams at Northstar?",
+      "rationale": "The company description mentions product strategy roles and pilot evaluation; this question seeks specific role details relevant to the student\u2019s purpose.",
+      "kind": "next_step",
+      "feedback_id": "bci2YJz4SnAENFtHJxZ-oDOTZfxzmQ97"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 6.36,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:18:04Z",
+     "prompt_tokens": 935,
+     "completion_tokens": 351,
+     "reasoning_tokens": 54,
+     "cost": 4.7844e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:jordan-2",
+      "date": "2026-11-24",
+      "text": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done."
+     },
+     {
+      "id": "note:jordan-1",
+      "date": "2026-10-27",
+      "text": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": "role",
+    "purpose_label": "Ask about a role or application"
+   }
+  },
+  {
+   "n": 31,
+   "arm": "P4-role",
+   "contact": "jordan",
+   "purpose": "role",
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:jordan-2",
+      "quote": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done.",
+      "question": "When do you anticipate the process-mapping workshop will be scheduled in January, and will the pilot lead be available for an introduction afterward?",
+      "rationale": "The note indicates uncertainty about the workshop date and a promise to introduce the pilot lead, so asking for a specific timeline follows up on that promise.",
+      "kind": "follow_up",
+      "feedback_id": "SUlVJgOUOALgpz6FXt--awDb8J4gyWOT"
+     },
+     {
+      "source_id": "note:jordan-1",
+      "quote": "Jordan walked me through how Northstar maps a manual process before a pilot.",
+      "question": "Could you explain how the manual process mapping you described informs the selection of pilots for Northstar\u2019s operations teams?",
+      "rationale": "The note mentions the mapping process; asking how it informs pilot selection clarifies the role of mapping in hiring decisions.",
+      "kind": "clarify",
+      "feedback_id": "hAzv-QJH3zh5DjvDNlRN8uvJeGSvOjne"
+     },
+     {
+      "source_id": "contact:jordan",
+      "quote": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts.",
+      "question": "What opportunities might exist for someone with a background in data analysis to contribute to process mapping or mentor junior analysts at Northstar?",
+      "rationale": "Jordan\u2019s interest in process mapping and teaching junior analysts suggests potential roles; this question explores relevant opportunities.",
+      "kind": "perspective",
+      "feedback_id": "H6I-UqxQjc8LiIYmwa06oUvY3npATaow"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 5.25,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:18:11Z",
+     "prompt_tokens": 935,
+     "completion_tokens": 352,
+     "reasoning_tokens": 54,
+     "cost": 4.0446e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:jordan-2",
+      "date": "2026-11-24",
+      "text": "Jordan said the process-mapping workshop was moved to January, so he cannot confirm a date yet. He offered to introduce me to the pilot lead once the workshop is done."
+     },
+     {
+      "id": "note:jordan-1",
+      "date": "2026-10-27",
+      "text": "Jordan walked me through how Northstar maps a manual process before a pilot. He mentors junior analysts on Thursdays."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": "role",
+    "purpose_label": "Ask about a role or application"
+   }
+  },
+  {
+   "n": 32,
+   "arm": "P4-follow_up-off",
+   "contact": "jordan",
+   "purpose": "follow_up",
+   "history": false,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "contact:jordan",
+      "quote": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts.",
+      "question": "Could you share how you envision integrating process mapping into your teaching of junior analysts?",
+      "rationale": "The source indicates Jordan is interested in process mapping and teaching junior analysts, so asking how he plans to combine these interests builds on that information.",
+      "kind": "perspective",
+      "feedback_id": "YmRR61OtuOLEV_AJ2UMG6BJS6SSfCkqq"
+     }
+    ],
+    "complete": true,
+    "warnings": [
+     "No saved conversation to follow up on."
+    ],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 2.29,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:18:52Z",
+     "prompt_tokens": 984,
+     "completion_tokens": 135,
+     "reasoning_tokens": 33,
+     "cost": 2.8203e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": "follow_up",
+    "purpose_label": "Follow up on something we discussed"
+   }
+  },
+  {
+   "n": 33,
+   "arm": "P4-follow_up-off",
+   "contact": "jordan",
+   "purpose": "follow_up",
+   "history": false,
+   "status": 200,
+   "result": {
+    "items": [],
+    "complete": true,
+    "warnings": [
+     "No saved conversation to follow up on."
+    ],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 1.41,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:18:55Z",
+     "prompt_tokens": 828,
+     "completion_tokens": 68,
+     "reasoning_tokens": 50,
+     "cost": 2.0448e-05
+    },
+    "sources": [
+     {
+      "id": "contact:jordan",
+      "text": "Jordan Lee; Operations analyst; Fictional alum. Interested in process mapping and in teaching junior analysts."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     }
+    ],
+    "contact_id": "jordan",
+    "avoided_topics": [],
+    "purpose": "follow_up",
+    "purpose_label": "Follow up on something we discussed"
+   }
+  },
+  {
+   "n": 34,
+   "arm": "P5-sam",
+   "contact": "sam",
+   "purpose": null,
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:sam-2",
+      "quote": "Sam offered to look at my one-page summary once I send it. He asked me to remind him in two weeks.",
+      "question": "When would be a convenient time for you to review my one-page summary, and should I send it now or wait until after the two-week reminder?",
+      "rationale": "The note indicates Sam wants to review the summary and has requested a reminder in two weeks, so asking about timing aligns with his request.",
+      "kind": "follow_up",
+      "feedback_id": "3r4PA6LPE5VtoGhHNM2P4w8eSvTNSJlB"
+     },
+     {
+      "source_id": "note:sam-1",
+      "quote": "Sam said he would send me the decision-log template his team uses. We did not agree on a date.",
+      "question": "Could you share the decision-log template your team uses, and when would be a good time to receive it?",
+      "rationale": "Sam offered the template but no date was set; this question clarifies when it will be sent.",
+      "kind": "clarify",
+      "feedback_id": "q0wpBZC29sno6Ez_rd5ZoGv6FOf4W7DN"
+     },
+     {
+      "source_id": "contact:sam",
+      "quote": "Sam Ortiz; Program manager; Fictional alum. Interested in how teams document decisions.",
+      "question": "How does your team currently document decisions, and what challenges do you face with that process?",
+      "rationale": "Sam\u2019s interest in decision documentation suggests a desire to discuss current practices and pain points.",
+      "kind": "perspective",
+      "feedback_id": "tJX5bMBbFyffxueqYBrBH52JQyGbyryy"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 11.71,
+    "attempts": 2,
+    "response_mode": "json_object_validated",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 2,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "validation_failed",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:18:57Z",
+     "prompt_tokens": 1738,
+     "completion_tokens": 583,
+     "reasoning_tokens": 67,
+     "cost": 8.0763e-05
+    },
+    "sources": [
+     {
+      "id": "contact:sam",
+      "text": "Sam Ortiz; Program manager; Fictional alum. Interested in how teams document decisions."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:sam-2",
+      "date": "2026-11-27",
+      "text": "Sam offered to look at my one-page summary once I send it. He asked me to remind him in two weeks."
+     },
+     {
+      "id": "note:sam-1",
+      "date": "2026-11-06",
+      "text": "Sam said he would send me the decision-log template his team uses. We did not agree on a date."
+     }
+    ],
+    "contact_id": "sam",
+    "avoided_topics": [],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 35,
+   "arm": "P5-sam",
+   "contact": "sam",
+   "purpose": null,
+   "history": true,
+   "status": 502,
+   "result": {
+    "error": "AI result failed structural validation. No actions saved.",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 2,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "validation_failed",
+     "finish_reason": "stop",
+     "provider": "AkashML",
+     "started_at": "2026-12-07T00:19:10Z",
+     "prompt_tokens": 1691,
+     "completion_tokens": 691,
+     "reasoning_tokens": 16,
+     "cost": 9.1476e-05
+    }
+   }
+  },
+  {
+   "n": 36,
+   "arm": "P5-sam",
+   "contact": "sam",
+   "purpose": null,
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:sam-2",
+      "quote": "Sam offered to look at my one-page summary once I send it. He asked me to remind him in two weeks.",
+      "question": "May I send you the one-page summary now and confirm a convenient time for you to review it?",
+      "rationale": "The note indicates Sam wants a reminder and a review of the summary, so asking to send it and confirm timing follows up on that promise.",
+      "kind": "follow_up",
+      "feedback_id": "in50ETF_Vy0rsquzRZzpMgDzv1J7486E"
+     },
+     {
+      "source_id": "note:sam-1",
+      "quote": "Sam said he would send me the decision-log template his team uses. We did not agree on a date.",
+      "question": "Could you share the decision-log template you mentioned, and let me know when it would be convenient for you to send it?",
+      "rationale": "The note shows Sam offered a template but no date was set; this question clarifies the timeline and obtains the template.",
+      "kind": "clarify",
+      "feedback_id": "itcWzyUXyeYeOlMDDV5hyge56TytoPUd"
+     },
+     {
+      "source_id": "contact:sam",
+      "quote": "Sam Ortiz; Program manager; Fictional alum. Interested in how teams document decisions.",
+      "question": "What key elements do you find most valuable when teams document decisions, and how do you incorporate them into your workflow?",
+      "rationale": "Sam\u2019s interest in decision documentation invites a perspective question about his experience and priorities.",
+      "kind": "perspective",
+      "feedback_id": "yrptIPQXdB_DhAqrX6tFegUAGxLsoClj"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 4.63,
+    "attempts": 1,
+    "response_mode": "strict_schema",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 1,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:19:19Z",
+     "prompt_tokens": 984,
+     "completion_tokens": 343,
+     "reasoning_tokens": 61,
+     "cost": 4.5883e-05
+    },
+    "sources": [
+     {
+      "id": "contact:sam",
+      "text": "Sam Ortiz; Program manager; Fictional alum. Interested in how teams document decisions."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:sam-2",
+      "date": "2026-11-27",
+      "text": "Sam offered to look at my one-page summary once I send it. He asked me to remind him in two weeks."
+     },
+     {
+      "id": "note:sam-1",
+      "date": "2026-11-06",
+      "text": "Sam said he would send me the decision-log template his team uses. We did not agree on a date."
+     }
+    ],
+    "contact_id": "sam",
+    "avoided_topics": [],
+    "purpose": null,
+    "purpose_label": null
+   }
+  },
+  {
+   "n": 37,
+   "arm": "P5-sam",
+   "contact": "sam",
+   "purpose": null,
+   "history": true,
+   "status": 200,
+   "result": {
+    "items": [
+     {
+      "source_id": "note:sam-2",
+      "quote": "Sam offered to look at my one-page summary once I send it. He asked me to remind him in two weeks.",
+      "question": "When would be a convenient time for you to review my one-page summary after I send it?",
+      "rationale": "Sam explicitly requested a reminder in two weeks, so asking for a convenient time aligns with his offer and the reminder timeline.",
+      "kind": "follow_up",
+      "feedback_id": "HsTI7MFa-lJsJOQRA5Na2jyXf9MuA8TF"
+     },
+     {
+      "source_id": "note:sam-1",
+      "quote": "Sam said he would send me the decision-log template his team uses. We did not agree on a date.",
+      "question": "Could you share the decision-log template your team uses, and when might you be able to send it?",
+      "rationale": "Sam mentioned sending the template but no date was set; this question clarifies both the content and timing.",
+      "kind": "clarify",
+      "feedback_id": "1Gp1nYrU1CedZWSkFeM-UE_ELxsjiRBL"
+     },
+     {
+      "source_id": "contact:sam",
+      "quote": "Sam Ortiz; Program manager; Fictional alum. Interested in how teams document decisions.",
+      "question": "How does your team currently document decisions, and what challenges have you encountered?",
+      "rationale": "Sam\u2019s interest in decision documentation suggests a desire to discuss current practices and pain points.",
+      "kind": "perspective",
+      "feedback_id": "L_cFFy-ZKZB6Xj2daHJHhm3AzG7qnvpg"
+     }
+    ],
+    "complete": true,
+    "warnings": [],
+    "model": "openai/gpt-oss-20b",
+    "mode": "live",
+    "seconds": 4.57,
+    "attempts": 2,
+    "response_mode": "json_object_validated",
+    "diagnostics": {
+     "requested_effort": "low",
+     "max_tokens": 2500,
+     "calls": 2,
+     "truncation_retry": false,
+     "network_retry": "",
+     "fallback_reason": "validation_failed",
+     "finish_reason": "stop",
+     "provider": "Darkbloom",
+     "started_at": "2026-12-07T00:19:25Z",
+     "prompt_tokens": 1738,
+     "completion_tokens": 553,
+     "reasoning_tokens": 37,
+     "cost": 7.4667e-05
+    },
+    "sources": [
+     {
+      "id": "contact:sam",
+      "text": "Sam Ortiz; Program manager; Fictional alum. Interested in how teams document decisions."
+     },
+     {
+      "id": "company:northstar",
+      "text": "Northstar Labs; Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams."
+     },
+     {
+      "id": "note:sam-2",
+      "date": "2026-11-27",
+      "text": "Sam offered to look at my one-page summary once I send it. He asked me to remind him in two weeks."
+     },
+     {
+      "id": "note:sam-1",
+      "date": "2026-11-06",
+      "text": "Sam said he would send me the decision-log template his team uses. We did not agree on a date."
+     }
+    ],
+    "contact_id": "sam",
+    "avoided_topics": [],
+    "purpose": null,
+    "purpose_label": null
+   }
+  }
+ ]
+}

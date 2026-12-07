@@ -1,0 +1,19 @@
+{
+  "protected_files_unchanged": 40,
+  "live_database_exception": [
+    "connection_and_conversation_hub/ai_generated/prototype/data/local.sqlite3"
+  ],
+  "original_human_files_preserved": 2,
+  "archived_exact_versions": 12,
+  "active_local_links": "all resolve",
+  "recorded_checks": [
+    41,
+    9,
+    7,
+    18,
+    3
+  ],
+  "raw_live_response_successes": 21,
+  "semantic_outliers": 4,
+  "prototype_executed": false
+}

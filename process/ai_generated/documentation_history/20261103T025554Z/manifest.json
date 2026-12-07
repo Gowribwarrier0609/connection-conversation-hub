@@ -1,0 +1,77 @@
+{
+  "purpose": "Preserve exact previous documentation before current-status reconciliation. Historical instructions do not override current student directions.",
+  "files": [
+    {
+      "original_path": "handover.md",
+      "archived_path": "ai_generated/documentation_history/20261103T025554Z/handover.md",
+      "sha256": "f566cc6bbf0131f55a5fec86d732d17a69afa440ce42014fad65c34f98c60533",
+      "provenance": "Exact pre-reconciliation AI-authored/mixed-context document; original authorship labels retained."
+    },
+    {
+      "original_path": "AGENTS.md",
+      "archived_path": "ai_generated/documentation_history/20261103T025554Z/AGENTS.md",
+      "sha256": "60f56ec81a080a2f85d27c5bacd212ec9a07c7c1907bd65a7a3ad06f39bf1f9d",
+      "provenance": "Exact pre-reconciliation AI-authored/mixed-context document; original authorship labels retained."
+    },
+    {
+      "original_path": "README.md",
+      "archived_path": "ai_generated/documentation_history/20261103T025554Z/README.md",
+      "sha256": "a6a87c9011e6f7522941661613186b8ebc7f4417c9e9ddb69a2d945ab4d0ef79",
+      "provenance": "Exact pre-reconciliation AI-authored/mixed-context document; original authorship labels retained."
+    },
+    {
+      "original_path": "project_brainstorming.md",
+      "archived_path": "ai_generated/documentation_history/20261103T025554Z/project_brainstorming.md",
+      "sha256": "9eeb66f29a3529fd9f7377425cf18602d310907e82a5a2624709c47e31dd2ef8",
+      "provenance": "Exact pre-reconciliation AI-authored/mixed-context document; original authorship labels retained."
+    },
+    {
+      "original_path": "ai_generated/interview_summary.md",
+      "archived_path": "ai_generated/documentation_history/20261103T025554Z/ai_generated/interview_summary.md",
+      "sha256": "bec1e1d0cfa4ca08c2052348cc4a8b2a55f48f5773c5cea382877c036b96c375",
+      "provenance": "Exact pre-reconciliation AI-authored/mixed-context document; original authorship labels retained."
+    },
+    {
+      "original_path": "ai_generated/technical_proposal.md",
+      "archived_path": "ai_generated/documentation_history/20261103T025554Z/ai_generated/technical_proposal.md",
+      "sha256": "f19c9ba78f434993fd8b2a06977ba657830c14b69c495961669b736ad5983757",
+      "provenance": "Exact pre-reconciliation AI-authored/mixed-context document; original authorship labels retained."
+    },
+    {
+      "original_path": "ai_generated/repair_verification.md",
+      "archived_path": "ai_generated/documentation_history/20261103T025554Z/ai_generated/repair_verification.md",
+      "sha256": "520a94ca44780354c8f711eafba989612e6c6586a8b64e3e7c7b8665699338e8",
+      "provenance": "Exact pre-reconciliation AI-authored/mixed-context document; original authorship labels retained."
+    },
+    {
+      "original_path": "ai_generated/prototype_test_guide.md",
+      "archived_path": "ai_generated/documentation_history/20261103T025554Z/ai_generated/prototype_test_guide.md",
+      "sha256": "21b3359b2c867bb7d56026e9c259b4f5204e9bf4f9d861894dc48c0c28f9bfb2",
+      "provenance": "Exact pre-reconciliation AI-authored/mixed-context document; original authorship labels retained."
+    },
+    {
+      "original_path": "ai_generated/setup_notes.md",
+      "archived_path": "ai_generated/documentation_history/20261103T025554Z/ai_generated/setup_notes.md",
+      "sha256": "f21f676db718721617a50d961f374ba6cf9aa0d0e6bba401ceb674bdb932ae4c",
+      "provenance": "Exact pre-reconciliation AI-authored/mixed-context document; original authorship labels retained."
+    },
+    {
+      "original_path": "ai_generated/research_notes.md",
+      "archived_path": "ai_generated/documentation_history/20261103T025554Z/ai_generated/research_notes.md",
+      "sha256": "12c1a36b9622d36b8ae0a3b3f3adae00fff902344288569ac67dc65f3eded804",
+      "provenance": "Exact pre-reconciliation AI-authored/mixed-context document; original authorship labels retained."
+    },
+    {
+      "original_path": "ai_generated/repair_recommendation.md",
+      "archived_path": "ai_generated/documentation_history/20261103T025554Z/ai_generated/repair_recommendation.md",
+      "sha256": "9c19e28ff630e5d61c961f05901204712ab395bf3748e20ca40dfcb1869c82b6",
+      "provenance": "Exact pre-reconciliation AI-authored/mixed-context document; original authorship labels retained."
+    },
+    {
+      "original_path": "ai_generated/prototype_critical_issues.md",
+      "archived_path": "ai_generated/documentation_history/20261103T025554Z/ai_generated/prototype_critical_issues.md",
+      "sha256": "24eff1136c3e4cb2f7a681a09d0b49efbcdbaa387db0ec912fb734fcad3f2458",
+      "provenance": "Exact pre-reconciliation AI-authored/mixed-context document; original authorship labels retained."
+    }
+  ]
+}

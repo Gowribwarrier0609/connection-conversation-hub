@@ -1,0 +1,20 @@
+{
+  "scope": "Migration verified against a SQLite backup copy of existing workspace, not live database.",
+  "before_counts": {
+    "companies": 5,
+    "contacts": 3,
+    "notes": 5,
+    "drafts": 9,
+    "actions": 2
+  },
+  "after_counts": {
+    "companies": 5,
+    "contacts": 3,
+    "notes": 5,
+    "drafts": 9,
+    "actions": 2
+  },
+  "counts_preserved": true,
+  "action_content_preserved": true,
+  "backup_created": true
+}
