@@ -1,0 +1,13 @@
+{
+  "passed": 7,
+  "checks": [
+    "v2 state and empty initial approved tracker",
+    "save note without AI and reuse identical note",
+    "pending edited review recovered over HTTP",
+    "approval yields one persisted tagged tracker item; no duplicate note",
+    "repeat approval rejected",
+    "user progress status persisted",
+    "missing AI key does not block manual workflow or alter actions"
+  ],
+  "scope": "Actual local HTTP requests against temporary database, no live AI or user database writes."
+}

@@ -1,0 +1,9 @@
+{
+  "checked_at": "2026-11-03T02:05:59.006646+00:00",
+  "status": "completed; see live_regression_results.md and live_regression_summary.json",
+  "port_8765": "v1, AI not configured; unsuitable for repaired-model evaluation",
+  "live_calls_made_this_attempt": 0,
+  "approved_records_modified": false,
+  "prepared_additional_outlier_cases": 10,
+  "previous_status": "blocked: connection refused on 8766"
+}

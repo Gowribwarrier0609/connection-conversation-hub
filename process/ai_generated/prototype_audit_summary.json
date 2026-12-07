@@ -1,0 +1,19 @@
+{
+  "provenance": "AI-authored audit summary, agent semantic review of raw outputs; not student ratings.",
+  "date_user_timezone": "2026-11-02 America/New_York",
+  "unit_tests_passed": 20,
+  "guide_extraction_cases_attempted": 6,
+  "guide_extraction_http_success": 6,
+  "guide_expected_commitments": 5,
+  "guide_semantic_matches_agent_review": 5,
+  "suggestion_requests_attempted": 5,
+  "suggestion_http_success": 3,
+  "suggestion_provider_errors": 2,
+  "usable_question_sets_agent_review": 0,
+  "long_note_expected_actions": 7,
+  "long_note_returned_actions": 5,
+  "long_note_omissions": 2,
+  "tracker_unchanged_both_runs": true,
+  "browser_click_testing": "blocked: Chrome computer-use permission unavailable",
+  "fixes_applied_to_app": false
+}

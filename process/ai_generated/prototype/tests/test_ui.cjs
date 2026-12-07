@@ -1,0 +1,51 @@
+// AI-authored DOM contract tests. No real browser or computer interaction.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+module.exports = async function runUIContracts() {
+  class Element {
+    constructor(tag) { this.tagName=tag;this.children=[];this.value='';this.listeners={};this.checked=false;this.textContent='';this.dataset={}; }
+    append(...items) { for(const item of items){this.children.push(item);if(this.tagName==='select'&&this.children.length===1)this.value=item.value;} }
+    replaceChildren(...items){this.children=[];if(this.tagName==='select')this.value='';this.append(...items);}
+    get options(){return this.children;}
+    addEventListener(name,fn){(this.listeners[name] ||= []).push(fn);}
+    setAttribute(){} scrollIntoView(){}
+    async fire(name){for(const fn of this.listeners[name]||[])await fn({preventDefault(){}});}
+  }
+  const elements=new Map();
+  const get=id=>{if(!elements.has(id))elements.set(id,new Element(id.includes('contact')||id==='filter-company'||id==='filter-status'?'select':'div'));return elements.get(id);};
+  get('deadline-window').value='14';get('stale-window').value='30';get('use-history').checked=true;
+  const fixture={version:2,token:'local-test-only',today:'2026-11-02',ai_ready:true,model:'fixture',pending_drafts:[],notes:[],
+    companies:[{id:'n',name:'Northstar',priority:1,context:'',deadline:null,reasons:[]},{id:'c',name:'Cedar',priority:2,context:'',deadline:null,reasons:[]}],
+    contacts:[{id:'maya',company_id:'n',name:'Maya',context:'Maya context',role:'Lead'},{id:'samira',company_id:'c',name:'Samira',context:'Samira context',role:'Manager'}],
+    actions:[{id:1,text:'Send outline',company_id:'n',company_name:'Northstar',target_contact_id:'maya',target_name:'Maya',source_contact_name:'Maya',status:'open',due_date:null,evidence:'Agreed',source_note:'Agreed',source_date:'2026-11-02'},
+      {id:2,text:'Await query response',company_id:'c',company_name:'Cedar',target_contact_id:'samira',target_name:'Samira',source_contact_name:'Samira',status:'waiting',due_date:null,evidence:'Asked',source_note:'Asked',source_date:'2026-11-02'}]};
+  let suggestionResolve;
+  const fetch=async(url,options)=>{
+    if(url.startsWith('/api/state'))return {ok:true,json:async()=>structuredClone(fixture)};
+    if(url==='/api/suggest')return await new Promise(resolve=>suggestionResolve=resolve);
+    if(url==='/api/action-status')return {ok:true,json:async()=>({updated:true})};
+    throw Error('Unexpected mocked request '+url);
+  };
+  const context=vm.createContext({document:{getElementById:get,createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})},window:{addEventListener(){}},fetch,structuredClone,confirm:()=>true,console});
+  new vm.Script(fs.readFileSync(path.join(__dirname,'../static/app.js'),'utf8')).runInContext(context);
+  await new Promise(resolve=>setImmediate(resolve));
+  const passed=[];
+  assert.match(get('tracker-count').textContent,/Showing 2 of 2.*no filters/);passed.push('all actions visible by default');
+  get('filter-company').value='c';await get('filter-company').fire('change');assert.match(get('tracker-count').textContent,/Showing 1 of 2/);passed.push('company filter');
+  get('contact').value='maya';await get('contact').fire('change');assert.equal(get('filter-company').value,'c');assert.match(get('tracker-count').textContent,/Showing 1 of 2/);passed.push('capture contact does not change tracker filters');
+  await get('clear-filters').fire('click');assert.match(get('tracker-count').textContent,/Showing 2 of 2/);passed.push('clear filters restores all');
+  get('filter-status').value='waiting';await get('filter-status').fire('change');assert.match(get('tracker-count').textContent,/Showing 1 of 2/);passed.push('waiting-status filter');
+  await get('clear-filters').fire('click');get('filter-contact').value='samira';await get('filter-contact').fire('change');assert.match(get('tracker-count').textContent,/Showing 1 of 2/);passed.push('connection filter');
+  await get('clear-filters').fire('click');get('filter-search').value='outline';await get('filter-search').fire('input');assert.match(get('tracker-count').textContent,/Showing 1 of 2/);passed.push('text filter');
+  get('contact').value='samira';await get('contact').fire('change');await get('load-example').fire('click');assert.match(get('note-text').value,/Samira/);assert.doesNotMatch(get('note-text').value,/Maya/);passed.push('sample matches selected contact');
+  const pending=get('suggest').fire('click');await new Promise(resolve=>setImmediate(resolve));
+  get('contact').value='maya';await get('contact').fire('change');
+  suggestionResolve({ok:true,json:async()=>({items:[{question:'Old Samira question?',rationale:'Old context',source_id:'contact:samira',quote:'Samira context'}],sources:[],model:'fixture',seconds:0,attempts:1})});
+  await pending;assert.match(get('status').textContent,/Previous results were not displayed/);passed.push('stale async results suppressed');
+  return {passed:passed.length,checks:passed,scope:'Isolated mocked DOM contracts, not browser rendering or live inference.'};
+};
+
+if(require.main===module)module.exports().then(result=>console.log(JSON.stringify(result,null,2))).catch(error=>{console.error(error);process.exitCode=1;});

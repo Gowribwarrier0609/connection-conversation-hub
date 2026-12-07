@@ -1,0 +1,218 @@
+"""Repair regressions: isolated data/transport fixtures, not live AI ratings."""
+import datetime as dt
+import io
+import json
+from pathlib import Path
+import sqlite3
+import sys
+import tempfile
+import unittest
+import urllib.error
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import app
+
+
+class RepairTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.old = app.DB
+        app.DB = Path(self.temp.name) / 'test.sqlite3'
+        app.initialize()
+        self.body = {'contact_id':'maya','date':dt.date.today().isoformat(),'text':'I will connect with Mark. I asked her about AI teams and have not heard back.'}
+
+    def tearDown(self):
+        app.DB = self.old
+        self.temp.cleanup()
+
+    def item(self, text='Connect with Mark', category='next_action', target='Mark', quote='I will connect with Mark.'):
+        return {'text':text,'category':category,'target_name':target,'due_date':None,'source_id':'input','quote':quote,'uncertainty':''}
+
+    def result(self, items):
+        return {'items':items,'complete':True,'warnings':[]}
+
+    def draft(self, items=None):
+        if items is None:
+            items=[self.item()]
+        with patch.object(app,'call_llm',return_value=self.result(items)):
+            return app.mutate('/api/extract',self.body)['draft']
+
+    def approval(self,d,items=None,**extra):
+        return app.mutate('/api/approve',{'draft_id':d['id'],'items':items if items is not None else d['review'],**extra})
+
+    def test_source_and_target_are_distinct_and_new_contact_needs_consent(self):
+        d=self.draft()
+        self.approval(d)
+        a=app.state()['actions'][0]
+        self.assertEqual(a['source_contact_id'],'maya')
+        self.assertEqual(a['target_name'],'Mark')
+        self.assertIsNone(a['target_contact_id'])
+        self.assertEqual(len(app.state()['contacts']),3)
+
+    def test_explicit_new_contact_consent_creates_contact(self):
+        d=self.draft()
+        d['review'][0]['create_contact']=True
+        self.approval(d)
+        a=app.state()['actions'][0]
+        self.assertEqual(a['target_contact_name'],'Mark')
+        self.assertEqual(len(app.state()['contacts']),4)
+
+    def test_company_and_target_tags_are_persisted_independently(self):
+        d=self.draft()
+        d['review'][0].update(company_id='cedar',target_contact_id='samira')
+        self.approval(d)
+        a=app.state()['actions'][0]
+        self.assertEqual(a['company_id'],'cedar')
+        self.assertEqual(a['target_contact_name'],'Samira Rao')
+        self.assertEqual(a['source_contact_name'],'Maya Chen')
+
+    def test_mismatched_company_contact_approval_rolls_back(self):
+        d=self.draft()
+        d['review'][0].update(company_id='harbor',target_contact_id='samira')
+        with self.assertRaises(app.Problem):self.approval(d)
+        self.assertEqual(app.state()['actions'],[])
+        self.assertEqual(len(app.state()['notes']),4)
+
+    def test_waiting_threads_and_completed_context_review_defaults(self):
+        d=self.draft([self.item(category='waiting',text='Await reply about AI teams',target='her',quote='I asked her about AI teams and have not heard back.'),self.item(category='completed_context')])
+        self.assertEqual(d['review'][0]['status'],'waiting')
+        self.assertTrue(d['review'][0]['selected'])
+        self.assertFalse(d['review'][1]['selected'])
+        self.approval(d,[d['review'][0]])
+        self.assertEqual(app.state()['actions'][0]['status'],'waiting')
+
+    def test_manual_addition_when_model_misses_everything(self):
+        d=self.draft([])
+        item={'index':None,'text':'Manually captured missing action','status':'open','company_id':'northstar','target_name':'Mark','due_date':None}
+        self.approval(d,[item])
+        self.assertEqual(app.state()['actions'][0]['provenance'],'manual')
+
+    def test_save_note_and_manual_draft_work_without_ai(self):
+        with patch.object(app,'call_llm') as provider:
+            saved=app.mutate('/api/save-note',self.body)
+            d=app.mutate('/api/manual-draft',self.body)['draft']
+        provider.assert_not_called()
+        self.approval(d,[])
+        self.assertEqual(len(app.state()['notes']),5)
+        self.assertEqual(saved['note_id'],app.mutate('/api/save-note',self.body)['note_id'])
+
+    def test_manual_task_is_not_miscounted_as_new_networking_conversation(self):
+        body=dict(self.body,contact_id='samira',text='Manual action entry (user created).')
+        d=app.mutate('/api/manual-draft',body)['draft']
+        self.approval(d,[{'index':None,'text':'Reach out to Samira','company_id':'cedar','target_contact_id':'samira','due_date':None}])
+        company=next(c for c in app.state()['companies'] if c['id']=='cedar')
+        self.assertTrue(company['reasons'])
+        with app.connect() as db:
+            sources=app.contact_context(db,'samira')
+        self.assertFalse(any(s['text']==body['text'] for s in sources))
+
+    def test_draft_review_progress_recovers_in_state(self):
+        d=self.draft()
+        d['review'][0]['text']='Edited pending item'
+        app.mutate('/api/draft/save',{'draft_id':d['id'],'items':d['review']})
+        pending=app.state()['pending_drafts'][0]
+        self.assertEqual(pending['review'][0]['text'],'Edited pending item')
+        self.assertEqual(app.state()['actions'],[])
+
+    def test_same_note_different_draft_duplicate_actions_blocked(self):
+        self.approval(self.draft())
+        d=self.draft()
+        with self.assertRaises(app.Problem) as caught:self.approval(d)
+        self.assertEqual(caught.exception.status,409)
+        self.assertEqual(len(app.state()['actions']),1)
+        self.assertEqual(len(app.state()['notes']),5)
+        self.approval(d,allow_duplicate=True)
+        self.assertEqual(len(app.state()['actions']),2)
+        self.assertEqual(len(app.state()['notes']),5)
+
+    def test_status_update_persists(self):
+        self.approval(self.draft())
+        a=app.state()['actions'][0]
+        app.mutate('/api/action-status',{'id':a['id'],'status':'done'})
+        self.assertEqual(app.state()['actions'][0]['status'],'done')
+
+    def test_seven_actions_not_rejected_by_old_cap(self):
+        items=[self.item(text='Task '+str(i)) for i in range(7)]
+        result=self.result(items)
+        self.assertEqual(len(app.validate_output('extract',result,[{'id':'input','text':self.body['text']}],self.body['date'])),7)
+
+    def test_invented_date_is_cleared_with_review_warning(self):
+        item=self.item()
+        item['due_date']='2099-01-01'
+        result=app.validate_output('extract',self.result([item]),[{'id':'input','text':self.body['text']}],self.body['date'])
+        self.assertIsNone(result[0]['due_date'])
+        self.assertTrue(result[0]['_date_cleared'])
+
+    def test_relative_and_explicit_dates_supported_vague_month_not(self):
+        self.assertTrue(app.date_supported('2026-11-03','I will send it tomorrow.','2026-11-02'))
+        self.assertTrue(app.date_supported('2026-11-06','by November 6, 2026','2026-11-02'))
+        self.assertFalse(app.date_supported('2027-02-01','in February','2026-11-02'))
+
+    def question(self,text='How has pilot evaluation evolved since we spoke?'):
+        return {'question':text,'rationale':'Revisit the recorded evaluation discussion.','source_id':'n1','quote':'pilot evaluation'}
+
+    def test_summary_cannot_pass_as_question(self):
+        with self.assertRaises(app.Problem):
+            app.validate_output('suggest',{'items':[self.question('Maya likes pilot evaluation.')]},[{'id':'n1','text':'pilot evaluation'}])
+
+    def test_question_requires_rationale_and_supported_quote(self):
+        item=self.question()
+        self.assertEqual(len(app.validate_output('suggest',{'items':[item]},[{'id':'n1','text':'pilot evaluation'}])),1)
+        item['quote']='not present'
+        with self.assertRaises(app.Problem):app.validate_output('suggest',{'items':[item]},[{'id':'n1','text':'pilot evaluation'}])
+
+    def test_schema_error_gets_one_json_fallback_not_infinite_retry(self):
+        failure=urllib.error.HTTPError('https://api.groq.com',400,'bad',{},io.BytesIO(json.dumps({'error':{'code':'json_validate_failed','message':'Failed to generate JSON'}}).encode()))
+        envelope={'choices':[{'finish_reason':'stop','message':{'content':json.dumps({'items':[self.question()]})}}]}
+        with patch.dict(app.os.environ,{'GROQ_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',side_effect=[failure,io.BytesIO(json.dumps(envelope).encode())]) as transport:
+            result=app.call_llm('suggest',[{'id':'n1','text':'pilot evaluation'}],self.body['date'])
+        self.assertEqual(transport.call_count,2)
+        self.assertEqual(result['response_mode'],'json_object_validated')
+
+    def test_summary_gets_one_corrective_retry(self):
+        def response(text):return io.BytesIO(json.dumps({'choices':[{'message':{'content':json.dumps({'items':[self.question(text)]})}}]}).encode())
+        with patch.dict(app.os.environ,{'GROQ_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',side_effect=[response('Maya likes evaluation.'),response('How has evaluation evolved?')]) as transport:
+            result=app.call_llm('suggest',[{'id':'n1','text':'pilot evaluation'}],self.body['date'])
+        self.assertEqual(transport.call_count,2)
+        self.assertTrue(result['items'][0]['question'].endswith('?'))
+
+    def test_invalid_model_is_not_retried_and_raw_error_not_exposed(self):
+        failure=urllib.error.HTTPError('https://api.groq.com',400,'bad',{},io.BytesIO(json.dumps({'error':{'code':'model_not_found','message':'secret-sample'}}).encode()))
+        with patch.dict(app.os.environ,{'GROQ_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',side_effect=failure) as transport,self.assertRaises(app.Problem) as caught:
+            app.call_llm('suggest',[],self.body['date'])
+        self.assertEqual(transport.call_count,1)
+        self.assertNotIn('secret-sample',str(caught.exception))
+
+    def test_truncated_result_never_shown_as_complete(self):
+        envelope={'choices':[{'finish_reason':'length','message':{'content':'{}'}}]}
+        with patch.dict(app.os.environ,{'GROQ_API_KEY':'test-only'}),patch.object(app.urllib.request,'urlopen',return_value=io.BytesIO(json.dumps(envelope).encode())),self.assertRaises(app.Problem) as caught:
+            app.call_llm('extract',[],self.body['date'])
+        self.assertIn('truncated',str(caught.exception))
+
+    def test_legacy_migration_backs_up_and_preserves_approved_records(self):
+        # Build an actual v1-shaped DB in a separate temporary path.
+        app.DB=Path(self.temp.name)/'legacy.sqlite3'
+        with sqlite3.connect(app.DB) as db:
+            db.executescript("""CREATE TABLE companies(id TEXT PRIMARY KEY,name TEXT,priority INTEGER,context TEXT,deadline TEXT);
+            CREATE TABLE contacts(id TEXT PRIMARY KEY,company_id TEXT,name TEXT,role TEXT,context TEXT);
+            CREATE TABLE notes(id TEXT PRIMARY KEY,contact_id TEXT,date TEXT,text TEXT);
+            CREATE TABLE drafts(id TEXT PRIMARY KEY,contact_id TEXT,payload TEXT,state TEXT);
+            CREATE TABLE actions(id INTEGER PRIMARY KEY,draft_id TEXT,text TEXT,due_date TEXT,evidence TEXT,status TEXT DEFAULT 'open');
+            INSERT INTO companies VALUES('c','Legacy company',1,'',NULL);
+            INSERT INTO contacts VALUES('p','c','Legacy person','','');
+            INSERT INTO drafts VALUES('d','p','{}','approved');
+            INSERT INTO notes VALUES('approved-d','p','2026-11-02','Legacy note');
+            INSERT INTO actions VALUES(1,'d','Legacy action',NULL,'Legacy quote','open');""")
+        app.initialize()
+        a=app.state()['actions'][0]
+        self.assertEqual(a['text'],'Legacy action')
+        self.assertEqual(a['company_id'],'c')
+        self.assertEqual(a['source_note'],'Legacy note')
+        self.assertEqual(a['provenance'],'legacy_source_tags')
+        self.assertEqual(len(list((app.DB.parent/'backups').glob('*.sqlite3'))),1)
+        app.initialize()
+        self.assertEqual(len(app.state()['actions']),1)
+
+
+if __name__=='__main__':unittest.main()

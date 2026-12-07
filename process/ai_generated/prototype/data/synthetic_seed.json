@@ -1,0 +1,21 @@
+{
+  "provenance": "Entirely AI-generated fictional examples for Q4 testing; no real people, organizations or conversations. Dates are offsets from first initialization.",
+  "companies": [
+    {"id":"northstar","name":"Northstar Labs","priority":1,"context":"Fictional AI workflow startup. Product strategy roles; evaluating pilots for operations teams.","deadline_offset":12},
+    {"id":"harbor","name":"Harbor Analytics","priority":1,"context":"Fictional analytics company; associate strategy application. No networking recorded.","deadline_offset":7},
+    {"id":"cedar","name":"Cedar Impact","priority":2,"context":"Fictional social-enterprise advisory firm. Interested in inclusive service design.","deadline_offset":null},
+    {"id":"orbit","name":"Orbit Systems","priority":2,"context":"Fictional enterprise software company. No networking recorded; strategy role approaching deadline.","deadline_offset":4},
+    {"id":"maple","name":"Maple Studio","priority":2,"context":"Fictional design studio; a low-urgency target. No recruiting deadline or conversations.","deadline_offset":null}
+  ],
+  "contacts": [
+    {"id":"maya","company_id":"northstar","name":"Maya Chen","role":"Product strategy lead","context":"Fictional university alum. Interested in evidence-based pilot evaluation, hiking, and hiring people who turn interviews into measurable outcomes."},
+    {"id":"eli","company_id":"northstar","name":"Eli Brooks","role":"Operations manager","context":"Fictional second connection. Exploring how internal teams evaluate automation use cases."},
+    {"id":"samira","company_id":"cedar","name":"Samira Rao","role":"Engagement manager","context":"Fictional former classmate. Works on service access research."}
+  ],
+  "notes": [
+    {"id":"maya-1","contact_id":"maya","day_offset":-18,"text":"Maya described Northstar's challenge: pilots look impressive, but teams lack a shared definition of success. I discussed my experience in AI-enabled business transformation. Maya mentioned a hiking trip planned for the following weekend. She offered to review a one-page pilot evaluation outline."},
+    {"id":"maya-2","contact_id":"maya","day_offset":-3,"text":"Maya said the hiking trip went well. Her team now distinguishes adoption metrics from business impact. We discussed how my consulting background could help scope pilot evaluations. I agreed to send a one-page example after our call, but we did not set a date. Maya said headcount is uncertain, so I should not assume a role is approved."},
+    {"id":"eli-1","contact_id":"eli","day_offset":-7,"text":"Eli said operations teams find exception handling harder than happy-path demos. We exchanged perspectives on evaluation. No next steps were agreed."},
+    {"id":"samira-1","contact_id":"samira","day_offset":-46,"text":"Samira described a completed service access study. We compared notes on user interviews and she offered to reconnect later in the semester. No specific date was selected."}
+  ]
+}
