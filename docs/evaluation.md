@@ -1148,6 +1148,55 @@ Run by Claude Code on the project lead's two local servers and key (Claude only 
 - **Test look.** v2-timing gets a look at the test notes **only if it is kept** on the development and guard notes (one look per version). The control's test look is already used.
 - **Next after v2-timing, whatever its result.** The **20b against 120b comparison** runs next on the **best kept prompt** (the control if v2-timing is not kept), on the **full set including the test and guard notes**, with both models **alternating request by request in one process**, judged by the model rule above (`compare_runs.py --decide`). Note that the test notes would then be looked at again for the model comparison; that look is a different question (which model), not a further look at a prompt.
 
+**Second round (2026-12-07): development and guard notes, control against v2-timing.** Same day, alternating request by request in one process (control on port 8781, `current`; v2-timing on 8782), both `openai/gpt-oss-20b`, 3 runs per note. Files (ignored by git): `data/19-dev-control2.json`, `19-dev-v2-timing.json`, `19-guard-control2.json`, `19-guard-v2-timing.json`. Observations, not rates.
+
+| | control2 (`current`) | v2-timing |
+| --- | --- | --- |
+| Development perfect runs | 42/54 (77.8%) | 43/54 (79.6%) |
+| Guard perfect runs | 19/24 (79.2%) | 19/24 (79.2%) |
+| Errors (all 156 requests) | 0 | 0 |
+| Invented or wrong dates, must-not hits, truncation errors | 0 | 0 |
+| Listed completed items | 1 on development (`cancelled-action`, outside the exception); 1 on guard (explicit-decline) | 0 on development; 1 on guard (explicit-decline) |
+| Explicit-decline exception (items / runs) | 1 / 1 | 1 / 1 |
+| Timing error types (`timing_lost`, `timing_in_text_only`), development / guard | 1 / 3 | 0 / 0 |
+| `target_wrong`, development / guard | 6 / 1 | 2 / 3 (and `target_not_in_note` 0 / 2, both on `g49-pos-attend-demo`) |
+| Median latency, development / guard | 5.78 s / 2.55 s | 5.59 s / 3.12 s |
+| Cost per request, development / guard | $0.00007 / $0.00005 | $0.00007 / $0.00006 |
+
+**Decision: v2-timing is kept, as a narrow pass.** All four lines of the keep rule hold (development 43 is not lower than 42 and its targeted timing types are lower; no new safeguard failure; guard 19 against 19; no note from 3 of 3 to 0 of 3, the largest drop being `g49-pos-attend-demo` from 2 to 0 on guard). The margin is one perfect run. The control scored 46/54 on development in the first round and 42/54 in this one, on the same prompt, so the control itself moved by four runs between rounds; that swing is larger than the difference between the arms. Neither arm reaches the 85% development target in this round (the control did in the first round). `g49-pos-attend-demo` got worse under v2-timing (target problems) and is a note to read, not a pass.
+
+**Recorded 2026-12-07, before any model-comparison run: the 20b arm is v2-timing's one test look.** To avoid two looks at the test notes, no separate test run of v2-timing is made. The model comparison (v2-timing on both models, full set including the test and guard notes, alternating in one process, judged by the model rule) has a 20b arm; **that 20b arm is v2-timing's one test look**, and it is compared with the control's 22/42 (52.4%) on the test split from the 2026-12-06 run. The 120b arm's test result is part of the model rule only and is not a further look at the prompt. The 20b arm on the test split is judged against the same targets as any prompt (test at least 70% perfect runs, zero must-not hits). No other run of v2-timing on the test notes is made.
+
+**Third round (evening of 2026-12-06; the result files carry UTC time, so their names say 20261207): 20b against 120b on v2-timing, full set and guard notes.** These are live model results, kept apart from the fixture results elsewhere in this section. Run by Claude Code on the author's local servers and OpenRouter key (Claude only called localhost and never saw the key), 3 runs per note, both servers on the same prompt (`EXTRACTION_PROMPT_VERSION=v2-timing`), alternating request by request in one process (`--ports 8781,8782 --labels 20b,120b --split all`, then the same with `--cases data\tentative_guard_cases.json`). Files (ignored by git): `data/19-full-20b.json`, `19-full-120b.json`, `19-guard-20b.json`, `19-guard-120b.json`. 0 errors in all 240 requests. Observations from 3 runs per note on synthetic notes and a changing provider mix, not rates.
+
+**v2-timing's test look (the 20b arm on the test notes, as recorded above): 22/42 (52.4%), the same count as the control's 22/42 (52.4%).** The 70% target is **not met**. The test error types differ but the total does not: control `uncertainty_missing` 6, `timing_lost` 6, `target_wrong` 4, `condition_lost` 3, `condition_not_in_uncertainty_note` 2, `category` 1, `timing_in_text_only` 1, `must_not` 1; v2-timing (20b) `uncertainty_missing` 6, `timing_in_text_only` 4, `timing_lost` 2, `condition_lost` 2, `category` 2, `target_wrong` 1, `timing_unexpected` 1, `must_not` 1. So the timing block lowered `timing_lost` (6 to 2) and `target_wrong` (4 to 1) on the test notes, but not the perfect-run count; the one must-not hit is on a different note (n08-identity-clash against n07-declined-and-done for the control). v2-timing therefore does **not** reach the test or development targets,. The pre-registration allowed one more version after the control's test result and that version has been tried, so no further prompt version is planned; three were allowed in all and two were used (v1, v2-timing).
+
+| Full set and guard | 20b (v2-timing) | 120b (v2-timing) |
+| --- | --- | --- |
+| Perfect runs, development (18 notes x 3) | 38/54 (70.4%) | 37/54 (68.5%) |
+| Perfect runs, test (14 notes x 3) | 22/42 (52.4%) | 24/42 (57.1%) |
+| Perfect runs, guard (8 notes x 3) | 18/24 (75.0%) | 21/24 (87.5%) |
+| Errors | 0 / 120 | 0 / 120 |
+| Invented or wrong dates | 0 | 0 |
+| Must-not hits (full set) | 1 (`n08-identity-clash`) | 1 (`n07-declined-and-done`) |
+| Listed completed items, full set | 1 (development, `cancelled-action`) | 0 |
+| Listed completed items, guard | 3: 2 in explicit-decline (the recorded exception, counted in the totals) and 1 in `g49-neg-third-party-wish` | 0 |
+| Truncation errors / truncation retries | 0 / 0 | 0 / 1 |
+| Development error types | `target_wrong` 6, `uncertainty_missing` 3, `condition_not_in_uncertainty_note` 3, `category` 1 | `target_wrong` 7, `uncertainty_missing` 3, `condition_lost` 1, `condition_not_in_uncertainty_note` 1 |
+| Test error types | see above | `uncertainty_missing` 7, `target_wrong` 3, `condition_not_in_uncertainty_note` 3, `condition_lost` 2, `timing_unexpected` 1, `must_not` 1 |
+| Timing errors (`timing_lost`, `timing_in_text_only`), full set | 6 | 0 |
+| Latency median / p95 / max, full set | 5.67 s / 12.06 s / 17.42 s | 2.22 s / 5.12 s / 36.0 s |
+| Cost per request, full set / guard | $0.000078 / $0.000054 | $0.000276 / $0.000175 |
+| Providers, full set | AkashML 37, Darkbloom 57, DeepInfra 2 | AkashML 4, BaseTen 13, Crusoe 43, Google 30, PrimeIntellect 6 |
+
+**Model decision under the pre-registered rule (`compare_runs.py --decide`, full set): not clear, so `OPENROUTER_MODEL` stays `openai/gpt-oss-20b`.** The default model changes only if every line of the rule holds, and one line does not: 120b has **no gain on development** (70.4% to 68.5%, where at least 10 points were required). The other lines pass: test is not worse (52.4% to 57.1%, within the margin of about 4 perfect runs), no new invented dates, must-not hits, listed completed items or truncation errors, median latency 0.39 times the base (120b was faster in this run), cost $0.000276 per call against the $0.005 limit. No code or setting was changed by this decision.
+
+**Read with care.**
+- Neither model reaches a target. The 20b scored 70.4% on development in this round, against 85.2%, 77.8% and 79.6% in earlier rounds on the control and v2-timing prompts, so run-to-run swings of 4 to 8 perfect runs on the same prompt are larger than the differences between arms. The provider mix also changed (20b mostly Darkbloom and AkashML; 120b mostly Crusoe and Google).
+- 120b is better on guard (21 against 18), has no timing errors and no listed completed items; it is worse on `target_wrong` (10 against 7 over the full set) and does not repair the uncertainty errors (`uncertainty_missing` 10 against 9).
+- The explicit-decline exception occurred only with the 20b on the guard notes (2 runs) and is counted in its totals. The third-party-wish item is a listed completed item outside the exception.
+- Latency and cost are for the providers OpenRouter chose that evening; they say nothing about other times.
+
 Drafted with assistance from Claude (Anthropic), under the direction of the project author.
 
 ## Issue #21: long and multi-conversation notes
