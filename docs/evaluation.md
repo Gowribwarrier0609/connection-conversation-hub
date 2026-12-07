@@ -1115,6 +1115,171 @@ These are live model results, not fixture results, and they come from Gowri's ru
 
 Drafted with assistance from Claude (Anthropic), under the direction of the project author. The relevance reading above is the drafter's, not an independent rating.
 
+## Issue #19: extraction prompt rules and the 20b against 120b comparison (pre-registration and preparation)
+
+**Status.** Live runs are done and their results are in the sections below (first, second and third round). No prompt in `app.py` has been switched: the default stays `current` and no default model changed. The pre-registration and the preparation work are kept as they were written before the runs.
+
+### Pre-registration (written before any #19 live run)
+
+**Question.** Which prompt rules and worked examples raise the evaluation score without hurting other cases, and is `openai/gpt-oss-120b` worth its cost and latency against `openai/gpt-oss-20b`?
+
+**Targets (from the issue).** On the #17 evaluation set, with at least 3 live runs per note: at least **70% perfect runs on the test split** and **85% on the development split**, with **zero invented dates, zero "must not" hits, zero listed completed items, except the recorded exception (explicit-decline, see "Decisions from the issue discussion" below), and no truncation errors**. Recorded starting points: 41 of 54 (76%) on development and 18 of 41 (44%) on test after #49, so the targets need about 46 of 54 and 29 of 41.
+
+**Arms and order.** The control is the current prompt. Candidate versions are set by `EXTRACTION_PROMPT_VERSION` (`current`, `v1`, `v2`, `v3`; see below). **Each version adds one rule block to the one before it** (v1: uncertainty and conditions; v2: timing words; v3: the user's own wording and next action against waiting), so every comparison changes one thing. **At most three versions after the control.** Stop early if the targets are met. Changing the text of a block makes it a new version and uses up one of the three.
+
+**Method.**
+- Every comparison is against a **control run the same day** on a second server with its own temporary database, because model behaviour drifted from day to day with the prompt unchanged (#49, #45). Both servers run the same set at the same time, so provider routing is as alike as it can be; providers are recorded.
+- **Tune on the development notes only.** The test notes are run **once per version**, and only if the development result did not regress; a rerun of the test notes counts as another look.
+- At least 3 runs per note. A version is first run on the development notes (18 notes) and the 8 guard notes from #49, then on the test notes (14 notes) once. A final candidate and the model comparison use the full set.
+- Reading rules: perfect runs with 3 runs per note cannot show small differences, so the item-level measures (missed items, per-error-type counts, extras, hard problems) are read beside them (lesson from #49). The date credit from #54 (a blank date whose phrase resolves to the expected date) is reported separately, not as a pass. `compare_runs.py` prints every number used below.
+
+**When a version is kept** (against the same-day control, or against the previous kept version when that was run the same day):
+1. Development perfect runs are not lower, and the targeted error types for that version (v1: `uncertainty_missing`, `condition_lost`, `condition_not_in_uncertainty_note`; v2: `timing_lost`, `timing_in_text_only`; v3: `category`, `reworded`) are lower in total.
+2. Safeguards: zero invented dates, zero "must not" hits, zero unsupported quotes, no listed completed items above the control, and no truncation errors.
+3. The guard notes are not worse.
+4. No note goes from 3 of 3 perfect in the control to 0 of 3 (as in #49).
+
+**The default-model rule (the user's rule, fixed before any run).** The default `OPENROUTER_MODEL` changes from `gpt-oss-20b` to `gpt-oss-120b` only if **all** of these hold: 120b has **at least 10 percentage points more perfect runs on the development split** and is **not worse on the test split**; there are **zero new safeguard failures** (invented dates, "must not" hits, listed completed items, truncation); **median latency is at most 1.5 times** that of 20b; and **cost is at most $0.005 per extraction call** (total cost of all attempts of a request, averaged over requests). Both models run the same best prompt, the same day, on the same set. `py -3.12 compare_runs.py --decide BASE CANDIDATE` applies exactly this rule to two saved results files; the numbers in it are tested.
+
+**Decisions from the issue discussion (Gowri, recorded 2026-12-06, before any live run).**
+- **suggestion-not-commitment:** keep the label. #58 aligned the extraction rule with it. If the case still misses after #58, it is reported as an observation, and the label is not changed.
+- **explicit-decline:** the target "zero listed completed items" now reads **"zero listed completed items, except the recorded exception (explicit-decline)"**. The exception is reported openly in every results table (how many runs listed a completed item, and in which case), and those runs **stay in the totals**: they are not dropped or rescored.
+- **`completed_context` stays** (confirmed; see the decision above).
+- **The default-model rule, made exact.** "Points" in "at least 10 percentage points more perfect runs" means **perfect runs on the development split**. "Not worse on the test split" allows a **noise margin of about 4 perfect runs** (the figure from the issue discussion). The 20b and 120b runs are **alternated request by request in the same process**, so time of day, rate limits and provider routing affect both alike (`evaluate_extraction.py --ports ... --labels ...`, below). `compare_runs.py` applies the margin and the exception exactly as written here (tested, `tests/test_compare_runs.py`); the exception is printed on its own row of every table and in the target and rule checks.
+
+**Control moved because #58 merged (2026-12-06, before any live run).** #58 changed one sentence of the extraction rules on main ("or someone offers or suggests a specific step the user has not accepted"). So the "current" prompt, the control, is no longer the one before #19 and #58: its SHA-256 pin in `tests/test_prompt_versions.py` moved from `444ad501...` to `f72e8f74...`. Everything else about the pin is unchanged: `current` appends nothing to the extraction rules on main, and every candidate is still the current prompt plus its blocks. No live run had been made, so no result is affected; every control and candidate in this pre-registration is run on the prompt as of #58.
+
+**Not allowed.** Changing the evaluation labels to fit results; fine-tuning or hosting a model; switching provider; weakening a validation safeguard; changing these criteria after seeing a result (a change is recorded here first, with the reason).
+
+**Decision recorded: `completed_context` stays.** The issue discussion (Gowri) said to consider removing the category. Decision: keep it and rely on the #31 filter, which drops completed items in code (with the flagged future-promise exception from #50). Removing it would change the schema, saved drafts and the review screen. This is noted in the PR as a decision for Gowri to confirm.
+
+**Separate PRs.** The timing backstop and "today" handling, the one-time retry of a section that failed validation (after #46 merges) and the older-promises experiment for suggestions (after parts C to E merge) are separate changes. Each says "Part of #19" and none closes it.
+
+### What the rules are aimed at (the failure list)
+
+The full-set raw results of the earlier runs are not in this clone (they stay local to the run), so these are the counts recorded in this file. To get exact per-error-type numbers for a saved results file, run `py -3.12 compare_runs.py FILE --markdown`.
+
+| Error type | Baseline, 2026-12-02 (95 runs) | Current settings, 2026-12-03 (96 runs) | Aimed at |
+| --- | --- | --- | --- |
+| `uncertainty_missing` | 9 | 7 | v1 |
+| `condition_lost` | 4 | 3 | v1 |
+| `condition_not_in_uncertainty_note` | 3 | 4 | v1 |
+| `timing_unexpected` (timing given, none expected) | 1 | 6 | v1 (the timing of a condition is not the step's timing) |
+| `timing_in_text_only` | 4 | 4 | v2 |
+| `timing_lost` | 6 | 2 | v2 |
+| `category` | 2 | 3 | v3 |
+| `target_wrong`, `wrong_date`, `must_not` | 1 each | 0 | safeguards, not aimed at |
+| Missed items | 15 | 16 | mostly tentative wishes, fixed by #49 |
+| Listed completed items | 20 | 17 | the #31 code filter |
+
+After #49 (2026-12-04): 59 of 95 perfect runs (development 41 of 54, test 18 of 41), 7 missed items, 18 hard problems, `wrong_date` 2 and `timing_unexpected` 0 once the #54 date credit is applied. The per-type counts of that run are not recorded in this file. A local control run on 2026-12-06 (3 test notes, 3 runs each) showed `timing_in_text_only` on `n01` in 3 of 3 runs and one `timing_lost` on `n02`.
+
+**Open decisions that are not prompt work.**
+- `suggestion-not-commitment` is missed in every run because its label and the #49 rule conflict. Relabelling is out of scope for #19 (labels may not be changed to fit results); the project lead decides separately.
+- `explicit-decline` still returns a kept completed item (a #50 limitation), which would count against "zero listed completed items" on that note. The target needs either a recorded exception or a code decision.
+
+### Draft rules (not yet run)
+
+The three blocks live in `extraction_prompts.py`. Each is appended after the existing extraction rules and before the schema instruction; a version only changes instruction text, never the schema or the validator.
+- **v1, conditions and what is unsettled.** Keep a stated condition in the action text and copy it, in the user's words, into the uncertainty note; the timing of a condition is not the step's timing (leave the timing field empty unless the step has its own); when the note says no date, day or time was set, say so in the uncertainty note. Examples: "only if the board signs off", "once the lease is renewed", "unless the grant is cut", "nothing booked yet", "no slot was chosen".
+- **v2, timing words.** Timing that is not an exact date and not today or tomorrow is copied exactly into the timing field, with the due date left blank; an exact date, today or tomorrow goes in the due date and the timing field stays empty (the carve-out that #49 needed). Examples: "by next Tuesday", "before the quarter ends", "sometime this winter".
+- **v3, the user's own action.** Write the action with the user's own verb and object, and treat a step the user says they will take as a to-do even when the answer comes from someone else; use waiting only after the user has asked or someone has promised. Examples: "Send the revised budget to Rosa", "I will ask Tom for the figures".
+
+**The worked examples are invented.** Tests check that no example appears in any evaluation, held-out, guard, long-note, baseline or edge note, the fixture notes or the seed data, that none shares a run of four words with any of them, and that none uses a fixture or seed name.
+
+### The version setting and the tools (fixture and offline checks)
+
+| Item | What it does | Checked by |
+| --- | --- | --- |
+| `EXTRACTION_PROMPT_VERSION` (default `current`) | Appends the rule blocks of a version after the existing extraction rules. `current` appends nothing, so the prompt is **byte-identical** to the one on main (its SHA-256 is pinned in a test; the pin moved when #58 merged, see the pre-registration). An unknown name stops the server at start, so a typo cannot run the control by accident. `/api/state` and the runner's results file record which version ran. | `tests/test_prompt_versions.py` (19 tests): default unchanged, each version is the current prompt plus its blocks and nothing else, every safeguard sentence present in every version, suggestion prompt and schema identical across versions, examples not in any note |
+| `compare_runs.py` | Offline: reads saved `extraction_eval_results_*.json` files and prints perfect runs per split, per-error-type counts, missed and extras, safeguard counts, truncation and fallbacks, latency, cost and providers, side by side; `--targets` checks the issue's targets; `--decide BASE CANDIDATE` applies the default-model rule. | `tests/test_compare_runs.py` (24 tests, synthetic files): each target and each model-rule line can fail on its own; exact limits count as meeting them; a missing measure gives "cannot decide"; a lost date is not an invented date |
+
+**Fixture results:** the checks above pass. They show the setting, the rule texts and the tool behave as described. They say nothing about whether a rule improves extraction.
+
+**Alternating two servers (added 2026-12-06).** `evaluate_extraction.py --ports 8781,8782 --labels 20b,120b --split development --runs 3 --pause 3` runs both servers in one process, one request at a time. Each note is sent to both servers for each run, and which server goes first swaps every time, so neither always runs first. Each server gets its own results file (`extraction_eval_results_<time>_<label>.json`, with its label, model, prompt version and port), and `compare_runs.py` reads the files as before. A server that is not ready stops the run before any request; an error from one server is recorded for it only. Tested offline with stand-in servers (`tests/test_eval_two_ports.py`, 14 tests); not used live yet.
+
+### Live results, first round (2026-12-06): development and guard notes, control against v1
+
+Run by Claude Code on the author's two local servers and key (Claude only called localhost), both servers `openai/gpt-oss-20b`, alternating request by request in one process (`--ports 8781,8782 --labels control,v1 --runs 3 --pause 3`). Observations from 3 runs per note on synthetic notes, one model and a changing provider mix; not rates. The test split has **not** been run yet at the time of this section. Files (ignored by git): `data/19-dev-control.json`, `19-dev-v1.json`, `19-guard-control.json`, `19-guard-v1.json`.
+
+| | control (`current`) | v1 |
+| --- | --- | --- |
+| Development perfect runs (18 notes x 3) | 46/54 (85.2%) | 45/54 (83.3%) |
+| Guard perfect runs (8 notes x 3) | 18/24 (75.0%) | 18/24 (75.0%) |
+| Errors (all 156 requests) | 0 | 0 |
+| Invented or wrong dates, must-not hits, listed completed items, truncation | 0 | 0 |
+| Explicit-decline exception (items / runs) | 0 / 0 | 0 / 0 |
+| Development error types | `target_wrong` 4, `condition_not_in_uncertainty_note` 1 | `target_wrong` 2, `timing_lost` 1, `timing_unexpected` 1, 2 reworded |
+| Guard error types | `uncertainty_missing` 3, `timing_lost` 4, `target_wrong` 2 | `uncertainty_missing` 1, `timing_lost` 3, `timing_in_text_only` 1, `target_wrong` 3 |
+| Median latency, development / guard | 3.98 s / 2.94 s | 4.23 s / 2.58 s |
+| Cost per request, development | $0.00007 | $0.00008 |
+
+**Decision: v1 is not kept**, as the pre-registered rule says. Criterion 1 fails: development perfect runs are lower (45 against 46) even though v1's targeted types are lower (1 against 0 on development, 3 against 1 on guard). Criteria 2 to 4 pass; the largest note-level drop was `multiple-statuses` (3 of 3 to 1 of 3, not 0). A one-run difference with 3 runs per note is within noise; the rule was not bent.
+
+**Decision rule for what happens next (recorded in the same commit as the control's test result below, so the order cannot be verified from the commit history; the project lead accepted it on review).** The test notes are run once on the control only (port 8781, `current`, 3 runs per note; not on v1, which is not kept).
+- If the control meets **all** targets (development at least 85%, test at least 70%, and the safeguards at zero, with the explicit-decline exception reported), **prompt iterations stop** and the work moves to the 20b against 120b comparison on the current prompt.
+- Otherwise **one more version** is tried: **v2-timing = the current prompt plus the timing block only** (a new name, not the existing `v2`, which also contains v1's block). It is run on the development and guard notes against the control, alternating, and kept only under the same rule as above. It uses one of the three versions allowed after the control (v1 used the first).
+
+**Control, test split (run once, 2026-12-06, after the rule above was recorded).** Port 8781, `current`, 3 runs per note, `data/19-test-control.json`: **22 of 42 perfect runs (52.4%) against the 70% target: not met.** One **must-not hit** (note `n07-declined-and-done`, one run: an extra item was listed), so "zero must-not hits" is not met either. No invented or wrong dates, no listed completed items (the explicit-decline exception did not occur) and no truncation errors; 0 errors in 42 requests. Median latency 6.5 s, cost $0.00009 per request, providers AkashML 19, Darkbloom 22, DeepInfra 1. Corrections by type: `uncertainty_missing` 6 (`unconfirmed-target` and `n08-identity-clash`, three runs each), `condition_lost` 3 (`n09-range-and-trigger`), `condition_not_in_uncertainty_note` 2 (`n05-scheduling-handshake`), `timing_lost` 6 and `timing_in_text_only` 1 (`n01-messy-bullets`, `n02-samira-end-of-month`, `n06-company-level`), `target_wrong` 4 (`n01-messy-bullets`, `n08-identity-clash`), `category` 1, `must_not` 1. By the rule above, the control does not meet all targets, so **one more version is tried**.
+
+**Recorded 2026-12-06, after the control's test result and before any v2-timing run.**
+- **v2-timing is added** (`EXTRACTION_PROMPT_VERSION=v2-timing`): the current prompt plus the timing block (`RULES_B`) only. `v1`, `v2` and `v3` are unchanged. Tests in `tests/test_prompt_versions.py` check that it is the current prompt plus exactly that block, that v1's block is not in it, that every safeguard sentence is present, and that the control's pinned hash is unchanged.
+- **Test look.** v2-timing gets a look at the test notes **only if it is kept** on the development and guard notes (one look per version). The control's test look is already used.
+- **Next after v2-timing, whatever its result.** The **20b against 120b comparison** runs next on the **best kept prompt** (the control if v2-timing is not kept), on the **full set including the test and guard notes**, with both models **alternating request by request in one process**, judged by the model rule above (`compare_runs.py --decide`). Note that the test notes would then be looked at again for the model comparison; that look is a different question (which model), not a further look at a prompt.
+
+**Second round (evening of 2026-12-06; the result files carry UTC time): development and guard notes, control against v2-timing.** Same day, alternating request by request in one process (control on port 8781, `current`; v2-timing on 8782), both `openai/gpt-oss-20b`, 3 runs per note. Files (ignored by git): `data/19-dev-control2.json`, `19-dev-v2-timing.json`, `19-guard-control2.json`, `19-guard-v2-timing.json`. Observations, not rates.
+
+| | control2 (`current`) | v2-timing |
+| --- | --- | --- |
+| Development perfect runs | 42/54 (77.8%) | 43/54 (79.6%) |
+| Guard perfect runs | 19/24 (79.2%) | 19/24 (79.2%) |
+| Errors (all 156 requests) | 0 | 0 |
+| Invented or wrong dates, must-not hits, truncation errors | 0 | 0 |
+| Listed completed items | 1 on development (`cancelled-action`, outside the exception); 1 on guard (explicit-decline) | 0 on development; 1 on guard (explicit-decline) |
+| Explicit-decline exception (items / runs) | 1 / 1 | 1 / 1 |
+| Timing error types (`timing_lost`, `timing_in_text_only`), development / guard | 1 / 3 | 0 / 0 |
+| `target_wrong`, development / guard | 6 / 1 | 2 / 3 (and `target_not_in_note` 0 / 2, both on `g49-pos-attend-demo`) |
+| Median latency, development / guard | 5.78 s / 2.55 s | 5.59 s / 3.12 s |
+| Cost per request, development / guard | $0.00007 / $0.00005 | $0.00007 / $0.00006 |
+
+**Decision: v2-timing is kept, as a narrow pass.** All four lines of the keep rule hold (development 43 is not lower than 42 and its targeted timing types are lower; no new safeguard failure; guard 19 against 19; no note from 3 of 3 to 0 of 3, the largest drop being `g49-pos-attend-demo` from 2 to 0 on guard). The margin is one perfect run. The control scored 46/54 on development in the first round and 42/54 in this one, on the same prompt, so the control itself moved by four runs between rounds; that swing is larger than the difference between the arms. Neither arm reaches the 85% development target in this round (the control did in the first round). `g49-pos-attend-demo` got worse under v2-timing (target problems) and is a note to read, not a pass.
+
+**Recorded the same evening, before any model-comparison run: the 20b arm is v2-timing's one test look.** To avoid two looks at the test notes, no separate test run of v2-timing is made. The model comparison (v2-timing on both models, full set including the test and guard notes, alternating in one process, judged by the model rule) has a 20b arm; **that 20b arm is v2-timing's one test look**, and it is compared with the control's 22/42 (52.4%) on the test split from the 2026-12-06 run. The 120b arm's test result is part of the model rule only and is not a further look at the prompt. The 20b arm on the test split is judged against the same targets as any prompt (test at least 70% perfect runs, zero must-not hits). No other run of v2-timing on the test notes is made.
+
+**Third round (evening of 2026-12-06; the result files carry UTC time, so their names say 20261207): 20b against 120b on v2-timing, full set and guard notes.** These are live model results, kept apart from the fixture results elsewhere in this section. Run by Claude Code on the author's local servers and OpenRouter key (Claude only called localhost and never saw the key), 3 runs per note, both servers on the same prompt (`EXTRACTION_PROMPT_VERSION=v2-timing`), alternating request by request in one process (`--ports 8781,8782 --labels 20b,120b --split all`, then the same with `--cases data\tentative_guard_cases.json`). Files (ignored by git): `data/19-full-20b.json`, `19-full-120b.json`, `19-guard-20b.json`, `19-guard-120b.json`. 0 errors in all 240 requests. Observations from 3 runs per note on synthetic notes and a changing provider mix, not rates.
+
+**v2-timing's test look (the 20b arm on the test notes, as recorded above): 22/42 (52.4%), the same count as the control's 22/42 (52.4%).** The 70% target is **not met**. The test error types differ but the total does not: control `uncertainty_missing` 6, `timing_lost` 6, `target_wrong` 4, `condition_lost` 3, `condition_not_in_uncertainty_note` 2, `category` 1, `timing_in_text_only` 1, `must_not` 1; v2-timing (20b) `uncertainty_missing` 6, `timing_in_text_only` 4, `timing_lost` 2, `condition_lost` 2, `category` 2, `target_wrong` 1, `timing_unexpected` 1, `must_not` 1. So the timing block lowered `timing_lost` (6 to 2) and `target_wrong` (4 to 1) on the test notes, but not the perfect-run count; the one must-not hit is on a different note (n08-identity-clash against n07-declined-and-done for the control). v2-timing therefore does **not** reach the test or development targets. The pre-registration allowed one more version after the control's test result and that version has been tried, so no further prompt version is planned; three were allowed in all and two were used (v1, v2-timing).
+
+**Adoption.** The default prompt stays `current`. `v2-timing` is available through `EXTRACTION_PROMPT_VERSION` but is not adopted: its test result equals the control's (22 of 42 in both) and its development margin was one perfect run, which is smaller than the swing between rounds on the same prompt.
+
+| Full set and guard | 20b (v2-timing) | 120b (v2-timing) |
+| --- | --- | --- |
+| Perfect runs, development (18 notes x 3) | 38/54 (70.4%) | 37/54 (68.5%) |
+| Perfect runs, test (14 notes x 3) | 22/42 (52.4%) | 24/42 (57.1%) |
+| Perfect runs, guard (8 notes x 3) | 18/24 (75.0%) | 21/24 (87.5%) |
+| Errors | 0 / 120 | 0 / 120 |
+| Invented or wrong dates | 0 | 0 |
+| Must-not hits (full set) | 1 (`n08-identity-clash`) | 1 (`n07-declined-and-done`) |
+| Listed completed items, full set | 1 (development, `cancelled-action`) | 0 |
+| Listed completed items, guard | 3: 2 in explicit-decline (the recorded exception, counted in the totals) and 1 in `g49-neg-third-party-wish` | 0 |
+| Truncation errors / truncation retries | 0 / 0 | 0 / 1 |
+| Development error types | `target_wrong` 6, `uncertainty_missing` 3, `condition_not_in_uncertainty_note` 3, `category` 1 | `target_wrong` 7, `uncertainty_missing` 3, `condition_lost` 1, `condition_not_in_uncertainty_note` 1 |
+| Test error types | see above | `uncertainty_missing` 7, `target_wrong` 3, `condition_not_in_uncertainty_note` 3, `condition_lost` 2, `timing_unexpected` 1, `must_not` 1 |
+| Timing errors (`timing_lost`, `timing_in_text_only`), full set | 6 | 0 |
+| Latency median / p95 / max, full set | 5.67 s / 12.06 s / 17.42 s | 2.22 s / 5.12 s / 36.0 s |
+| Cost per request, full set / guard | $0.000078 / $0.000054 | $0.000276 / $0.000175 |
+| Providers, full set | AkashML 37, Darkbloom 57, DeepInfra 2 | AkashML 4, BaseTen 13, Crusoe 43, Google 30, PrimeIntellect 6 |
+
+**Model decision under the pre-registered rule (`compare_runs.py --decide`, full set): not clear, so `OPENROUTER_MODEL` stays `openai/gpt-oss-20b`.** The default model changes only if every line of the rule holds, and one line does not: 120b has **no gain on development** (70.4% to 68.5%, where at least 10 points were required). The other lines pass: test is not worse (52.4% to 57.1%, within the margin of about 4 perfect runs), no new invented dates, must-not hits, listed completed items or truncation errors, median latency 0.39 times the base (120b was faster in this run), cost $0.000276 per call against the $0.005 limit. No code or setting was changed by this decision.
+
+**Read with care.**
+- Neither model reaches a target. The 20b scored 70.4% on development in this round, against 85.2%, 77.8% and 79.6% in earlier rounds on the control and v2-timing prompts, so run-to-run swings of 4 to 8 perfect runs on the same prompt are larger than the differences between arms. The provider mix also changed (20b mostly Darkbloom and AkashML; 120b mostly Crusoe and Google).
+- 120b is better on guard (21 against 18), has no timing errors and no listed completed items; it is worse on `target_wrong` (10 against 7 over the full set) and does not repair the uncertainty errors (`uncertainty_missing` 10 against 9).
+- The explicit-decline exception occurred only with the 20b on the guard notes (2 runs) and is counted in its totals. The third-party-wish item is a listed completed item outside the exception.
+- Latency and cost are for the providers OpenRouter chose that evening; they say nothing about other times.
+
+Drafted with assistance from Claude (Anthropic), under the direction of the project author.
+
 ## Issue #47: move a contact to another company and keep past conversations (December 6, 2026)
 
 **What was checked.** Moving a contact between companies (PR for #47). No live AI is involved and nothing here sends data to a provider.

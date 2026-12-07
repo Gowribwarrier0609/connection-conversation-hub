@@ -7,6 +7,12 @@ Score recorded responses ({case_id: [{"items": [...]}, ...]}):
 Live run against a server you started with your own key (consumes quota; drafts are discarded, nothing is approved):
     python3.12 evaluate_extraction.py --port 8766 --split test --runs 3
 
+Two servers compared in one process, one request at a time, alternating between them (issue #19; for example the 20b and the 120b,
+each server started by you with its own OPENROUTER_MODEL and your key), one results file per server:
+    python3.12 evaluate_extraction.py --ports 8781,8782 --labels 20b,120b --split development --runs 3 --pause 3
+Both servers get the same note one request after the other, and which one goes first swaps every time, so neither always runs first
+(time of day, rate limits and provider routing affect both alike). Each server gets its own file, which compare_runs.py reads.
+
 Labels live in data/extraction_eval_set.json. Matching proposals to expected items uses the 'keywords' helper in each
 label; unmatched items are reported for human review, so read the per-case details, not only the totals.
 Results are written under data/ (ignored by git). Everything here is synthetic.
@@ -232,51 +238,122 @@ def summarize_diagnostics(recorded):
                              "not_run": sum(s.get("status") == "not run" for s in section_rows)}} if section_rows else {})}
 
 
-def run_live(cases, port, runs, pause):
-    base = f"http://127.0.0.1:{port}"
+def http_request(port, path, payload=None, token=""):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}" + path, data=json.dumps(payload).encode() if payload is not None else None,
+                                 headers={"Content-Type": "application/json", "X-Local-Token": token})
+    try:
+        # A long note is extracted in sections and can take 180 seconds plus the section still running (issue #21).
+        with urllib.request.urlopen(req, timeout=330) as response:
+            return response.status, json.load(response)
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.load(exc)
+    except (TimeoutError, OSError) as exc:  # includes URLError and socket timeouts; record and carry on
+        return 0, {"error": f"client error: {type(exc).__name__}"}
 
-    def request(path, payload=None, token=""):
-        req = urllib.request.Request(base + path, data=json.dumps(payload).encode() if payload is not None else None,
-                                     headers={"Content-Type": "application/json", "X-Local-Token": token})
-        try:
-            # A long note is extracted in sections and can take 180 seconds plus the section still running (issue #21).
-            with urllib.request.urlopen(req, timeout=330) as response:
-                return response.status, json.load(response)
-        except urllib.error.HTTPError as exc:
-            return exc.code, json.load(exc)
-        except (TimeoutError, OSError) as exc:  # includes URLError and socket timeouts; record and carry on
-            return 0, {"error": f"client error: {type(exc).__name__}"}
-    status, state = request("/api/state")
-    if status != 200 or not state.get("ai_ready"):
-        raise SystemExit("Blocked: no reachable server with AI configured. Start it yourself with your key set privately.")
-    token, recorded = state["token"], {}
+
+def extract_once(port, token, case):
+    """One extraction request on one server. Returns (entry to record, HTTP status, error message)."""
+    began = time.monotonic()
+    status, result = http_request(port, "/api/extract", {"contact_id": "maya", "date": case["date"], "text": case["text"]}, token)
+    latency = round(time.monotonic() - began, 2)
+    diagnostics = result.get("diagnostics") if isinstance(result, dict) else None
+    if status == 200:
+        http_request(port, "/api/discard", {"draft_id": result["draft_id"]}, token)
+        entry = {"items": result["items"], "model": result.get("model"), "response_mode": result.get("response_mode"),
+                 "diagnostics": diagnostics, "latency_s": latency, "filtered_completed": result.get("filtered_completed", 0)}
+        if result.get("sections"):  # a long note extracted section by section (issue #21): keep what happened to each section
+            entry.update(sections=result["sections"], complete=result.get("complete"), warnings=result.get("warnings"))
+        return entry, status, ""
+    message = str(result.get("error", ""))[:120] if isinstance(result, dict) else ""
+    return {"error": status, "message": message, "diagnostics": diagnostics, "latency_s": latency}, status, message
+
+
+def run_live_many(cases, targets, runs, pause):
+    """Run every note on every server, one request at a time. targets is [(label, port), ...] and the order they are tried in swaps
+    on every request, so with two servers neither always goes first. Returns {label: (recorded, model, prompt_version)}."""
+    states = {}
+    for label, port in targets:
+        status, state = http_request(port, "/api/state")
+        if status != 200 or not state.get("ai_ready"):
+            raise SystemExit(f"Blocked: no reachable server with AI configured on port {port} ({label}). Start it yourself with your key set privately.")
+        states[label] = state
+    recorded = {label: {} for label, _ in targets}
+    turn = 0
     for case in cases:
-        recorded[case["id"]] = []
+        for label, _ in targets:
+            recorded[label][case["id"]] = []
         for _ in range(runs):
-            began = time.monotonic()
-            status, result = request("/api/extract", {"contact_id": "maya", "date": case["date"], "text": case["text"]}, token)
-            latency = round(time.monotonic() - began, 2)
-            diagnostics = result.get("diagnostics") if isinstance(result, dict) else None
-            if status == 200:
-                request("/api/discard", {"draft_id": result["draft_id"]}, token)
-                entry = {"items": result["items"], "model": result.get("model"), "response_mode": result.get("response_mode"),
-                         "diagnostics": diagnostics, "latency_s": latency, "filtered_completed": result.get("filtered_completed", 0)}
-                if result.get("sections"):  # a long note extracted section by section (issue #21): keep what happened to each section
-                    entry.update(sections=result["sections"], complete=result.get("complete"), warnings=result.get("warnings"))
-                    ok = sum(s.get("status") == "ok" for s in result["sections"])
-                    print(f"{case['id']}: sections ok {ok} of {len(result['sections'])}, complete {result.get('complete')}", flush=True)
-                recorded[case["id"]].append(entry)
-            else:
-                message = str(result.get("error", ""))[:120] if isinstance(result, dict) else ""
-                recorded[case["id"]].append({"error": status, "message": message, "diagnostics": diagnostics, "latency_s": latency})
-                print(f"{case['id']}: {status} {message}", flush=True)
+            order = list(targets) if turn % 2 == 0 else list(reversed(targets))
+            turn += 1
+            for label, port in order:
+                entry, status, message = extract_once(port, states[label]["token"], case)
+                prefix = f"[{label}] " if len(targets) > 1 else ""
+                if status == 200:
+                    if entry.get("sections"):
+                        ok = sum(s.get("status") == "ok" for s in entry["sections"])
+                        print(f"{prefix}{case['id']}: sections ok {ok} of {len(entry['sections'])}, complete {entry.get('complete')}", flush=True)
+                    print(f"{prefix}{case['id']}: {status}", flush=True)
+                else:
+                    print(f"{prefix}{case['id']}: {status} {message}", flush=True)
+                recorded[label][case["id"]].append(entry)
                 time.sleep(pause)
-                continue
-            print(f"{case['id']}: {status}", flush=True)
-            time.sleep(pause)
-    removed = sum(run.get("filtered_completed", 0) for runs in recorded.values() for run in runs)
-    print(f"Completed items removed by the new-extraction filter across all runs: {removed}", flush=True)
-    return recorded, state.get("model")
+    out = {}
+    for label, _ in targets:
+        removed = sum(run.get("filtered_completed", 0) for runs_ in recorded[label].values() for run in runs_)
+        print(f"{f'[{label}] ' if label else ''}Completed items removed by the new-extraction filter across all runs: {removed}", flush=True)
+        out[label] = (recorded[label], states[label].get("model"), states[label].get("prompt_version"))
+    return out
+
+
+def run_live(cases, port, runs, pause):
+    return run_live_many(cases, [("", port)], runs, pause)[""]
+
+
+def parse_targets(ports, labels):
+    """--ports 8781,8782 --labels 20b,120b -> [("20b", 8781), ("120b", 8782)]. Every port needs its own label so the files can be told apart."""
+    try:
+        numbers = [int(p) for p in ports.split(",") if p.strip()]
+    except ValueError:
+        raise SystemExit("--ports must be port numbers separated by commas, for example 8781,8782")
+    names = [x.strip() for x in (labels or "").split(",") if x.strip()]
+    if len(numbers) < 2:
+        raise SystemExit("--ports needs at least two ports; for one server use --port")
+    if len(set(numbers)) != len(numbers):
+        raise SystemExit("--ports lists the same port twice")
+    if len(names) != len(numbers):
+        raise SystemExit("--labels must give one label per port, for example --ports 8781,8782 --labels 20b,120b")
+    if len(set(names)) != len(names) or not all(re.fullmatch(r"[A-Za-z0-9._-]+", n) for n in names):
+        raise SystemExit("--labels must be different from each other and use only letters, digits, dot, dash and underscore (they go in file names)")
+    return list(zip(names, numbers))
+
+
+def write_results(cases, recorded, model, prompt, label, split, stamp, suffix="", extra=None, save=True):
+    """Score one server's recorded runs and save its results file; returns the path."""
+    results, errors = [], 0
+    for case in cases:
+        for run in recorded.get(case["id"], []):
+            if "items" in run:
+                results.append(score_case(case, run["items"]))
+            else:
+                errors += 1
+    total = summarize(results)
+    tag = f"[{label}] " if suffix else ""
+    for r in results:
+        if not r["perfect"]:
+            print(f"{tag}- {r['id']}: missed {len(r['missed'])}, extra {len(r['extras'])}, reworded {len(r['reworded'])}, problems {[p['type'] for p in r['problems']]}")
+    if errors:
+        print(f"{tag}WARNING: {errors} run(s) returned errors and were not scored; the totals below are incomplete.")
+    print(tag + json.dumps({**total, "errors": errors}, indent=1))
+    diagnostics = summarize_diagnostics(recorded)
+    if diagnostics:
+        print(f"{tag}Request diagnostics (issue #30):", json.dumps(diagnostics, indent=1))
+    if not save:
+        return None
+    out = ROOT / "data" / ("extraction_eval_results_" + stamp + suffix + ".json")
+    out.write_text(json.dumps({"model": model, "prompt_version": prompt, "label": label, "split": split, **(extra or {}), "summary": total,
+                               "errors": errors, "diagnostics": diagnostics, "results": results, "raw_runs": recorded}, indent=1), encoding="utf-8")
+    print("Saved:", out)
+    return out
 
 
 def main():
@@ -284,6 +361,8 @@ def main():
     parser.add_argument("--split", choices=("all", "development", "test"), default="all")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--ports", help="two or more ports, for example 8781,8782: alternate between these servers request by request (needs --labels)")
+    parser.add_argument("--labels", help="one label per port, in the same order, for example 20b,120b; each becomes the label and file name of that server")
     parser.add_argument("--pause", type=float, default=2.0)
     parser.add_argument("--responses")
     parser.add_argument("--ids", help="comma-separated note ids to run or score")
@@ -295,36 +374,28 @@ def main():
     if args.ids:
         wanted = set(args.ids.split(","))
         cases = [c for c in cases if c["id"] in wanted]
-    model = None
+    if args.ports:
+        if args.self_check or args.responses or args.label:
+            raise SystemExit("--ports is a live run: do not combine it with --self-check, --responses or --label (use --labels)")
+        targets = parse_targets(args.ports, args.labels)
+        stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S")
+        outcome = run_live_many(cases, targets, args.runs, args.pause)
+        for label, port in targets:
+            recorded, model, prompt = outcome[label]
+            write_results(cases, recorded, model, prompt, label, args.split, stamp, suffix="_" + label,
+                          extra={"port": port, "alternating_with": [name for name, _ in targets if name != label]})
+        return
+    model = prompt = None
     if args.self_check:
         recorded = {c["id"]: [{"items": perfect_items(c)}] for c in cases}
     elif args.responses:
         recorded = json.loads(Path(args.responses).read_text(encoding="utf-8"))
     else:
-        recorded, model = run_live(cases, args.port, args.runs, args.pause)
-    results, errors = [], 0
-    for case in cases:
-        for run in recorded.get(case["id"], []):
-            if "items" in run:
-                results.append(score_case(case, run["items"]))
-            else:
-                errors += 1
-    total = summarize(results)
-    for r in results:
-        if not r["perfect"]:
-            print(f"- {r['id']}: missed {len(r['missed'])}, extra {len(r['extras'])}, reworded {len(r['reworded'])}, problems {[p['type'] for p in r['problems']]}")
-    if errors:
-        print(f"WARNING: {errors} run(s) returned errors and were not scored; the totals below are incomplete.")
-    print(json.dumps({**total, "errors": errors}, indent=1))
-    diagnostics = summarize_diagnostics(recorded)
-    if diagnostics:
-        print("Request diagnostics (issue #30):", json.dumps(diagnostics, indent=1))
-    if args.self_check:
-        return  # a self-check scores synthesized responses; never save it as a results file
-    out = ROOT / "data" / ("extraction_eval_results_" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S") + ".json")
-    out.write_text(json.dumps({"model": model, "label": args.label, "split": args.split, "summary": total, "errors": errors,
-                               "diagnostics": diagnostics, "results": results, "raw_runs": recorded}, indent=1), encoding="utf-8")
-    print("Saved:", out)
+        recorded, model, prompt = run_live(cases, args.port, args.runs, args.pause)
+    if args.self_check:  # a self-check scores synthesized responses and is never saved as a results file
+        write_results(cases, recorded, model, prompt, args.label, args.split, "", save=False)
+        return
+    write_results(cases, recorded, model, prompt, args.label, args.split, dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S"))
 
 
 if __name__ == "__main__":
